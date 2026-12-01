@@ -516,7 +516,32 @@
               <span class="detail-label">{{ t('psdSet.finishedImages') }}</span>
               <span class="detail-count">{{ t('psdSet.pieceCount', { count: detailImages.length }) }}</span>
             </div>
-            <div class="psd-set-detail-image-grid">
+            <div v-if="detailImagesAreLocal" class="psd-set-detail-local-images">
+              <div class="psd-set-detail-local-images__header">
+                <el-icon class="psd-set-detail-local-images__icon"><FolderOpened /></el-icon>
+                <span class="psd-set-detail-local-images__title">用户本地图片</span>
+                <el-tag type="info" size="small" effect="plain">{{ detailImages.length }} 张</el-tag>
+              </div>
+              <div class="psd-set-detail-local-images__desc">
+                图片保存在制作客户端本地，未上传 COS。点击路径可在浏览器中打开；若浏览器拦截本地文件，请点「复制」后粘贴到资源管理器地址栏打开。
+              </div>
+              <div class="psd-set-detail-local-path-list">
+                <div v-for="(img, idx) in detailImages" :key="idx" class="psd-set-detail-local-path-row">
+                  <span class="psd-set-detail-local-path-row__index">{{ Number(idx) + 1 }}</span>
+                  <a
+                    class="psd-set-detail-local-path-row__link"
+                    :href="toLocalFileUrl(img)"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    :title="img"
+                  >{{ img }}</a>
+                  <el-button link size="small" class="psd-set-detail-local-path-row__copy" @click="handleCopyLocalImagePath(img)">
+                    复制
+                  </el-button>
+                </div>
+              </div>
+            </div>
+            <div v-else class="psd-set-detail-image-grid">
               <div v-for="(img, idx) in detailImages" :key="idx" class="psd-set-detail-image-card">
                 <el-image v-if="img" :src="img" :preview-src-list="detailImages" :initial-index="Number(idx)"
                   :preview-teleported="true" :hide-on-click-modal="false" class="psd-set-detail-image" fit="contain"
@@ -1059,6 +1084,16 @@
       align-center append-to-body destroy-on-close class="dispatch-dialog production-dispatch-dialog" @open="handleOpenProductionDispatchDialog"
       @closed="handleCloseProductionDispatchDialog">
       <div class="dispatch-dialog__body production-dispatch-dialog__body">
+        <div v-if="productionDispatchMode === 'auto'" class="production-dispatch-dialog__storage">
+          <div class="production-dispatch-dialog__panel-title">{{ t('material.imageStorageTitle') }}</div>
+          <el-radio-group v-model="autoImageStorageMode" class="production-dispatch-dialog__storage-options">
+            <el-radio-button label="cos">{{ t('material.imageStorageCos') }}</el-radio-button>
+            <el-radio-button label="local">{{ t('material.imageStorageLocal') }}</el-radio-button>
+          </el-radio-group>
+          <div class="production-dispatch-dialog__storage-hint">
+            {{ t('material.imageStorageLocalHint') }}
+          </div>
+        </div>
         <div v-if="productionDispatchMode === 'auto'" class="production-dispatch-dialog__filters">
           <div class="production-dispatch-dialog__panel-title">{{ t('psdSet.autoClaimConditions') }}</div>
           <el-form label-position="top" class="production-dispatch-dialog__filter-form">
@@ -1263,7 +1298,7 @@ import { ref, reactive, computed, onMounted, onUnmounted, watch, watchEffect } f
 import ContentWrap from "@/components/ContentWrap/src/ContentWrap.vue";
 import ListPageLayout from "@/components/ListPageLayout/index.vue";
 import { useWindowSize } from "@vueuse/core";
-import { Search, DocumentCopy, WarningFilled, CircleCheck, Refresh } from "@element-plus/icons-vue";
+import { Search, DocumentCopy, WarningFilled, CircleCheck, Refresh, FolderOpened } from "@element-plus/icons-vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { useI18n } from "@/hooks/web/useI18n";
 import { buildOperationColumn, commonGridOptions } from "@/common/table";
@@ -1292,7 +1327,12 @@ import {
   resolveAutoDispatchSchedulerIndicator,
 } from "@/services/autoDispatchSchedulerRuntime";
 import { sortTypeOptions, defaultSortingValue } from "@/common/sort";
-import { getPreviewImageUrl } from "@/utils/image";
+import {
+  copyTextToClipboard,
+  getPreviewImageUrl,
+  isLocalFilePath,
+  toLocalFileUrl,
+} from "@/utils/image";
 import PsdSetTableImageCell from "./components/PsdSetTableImageCell.vue";
 import {
   derivePublishTaskTypeByPlatform,
@@ -1335,6 +1375,7 @@ const productionDispatchDialogVisible = ref(false);
 const productionDispatchLoading = ref(false);
 const productionDispatchRow = ref<any>(null);
 const productionDispatchMode = ref<"manual" | "auto">("manual");
+const autoImageStorageMode = ref<"cos" | "local">("cos");
 const selectedDispatchClientId = ref("");
 const autoDispatchFilterForm = reactive({
   keyword: "",
@@ -1989,6 +2030,14 @@ const detailStickers = computed(() => getStickers(detailData.value || {}));
 const detailImages = computed(() =>
   Array.isArray(detailData.value?.images) ? detailData.value.images : [],
 );
+const detailImagesAreLocal = computed(
+  () => detailImages.value.length > 0 && detailImages.value.every((url) => isLocalFilePath(url)),
+);
+
+async function handleCopyLocalImagePath(path: string) {
+  const ok = await copyTextToClipboard(path);
+  ElMessage[ok ? "success" : "error"](ok ? "已复制本地路径" : "复制失败，请手动选择路径");
+}
 const detailMetaObject = computed(() => {
   const meta = detailData.value?.meta;
   if (!meta) return null;
@@ -2602,6 +2651,11 @@ function getPreviewImageList(row: any): string[] {
     : [];
 }
 
+function isRowImagesLocal(row: any): boolean {
+  const images = getPreviewImageList(row);
+  return images.length > 0 && images.every((url) => isLocalFilePath(url));
+}
+
 function handlePublishUsageViewChange() {
   queryParams.currentPage = 1;
   getList();
@@ -2642,6 +2696,10 @@ function shiftPreviewImage(row: any, delta: number) {
 function openPsdSetImagePreview(row: any, initialIndex?: number) {
   const images = getPreviewImageList(row);
   if (!images.length) {
+    return;
+  }
+  if (isRowImagesLocal(row)) {
+    ElMessage.info("该套图为客户端本地图片，后台不加载预览");
     return;
   }
 
@@ -2727,6 +2785,10 @@ function removeTableImageViewerIndexLabel() {
 async function handleDownloadPsdSetImages(row: any) {
   if (!row || !Array.isArray(row.images) || !row.images.length) {
     ElMessage.warning(t("psdSet.noDownloadableImages"));
+    return;
+  }
+  if (isRowImagesLocal(row)) {
+    ElMessage.info("该套图为客户端本地图片，请在制作客户端本机查看文件");
     return;
   }
 
@@ -3452,6 +3514,7 @@ async function openAutoSchedulingDispatchDialog() {
   productionDispatchRow.value = null;
   selectedDispatchClientId.value = userAutoDispatchClientId.value || "";
   applyAutoDispatchFiltersToForm(userAutoDispatchFilters.value);
+  autoImageStorageMode.value = await ClientControlService.getPsAutomationImageStorageMode();
   productionDispatchLoading.value = true;
   productionDispatchDialogVisible.value = true;
 }
@@ -3472,6 +3535,7 @@ function handleCloseProductionDispatchDialog() {
   productionDispatchLoading.value = false;
   productionDispatchRow.value = null;
   productionDispatchMode.value = "manual";
+  autoImageStorageMode.value = "cos";
   selectedDispatchClientId.value = "";
 }
 
@@ -4851,7 +4915,9 @@ async function handleConfirmStartProduction() {
       const previousEnabled = userAutoSchedulingEnabled.value;
       const previousClientId = userAutoDispatchClientId.value;
       const previousFilters = userAutoDispatchFilters.value;
+      const previousImageStorageMode = autoImageStorageMode.value;
       const nextFilters = buildAutoDispatchFiltersPayload();
+      const nextImageStorageMode = autoImageStorageMode.value;
       userAutoSchedulingLoading.value = true;
       setUserAutoSchedulingEnabled(true);
       setUserAutoDispatchTarget({
@@ -4865,6 +4931,7 @@ async function handleConfirmStartProduction() {
           {
             clientId: selectedDispatchClientId.value,
             filters: nextFilters,
+            imageStorageMode: nextImageStorageMode,
           },
         );
         if (!result.success) {
@@ -4873,6 +4940,7 @@ async function handleConfirmStartProduction() {
             clientId: previousClientId,
           });
           setUserAutoDispatchFilters(previousFilters);
+          autoImageStorageMode.value = previousImageStorageMode;
           return;
         }
         productionDispatchDialogVisible.value = false;
@@ -5876,6 +5944,90 @@ getList();
   padding: 6px 0;
 }
 
+.psd-set-detail-local-images {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 160px;
+  padding: 16px;
+  border: 1px dashed var(--el-color-primary-light-5);
+  border-radius: 8px;
+  background: var(--el-fill-color-light);
+  color: var(--el-text-color-secondary);
+}
+
+.psd-set-detail-local-images__header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.psd-set-detail-local-images__icon {
+  font-size: 20px;
+  color: var(--el-color-primary);
+}
+
+.psd-set-detail-local-images__title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+
+.psd-set-detail-local-images__desc {
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.psd-set-detail-local-path-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.psd-set-detail-local-path-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 10px;
+  background: var(--app-content-surface-color, var(--el-bg-color));
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 6px;
+}
+
+.psd-set-detail-local-path-row__index {
+  flex-shrink: 0;
+  min-width: 18px;
+  font-size: 11px;
+  color: var(--el-text-color-secondary);
+  text-align: center;
+}
+
+.psd-set-detail-local-path-row__link {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--el-color-primary);
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.psd-set-detail-local-path-row__link:hover {
+  text-decoration: underline;
+}
+
+.psd-set-detail-local-path-row__copy {
+  flex-shrink: 0;
+  height: 20px;
+  padding: 0 4px;
+  font-size: 11px;
+}
+
 .psd-set-detail-image-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
@@ -6746,6 +6898,25 @@ getList();
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.production-dispatch-dialog__storage {
+  margin-bottom: 16px;
+  padding: 0 0 12px;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+}
+
+.production-dispatch-dialog__storage-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.production-dispatch-dialog__storage-hint {
+  margin-top: 8px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--el-text-color-secondary);
 }
 
 .production-dispatch-dialog__filters {

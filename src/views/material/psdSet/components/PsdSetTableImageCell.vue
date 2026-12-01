@@ -1,6 +1,27 @@
 <template>
   <div ref="rootEl" class="psd-set-table-image-cell">
-    <div v-if="imageCount > 0" class="psd-set-table-image-cell__card">
+    <div v-if="imageCount > 0 && isLocalOnly" class="psd-set-table-image-cell__local-card">
+      <el-icon class="psd-set-table-image-cell__local-icon"><FolderOpened /></el-icon>
+      <span class="psd-set-table-image-cell__local-text">用户本地图片</span>
+      <a
+        class="psd-set-table-image-cell__local-link"
+        :href="localFileUrl"
+        target="_blank"
+        rel="noopener noreferrer"
+        :title="`点击打开：${currentUrl}`"
+        @click.stop
+      >
+        {{ localFileName }}
+      </a>
+      <div class="psd-set-table-image-cell__local-actions">
+        <span class="psd-set-table-image-cell__local-count">{{ imageCount }} 张</span>
+        <el-button link size="small" class="psd-set-table-image-cell__local-copy" @click.stop="handleCopyLocalPath">
+          复制路径
+        </el-button>
+      </div>
+    </div>
+
+    <div v-else-if="imageCount > 0" class="psd-set-table-image-cell__card">
       <img
         v-if="shouldRenderImage && renderedUrl"
         :src="renderedUrl"
@@ -48,7 +69,7 @@
 
     <span v-else class="psd-set-table-image-cell__empty">无</span>
 
-    <el-tooltip v-if="imageCount > 0" content="批量下载该套图的所有图片" placement="top">
+    <el-tooltip v-if="imageCount > 0 && !isLocalOnly" content="批量下载该套图的所有图片" placement="top">
       <el-button
         type="primary"
         link
@@ -64,8 +85,15 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { ArrowLeft, ArrowRight } from "@element-plus/icons-vue";
-import { getFastPreviewImageUrl } from "@/utils/image";
+import { ElMessage } from "element-plus";
+import { ArrowLeft, ArrowRight, FolderOpened } from "@element-plus/icons-vue";
+import {
+  copyTextToClipboard,
+  getFastPreviewImageUrl,
+  getLocalFileName,
+  isLocalFilePath,
+  toLocalFileUrl,
+} from "@/utils/image";
 
 const props = withDefaults(
   defineProps<{
@@ -101,6 +129,15 @@ const imageList = computed(() =>
 );
 
 const imageCount = computed(() => imageList.value.length);
+const isLocalOnly = computed(
+  () => imageCount.value > 0 && imageList.value.every((url) => isLocalFilePath(url)),
+);
+const localFileUrl = computed(() => toLocalFileUrl(currentUrl.value));
+
+async function handleCopyLocalPath() {
+  const ok = await copyTextToClipboard(currentUrl.value);
+  ElMessage[ok ? "success" : "error"](ok ? "已复制本地路径" : "复制失败，请手动选择路径");
+}
 
 const safeIndex = computed(() => {
   if (imageCount.value <= 0) {
@@ -111,6 +148,9 @@ const safeIndex = computed(() => {
 });
 
 const currentUrl = computed(() => imageList.value[safeIndex.value] || imageList.value[0] || "");
+const localFileName = computed(
+  () => getLocalFileName(currentUrl.value) || `第 ${safeIndex.value + 1} 张`,
+);
 
 const fastPreviewUrl = computed(() =>
   getFastPreviewImageUrl(currentUrl.value, {
@@ -257,6 +297,67 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: center;
   contain: layout paint;
+}
+
+.psd-set-table-image-cell__local-card {
+  display: flex;
+  width: 160px;
+  min-height: 112px;
+  max-width: 100%;
+  padding: 8px 6px;
+  flex-direction: column;
+  gap: 5px;
+  align-items: center;
+  justify-content: center;
+  color: var(--el-text-color-secondary);
+  background: var(--el-fill-color-light);
+  border: 1px dashed var(--el-color-primary-light-5);
+  border-radius: 8px;
+  box-sizing: border-box;
+}
+
+.psd-set-table-image-cell__local-icon {
+  font-size: 22px;
+  color: var(--el-color-primary);
+}
+
+.psd-set-table-image-cell__local-text {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+
+.psd-set-table-image-cell__local-link {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 10px;
+  line-height: 1.4;
+  color: var(--el-color-primary);
+  text-align: center;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.psd-set-table-image-cell__local-link:hover {
+  text-decoration: underline;
+}
+
+.psd-set-table-image-cell__local-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.psd-set-table-image-cell__local-count {
+  font-size: 10px;
+}
+
+.psd-set-table-image-cell__local-copy {
+  height: 18px;
+  padding: 0 2px;
+  font-size: 10px;
 }
 
 .psd-set-table-image-cell__card:hover {

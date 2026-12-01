@@ -3,6 +3,81 @@
  * 用于处理腾讯云COS图片，生成压缩、缩略图等优化后的URL
  */
 
+/** 是否为用户本机绝对路径（本地套图图片不上传 COS，后台只展示状态） */
+export function isLocalFilePath(value: string | null | undefined): boolean {
+  const raw = String(value || "").trim()
+  if (!raw || /^https?:\/\//i.test(raw) || /^data:image\//i.test(raw)) {
+    return false
+  }
+  if (raw.startsWith("file://")) return true
+  // COS object key 也可能带前导斜杠（如 /users/...），不能误判成本机路径
+  if (/^\/+users\//.test(raw)) return false
+  // Windows 盘符路径 / UNC 路径，以及 POSIX 绝对路径
+  return /^[a-zA-Z]:[\\/]/.test(raw) || /^\\\\[^\\]+/.test(raw) || raw.startsWith("/")
+}
+
+/**
+ * 把用户本机绝对路径转成可在浏览器打开的 file:// URL。
+ * - Windows:  D:\psd-test\a.png      -> file:///D:/psd-test/a.png
+ * - UNC:      \\server\share\a.png   -> file://server/share/a.png
+ * - POSIX:    /home/u/a.png          -> file:///home/u/a.png
+ * 非本地路径（http(s)/data/COS key）原样返回。
+ * 注意：Chrome/Edge 会拦截从 http(s) 页面跳转到 file://，此时可复制路径在资源管理器打开。
+ */
+export function toLocalFileUrl(value: string | null | undefined): string {
+  const raw = String(value || "").trim()
+  if (!raw || /^file:\/\//i.test(raw) || /^(https?:\/\/|data:)/i.test(raw)) {
+    return raw
+  }
+  const escapeReserved = (s: string) => encodeURI(s).replace(/#/g, "%23").replace(/\?/g, "%3F")
+  // UNC: \\server\share\a.png -> file://server/share/a.png
+  if (/^\\\\/.test(raw)) {
+    return "file://" + escapeReserved(raw.replace(/^\\\\/, "").replace(/\\/g, "/"))
+  }
+  // Windows: D:\psd-test\a.png -> file:///D:/psd-test/a.png
+  if (/^[a-zA-Z]:[\\/]/.test(raw)) {
+    return "file:///" + escapeReserved(raw.replace(/\\/g, "/"))
+  }
+  if (raw.startsWith("/")) {
+    return "file://" + escapeReserved(raw)
+  }
+  return raw
+}
+
+/** 取本地路径的文件名，用于表格窄空间展示 */
+export function getLocalFileName(value: string | null | undefined): string {
+  const raw = String(value || "").trim().replace(/[\\/]+$/, "")
+  if (!raw) return ""
+  const parts = raw.split(/[\\/]/)
+  return parts[parts.length - 1] || raw
+}
+
+/** 复制文本到剪贴板，带旧浏览器降级 */
+export async function copyTextToClipboard(text: string): Promise<boolean> {
+  if (!text) return false
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text)
+      return true
+    }
+  } catch {
+    // 降级到 execCommand
+  }
+  try {
+    const textarea = document.createElement("textarea")
+    textarea.value = text
+    textarea.style.position = "fixed"
+    textarea.style.left = "-9999px"
+    document.body.appendChild(textarea)
+    textarea.select()
+    const ok = document.execCommand("copy")
+    document.body.removeChild(textarea)
+    return ok
+  } catch {
+    return false
+  }
+}
+
 export interface ImageUrlOptions {
   /** 图片宽度（像素），默认不设置 */
   width?: number

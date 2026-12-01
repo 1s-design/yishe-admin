@@ -226,6 +226,11 @@ export class ClientControlService {
     }
   }
 
+  static async getPsAutomationImageStorageMode(): Promise<"cos" | "local"> {
+    const setting = await this.getRawPsAutomationUserSetting();
+    return setting.imageStorageMode === "local" ? "local" : "cos";
+  }
+
   private static async getRawPsAutomationUserSetting(): Promise<Record<string, any>> {
     try {
       const response: any = await getUserSetting({ key: "psAutomation" });
@@ -244,6 +249,7 @@ export class ClientControlService {
       clientId?: string | null;
       machineCode?: string | null;
       filters?: Record<string, any> | null;
+      imageStorageMode?: "cos" | "local" | null;
     },
   ): Promise<{ success: boolean; dispatched?: boolean; reason?: string; message?: string }> {
     try {
@@ -254,6 +260,13 @@ export class ClientControlService {
         enabled ? clientId : String(currentSetting.autoDispatchClientId || "").trim();
       const nextMachineCode =
         enabled ? machineCode : String(currentSetting.autoDispatchMachineCode || "").trim();
+      const nextImageStorageMode = enabled
+        ? target?.imageStorageMode === "local"
+          ? "local"
+          : "cos"
+        : currentSetting.imageStorageMode === "local"
+          ? "local"
+          : "cos";
       await updateUserSetting({
         key: "psAutomation",
         data: {
@@ -264,6 +277,7 @@ export class ClientControlService {
             target?.filters !== undefined
               ? target.filters || {}
               : currentSetting.autoDispatchFilters || {},
+          imageStorageMode: nextImageStorageMode,
         },
       });
 
