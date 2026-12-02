@@ -7,185 +7,194 @@
     class="vendor-product-fullscreen-dialog"
   >
     <div class="vendor-product-dialog-layout" v-loading="formLoading">
-      <div class="vendor-product-dialog-main">
-        <el-form
-          ref="formRef"
-          :model="formData"
-          :rules="formRules"
-          label-width="110px"
-          class="vendor-product-form"
-        >
-          <!-- 基础信息 -->
-          <div class="dialog-section dialog-section-basic">
-            <div class="dialog-section-title">基础与归属</div>
-            <el-row :gutter="16">
-              <el-col :span="8">
-                <el-form-item label="所属供应商" prop="vendorId">
-                  <el-select
-                    v-model="formData.vendorId"
-                    filterable
-                    placeholder="请选择供应商"
-                    style="width: 100%"
-                    :disabled="lockVendor"
-                  >
-                    <el-option
-                      v-for="vendor in vendors"
-                      :key="vendor.id"
-                      :label="vendor.name"
-                      :value="vendor.id"
-                    />
-                  </el-select>
-                </el-form-item>
-              </el-col>
-              <el-col v-if="formData.code" :span="8">
-                <el-form-item label="唯一编码" prop="code">
-                  <el-input v-model="formData.code" disabled />
-                </el-form-item>
-              </el-col>
-              <el-col :span="8">
-                <el-form-item label="供货状态" prop="status">
-                  <el-select v-model="formData.status" style="width: 100%">
-                    <el-option label="正常供货" value="normal" />
-                    <el-option label="库存紧张" value="low_stock" />
-                    <el-option label="暂时缺货" value="out_of_stock" />
-                    <el-option label="已停产" value="discontinued" />
-                    <el-option label="打样开发中" value="sampling" />
-                  </el-select>
-                </el-form-item>
-              </el-col>
-              <el-col :span="8">
-                <el-form-item label="商品名称" prop="name">
-                  <el-input v-model="formData.name" placeholder="例如：超大电竞鼠标垫" />
-                </el-form-item>
-              </el-col>
-              <el-col :span="8">
-                <el-form-item label="型号" prop="model">
-                  <el-input v-model="formData.model" placeholder="例如：精细锁边厚垫" />
-                </el-form-item>
-              </el-col>
-              <el-col :span="8">
-                <el-form-item label="单位" prop="unit">
-                  <el-input v-model="formData.unit" placeholder="例如：个、套、张" />
-                </el-form-item>
-              </el-col>
-            </el-row>
-          </div>
-
-          <!-- 规格与价格条款 -->
-          <div class="dialog-section dialog-section-spec">
-            <div class="dialog-section-title">规格、价格与交付</div>
-            <el-row :gutter="16">
-              <el-col :span="8">
-                <el-form-item label="规格/尺寸" prop="size">
-                  <el-input v-model="formData.size" placeholder="例如：900x400x4mm" />
-                </el-form-item>
-              </el-col>
-              <el-col :span="8">
-                <el-form-item label="产品尺寸" prop="productSize">
-                  <el-input v-model="formData.productSize" placeholder="例如：900x400mm" />
-                </el-form-item>
-              </el-col>
-              <el-col :span="8">
-                <el-form-item label="包装尺寸" prop="packageSize">
-                  <el-input v-model="formData.packageSize" placeholder="例如：420x80x80mm" />
-                </el-form-item>
-              </el-col>
-              <el-col :span="8">
-                <el-form-item label="参考价格 (¥)" prop="price">
-                  <el-input-number
-                    v-model="formData.price"
-                    :min="0"
-                    :precision="2"
-                    :step="0.1"
-                    style="width: 100%"
-                  />
-                </el-form-item>
-              </el-col>
-              <el-col :span="8">
-                <el-form-item label="最小起订(MOQ)" prop="moq">
-                  <el-input-number
-                    v-model="formData.moq"
-                    :min="1"
-                    :step="10"
-                    placeholder="件数"
-                    style="width: 100%"
-                  />
-                </el-form-item>
-              </el-col>
-            </el-row>
-          </div>
-
-          <!-- 通用自定义属性 -->
-          <div class="dialog-section dialog-section-custom">
-            <div class="flex justify-between items-center mb-2">
-              <div class="dialog-section-title mb-0">通用自定义属性 (Custom Attributes)</div>
-              <el-button size="small" type="primary" :icon="Plus" @click="addCustomAttr">
-                添加自定义属性
-              </el-button>
+      <el-form
+        ref="formRef"
+        :model="formData"
+        :rules="formRules"
+        label-position="top"
+        class="vendor-product-form"
+      >
+        <!-- 基础与归属 -->
+        <section class="dialog-section">
+          <div class="dialog-section-header">
+            <div>
+              <div class="dialog-section-title">基础与归属</div>
+              <div class="dialog-section-desc">
+                用于供应商归属、商品识别与供货状态。商品名称建议写供应商内部通用叫法。
+              </div>
             </div>
-            <div v-if="formData.customAttributes?.length" class="space-y-2">
-              <div
-                v-for="(attr, idx) in formData.customAttributes"
-                :key="idx"
-                class="flex items-center gap-3"
+          </div>
+          <div class="field-grid">
+            <el-form-item label="所属供应商" prop="vendorId">
+              <el-select
+                v-model="formData.vendorId"
+                filterable
+                placeholder="请选择供应商"
+                style="width: 100%"
+                :disabled="lockVendor"
               >
-                <el-input
-                  v-model="attr.name"
-                  placeholder="属性名 (如: 材质/面料克重/接口类型)"
-                  style="width: 220px"
+                <el-option
+                  v-for="vendor in vendors"
+                  :key="vendor.id"
+                  :label="vendor.name"
+                  :value="vendor.id"
                 />
-                <el-input
-                  v-model="attr.value"
-                  placeholder="属性值 (如: 纯棉240g/Type-C/环保认证)"
-                  class="flex-1"
-                />
-                <el-button link type="danger" :icon="Delete" @click="removeCustomAttr(idx)" />
-              </div>
-            </div>
-            <div v-else class="text-xs text-[var(--el-text-color-secondary)]">
-              非标属性可自由扩展（如工艺、材质、质保期、认证资质等），无需修改数据库即可使用。
-            </div>
-          </div>
-
-          <!-- 产品图片 -->
-          <div class="dialog-section dialog-section-assets">
-            <div class="dialog-section-title">产品图集</div>
-            <el-form-item label="图片上传" prop="images" class="asset-form-item">
-              <div class="asset-block">
-                <el-upload
-                  v-model:file-list="imageFileList"
-                  action="#"
-                  list-type="picture-card"
-                  :auto-upload="false"
-                  :multiple="true"
-                  :limit="20"
-                  :before-upload="beforeImageUpload"
-                  :on-change="handleImageChange"
-                  :on-remove="handleImageRemove"
-                  :on-preview="handleImagePreview"
-                  class="vendor-product-image-upload"
-                >
-                  <el-icon><Plus /></el-icon>
-                </el-upload>
-                <div class="vendor-product-form__hint">支持多张产品实拍与打样图。</div>
-              </div>
+              </el-select>
+            </el-form-item>
+            <el-form-item label="供货状态" prop="status">
+              <el-select v-model="formData.status" style="width: 100%">
+                <el-option label="正常供货" value="normal" />
+                <el-option label="库存紧张" value="low_stock" />
+                <el-option label="暂时缺货" value="out_of_stock" />
+                <el-option label="已停产" value="discontinued" />
+                <el-option label="打样开发中" value="sampling" />
+              </el-select>
+            </el-form-item>
+            <el-form-item label="商品名称" prop="name" class="field-span-2">
+              <el-input v-model="formData.name" placeholder="例如：超大电竞鼠标垫" />
+            </el-form-item>
+            <el-form-item label="型号" prop="model">
+              <el-input v-model="formData.model" placeholder="例如：精细锁边厚垫" />
+            </el-form-item>
+            <el-form-item label="单位" prop="unit">
+              <el-input v-model="formData.unit" placeholder="例如：个、套、张" />
+            </el-form-item>
+            <el-form-item v-if="formData.code" label="唯一编码" prop="code">
+              <el-input v-model="formData.code" disabled />
             </el-form-item>
           </div>
+        </section>
 
-          <!-- 备注信息 -->
-          <div class="dialog-section dialog-section-remark">
-            <div class="dialog-section-title">备注说明</div>
-            <el-form-item label="补充备注" prop="remark">
-              <el-input
-                v-model="formData.remark"
-                type="textarea"
-                :rows="3"
-                placeholder="可填写打样注意事项、工艺要求、产地说明等"
+        <!-- 规格与价格条款 -->
+        <section class="dialog-section">
+          <div class="dialog-section-header">
+            <div>
+              <div class="dialog-section-title">规格、价格与交付</div>
+              <div class="dialog-section-desc">
+                尺寸、价格和起订量尽量写清单位，方便比价与后续发布配置复用。
+              </div>
+            </div>
+          </div>
+          <div class="field-grid">
+            <el-form-item label="规格/尺寸" prop="size">
+              <el-input v-model="formData.size" placeholder="例如：900x400x4mm" />
+            </el-form-item>
+            <el-form-item label="产品尺寸" prop="productSize">
+              <el-input v-model="formData.productSize" placeholder="例如：900x400mm" />
+            </el-form-item>
+            <el-form-item label="包装尺寸" prop="packageSize">
+              <el-input v-model="formData.packageSize" placeholder="例如：420x80x80mm" />
+            </el-form-item>
+            <el-form-item label="参考价格 (¥)" prop="price">
+              <el-input-number
+                v-model="formData.price"
+                :min="0"
+                :precision="2"
+                :step="0.1"
+                style="width: 100%"
+              />
+            </el-form-item>
+            <el-form-item label="最小起订 (MOQ)" prop="moq">
+              <el-input-number
+                v-model="formData.moq"
+                :min="1"
+                :step="10"
+                placeholder="件数"
+                style="width: 100%"
               />
             </el-form-item>
           </div>
-        </el-form>
-      </div>
+        </section>
+
+        <!-- 产品图片 -->
+        <section class="dialog-section">
+          <div class="dialog-section-header">
+            <div>
+              <div class="dialog-section-title">产品图集</div>
+              <div class="dialog-section-desc">
+                建议上传正面、细节、包装和打样图，最多 20 张。支持 JPG / PNG / GIF / WEBP，单张不超过 5MB。
+              </div>
+            </div>
+            <div class="section-counter">已选 {{ imageFileList.length }} / 20</div>
+          </div>
+          <el-form-item label="产品图片" prop="images" class="asset-form-item">
+            <el-upload
+              v-model:file-list="imageFileList"
+              action="#"
+              list-type="picture-card"
+              :auto-upload="false"
+              :multiple="true"
+              :limit="20"
+              :before-upload="beforeImageUpload"
+              :on-change="handleImageChange"
+              :on-remove="handleImageRemove"
+              :on-preview="handleImagePreview"
+              class="vendor-product-image-upload"
+            >
+              <el-icon><Plus /></el-icon>
+            </el-upload>
+          </el-form-item>
+        </section>
+
+        <!-- 通用自定义属性 -->
+        <section class="dialog-section">
+          <div class="dialog-section-header">
+            <div>
+              <div class="dialog-section-title">通用自定义属性</div>
+              <div class="dialog-section-desc">
+                非标属性可自由扩展，如工艺、材质、质保期、认证资质等，无需改数据库。
+              </div>
+            </div>
+            <el-button size="small" type="primary" :icon="Plus" @click="addCustomAttr">
+              添加属性
+            </el-button>
+          </div>
+          <div v-if="formData.customAttributes?.length" class="custom-attr-list">
+            <div
+              v-for="(attr, idx) in formData.customAttributes"
+              :key="idx"
+              class="custom-attr-row"
+            >
+              <el-input
+                v-model="attr.name"
+                placeholder="属性名，如：材质 / 克重 / 接口类型"
+              />
+              <el-input
+                v-model="attr.value"
+                placeholder="属性值，如：纯棉240g / Type-C / 环保认证"
+              />
+              <el-button link type="danger" :icon="Delete" @click="removeCustomAttr(idx)" />
+            </div>
+          </div>
+          <div v-else class="dialog-empty-hint">
+            暂无自定义属性。需要记录特殊工艺、认证或材质信息时，点击右上角「添加属性」。
+          </div>
+        </section>
+
+        <!-- 备注说明 -->
+        <section class="dialog-section dialog-section-remark">
+          <div class="dialog-section-header">
+            <div>
+              <div class="dialog-section-title">备注说明</div>
+              <div class="dialog-section-desc">
+                记录标准字段装不下的沟通信息：打样注意事项、工艺要求、包装交期、报价说明等。
+              </div>
+            </div>
+          </div>
+          <el-form-item label="补充备注" prop="remark" class="remark-form-item">
+            <el-input
+              v-model="formData.remark"
+              type="textarea"
+              :rows="8"
+              class="remark-input"
+              placeholder="例如：打样先发 1 张确认；表面哑膜；边缘锁边不掉线；大货交期 7 天。"
+            />
+            <div class="vendor-product-form__hint">
+              支持多行，换行会保留。建议写清「谁、做什么、做到什么标准、什么时候交」。
+            </div>
+          </el-form-item>
+        </section>
+      </el-form>
     </div>
     <template #footer>
       <el-button @click="dialogVisible = false">取消</el-button>
@@ -435,34 +444,118 @@ defineExpose({
 
 <style scoped lang="scss">
 .vendor-product-fullscreen-dialog :deep(.el-dialog__body) {
-  padding: 16px 24px;
+  padding: 20px 28px;
+}
+
+.vendor-product-form {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
 }
 
 .dialog-section {
-  padding: 16px 18px 10px;
+  padding: 0;
+}
+
+.dialog-section-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
   margin-bottom: 16px;
-  background: var(--app-content-surface-color);
-  border: 1px solid var(--app-content-border-color);
-  border-radius: 12px;
 }
 
 .dialog-section-title {
-  margin-bottom: 16px;
   font-size: 15px;
   font-weight: 600;
   color: var(--el-text-color-primary);
 }
 
-.vendor-product-form__hint {
+.dialog-section-desc {
+  margin-top: 5px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--el-text-color-secondary);
+}
+
+.section-counter {
+  flex-shrink: 0;
   font-size: 12px;
   color: var(--el-text-color-secondary);
-  margin-top: 6px;
+}
+
+/* 顶部标签 + 自适应网格：大屏多列一屏铺开，窄屏自动换行 */
+.field-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 4px 18px;
+}
+
+.field-grid :deep(.el-form-item) {
+  margin-bottom: 4px;
+}
+
+.field-grid :deep(.el-form-item__label) {
+  padding-bottom: 2px;
+  font-weight: 500;
+}
+
+.field-span-2 {
+  grid-column: span 2;
+}
+
+.dialog-empty-hint {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--el-text-color-secondary);
+}
+
+.custom-attr-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.custom-attr-row {
+  display: grid;
+  grid-template-columns: minmax(200px, 1fr) minmax(260px, 2fr) 32px;
+  gap: 12px;
+  align-items: center;
+}
+
+.vendor-product-form__hint {
+  margin-top: 8px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--el-text-color-secondary);
+}
+
+.remark-form-item :deep(.el-form-item__content) {
+  display: block;
+}
+
+.remark-input :deep(.el-textarea__inner) {
+  min-height: 200px;
+  padding: 12px 14px;
+  font-size: 14px;
+  line-height: 1.8;
+  resize: vertical;
 }
 
 .vendor-product-image-upload :deep(.el-upload--picture-card),
 .vendor-product-image-upload :deep(.el-upload-list__item) {
-  width: 110px;
-  height: 110px;
+  width: 120px;
+  height: 120px;
   border-radius: 10px;
+}
+
+@media (max-width: 900px) {
+  .field-span-2 {
+    grid-column: span 1;
+  }
+
+  .custom-attr-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 32px;
+  }
 }
 </style>
