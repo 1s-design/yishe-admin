@@ -307,6 +307,33 @@ export function createCropTasks(data: {
 }
 
 /**
+ * 图片裁剪审核：已占用（关联图已有 / 裁剪队列进行中）的尺寸比例项
+ */
+export interface OccupiedCropEntry {
+  aspectRatio: number
+  source: 'related' | 'pending'
+  materialId?: string
+  materialName?: string
+  materialUrl?: string
+  width?: number
+  height?: number
+  taskId?: string
+  configKey?: string
+  label?: string
+  status?: string
+}
+
+/**
+ * 图片裁剪审核：批量查询原图已存在或裁剪中的尺寸比例
+ */
+export function getOccupiedCropRatios(originalIds: string[]) {
+  return request.post<{ items: Record<string, OccupiedCropEntry[]> }>({
+    url: '/crop-task/occupied',
+    data: { originalIds }
+  })
+}
+
+/**
  * 图片裁剪审核：任务列表与进度
  */
 export function getCropTaskList(params: {

@@ -29,6 +29,15 @@
                 </el-form-item>
               </el-col>
               <el-col class="list-page-search-form__col--narrow" :xs="24" :sm="12" :md="6" :lg="4" :xl="3">
+                <el-form-item label="图库状态">
+                  <el-select v-model="queryParams.importState" size="small" @change="handleSearch">
+                    <el-option label="全部" value="all" />
+                    <el-option label="未复制" value="not-imported" />
+                    <el-option label="已复制" value="imported" />
+                  </el-select>
+                </el-form-item>
+              </el-col>
+              <el-col class="list-page-search-form__col--narrow" :xs="24" :sm="12" :md="6" :lg="4" :xl="3">
                 <el-form-item label="模板">
                   <el-select v-model="queryParams.templateState" size="small" @change="handleSearch">
                     <el-option label="全部" value="all" />
@@ -46,7 +55,7 @@
                 class="quick-review-btn"
                 :icon="Aim"
                 :disabled="loading || !total"
-                title="全屏逐张快速审核：移入素材库 / 忽略 / 彻底删除"
+                title="全屏逐张快速审核：复制到图库 / 忽略 / 彻底删除"
                 @click="quickReviewVisible = true"
               >
                 快捷审核
@@ -87,16 +96,34 @@
                   </el-dropdown-menu>
                 </template>
               </el-dropdown>
-              <el-button
-                size="small"
-                type="primary"
-                :icon="CopyDocument"
-                :loading="copyingToLibrary"
-                :disabled="loading || !selectedIds.length"
-                @click="handleBatchCopyToLibrary"
+              <el-dropdown
+                trigger="click"
+                :disabled="loading || copyingToLibrary || !selectedIds.length"
+                @command="(cmd: 'copy' | 'move') => handleBatchImportToLibrary(cmd)"
               >
-                移入素材库 ({{ selectedIds.length }})
-              </el-button>
+                <el-button
+                  size="small"
+                  type="primary"
+                  :icon="CopyDocument"
+                  :loading="copyingToLibrary"
+                  :disabled="loading || !selectedIds.length"
+                >
+                  图库操作 ({{ selectedIds.length }})
+                  <el-icon class="el-icon--right"><ArrowDown /></el-icon>
+                </el-button>
+                <template #dropdown>
+                  <el-dropdown-menu>
+                    <el-dropdown-item command="copy">
+                      <el-icon><CopyDocument /></el-icon>
+                      <span>复制到图库（保留原件）</span>
+                    </el-dropdown-item>
+                    <el-dropdown-item command="move">
+                      <el-icon><Right /></el-icon>
+                      <span>移动到图库（移除原件）</span>
+                    </el-dropdown-item>
+                  </el-dropdown-menu>
+                </template>
+              </el-dropdown>
               <el-button
                 size="small"
                 type="warning"
@@ -211,6 +238,27 @@
                   <span v-else class="template-badge template-badge--off">非模板</span>
                 </template>
                 <template #folderSlot="{ row }"><span>{{ row.folder || '未分组' }}</span></template>
+                <template #importSlot="{ row }">
+                  <div class="import-cell">
+                    <el-tag
+                      v-if="row.imported"
+                      type="success"
+                      size="small"
+                      effect="plain"
+                      class="import-code-tag"
+                      :title="row.importedSticker?.code ? `点击复制图库编码：${row.importedSticker.code}` : '已复制到图库'"
+                      @click.stop="row.importedSticker?.code && copyText(row.importedSticker.code, '图库编码')"
+                    >
+                      <span class="import-code-tag__status">已复制</span>
+                      <template v-if="row.importedSticker?.code">
+                        <span class="import-code-tag__sep">·</span>
+                        <span class="import-code-tag__code">{{ row.importedSticker.code }}</span>
+                        <el-icon class="import-code-tag__icon"><CopyDocument /></el-icon>
+                      </template>
+                    </el-tag>
+                    <el-tag v-else type="info" size="small" effect="plain">未复制</el-tag>
+                  </div>
+                </template>
                 <template #shareSlot="{ row }">
                   <el-tag :type="row.isShared ? 'success' : 'info'" size="small" effect="plain">
                     {{ row.isShared ? '已发布' : '未发布' }}
@@ -235,7 +283,10 @@
                         </el-dropdown-item>
                         <el-dropdown-item command="detail"><el-icon><View /></el-icon>查看设计数据</el-dropdown-item>
                         <el-dropdown-item command="copyToLibrary" :disabled="row.imported">
-                          <el-icon><CopyDocument /></el-icon>{{ row.imported ? '已移入素材库' : '移入素材库' }}
+                          <el-icon><CopyDocument /></el-icon>{{ row.imported ? '已复制到图库' : '复制到图库' }}
+                        </el-dropdown-item>
+                        <el-dropdown-item command="moveToLibrary">
+                          <el-icon><Right /></el-icon>移动到图库
                         </el-dropdown-item>
                         <el-dropdown-item command="publish" :disabled="row.isShared"><el-icon><Upload /></el-icon>发布到素材中心</el-dropdown-item>
                         <el-dropdown-item command="share"><el-icon><Share /></el-icon>快捷共享</el-dropdown-item>
@@ -527,7 +578,7 @@
       </template>
     </el-dialog>
 
-    <!-- 快速审核（全屏逐张：移入素材库 / 彻底删除 / 忽略） -->
+    <!-- 快速审核（全屏逐张：复制到图库 / 彻底删除 / 忽略） -->
     <CustomStickerQuickReview
       v-model:visible="quickReviewVisible"
       :query="quickReviewQuery"
@@ -604,6 +655,7 @@ const queryParams = reactive({
   searchText: '',
   folderId: FOLDER_FILTER.ALL as string | null,
   shareState: 'all',
+  importState: 'all',
   templateState: 'all',
 })
 
@@ -611,6 +663,7 @@ const quickReviewQuery = computed(() => ({
   folderId: convertFolderIdToApiParam(queryParams.folderId),
   searchText: queryParams.searchText || undefined,
   shareState: queryParams.shareState !== 'all' ? queryParams.shareState : undefined,
+  importState: queryParams.importState !== 'all' ? queryParams.importState : undefined,
   templateState: queryParams.templateState !== 'all' ? queryParams.templateState : undefined,
 }))
 
@@ -672,6 +725,7 @@ const gridOptions = computed(() => ({
     { title: '抠图', width: 84, align: 'center', slots: { default: 'cutoutSlot' } },
     { title: '文件夹', minWidth: 130, slots: { default: 'folderSlot' } },
     { title: '所属用户', width: 150, slots: { default: 'ownerSlot' } },
+    { title: '图库状态', width: 148, align: 'center', slots: { default: 'importSlot' } },
     { title: '素材中心', width: 100, align: 'center', slots: { default: 'shareSlot' } },
     { title: '模板', width: 96, align: 'center', slots: { default: 'templateSlot' } },
     { title: '创建时间', width: 164, slots: { default: 'createTimeSlot' } },
@@ -705,6 +759,7 @@ async function loadData() {
       searchText: queryParams.searchText || undefined,
       folderId: convertFolderIdToApiParam(queryParams.folderId),
       shareState: queryParams.shareState !== 'all' ? queryParams.shareState : undefined,
+      importState: queryParams.importState !== 'all' ? queryParams.importState : undefined,
       templateState: queryParams.templateState !== 'all' ? queryParams.templateState : undefined,
     })
     rows.value = result?.items || []
@@ -814,7 +869,7 @@ async function submitUserTransfer() {
 }
 
 function handleSearch() { queryParams.page = 1; loadData() }
-function handleReset() { queryParams.searchText = ''; queryParams.shareState = 'all'; queryParams.templateState = 'all'; queryParams.page = 1; loadData() }
+function handleReset() { queryParams.searchText = ''; queryParams.shareState = 'all'; queryParams.importState = 'all'; queryParams.templateState = 'all'; queryParams.page = 1; loadData() }
 function handleFolderChange(payload: { folderId: string | null }) { queryParams.folderId = payload.folderId || FOLDER_FILTER.ALL; queryParams.page = 1; loadData() }
 function handleCheckboxChange(event: any) { const records = Array.isArray(event.records) ? event.records : []; const reserves = Array.isArray(event.reserves) ? event.reserves : []; selectedIds.value = Array.from(new Set([...records, ...reserves].map((item: any) => String(item.id)))) }
 
@@ -860,30 +915,46 @@ function openPublish(item: CustomSticker) {
   publishVisible.value = true
 }
 
-async function copyToLibrary(item: CustomSticker) {
-  if (item.imported) {
-    ElMessage.info('该自定义贴纸已移入素材库')
+async function importToLibrary(item: CustomSticker, mode: 'copy' | 'move') {
+  const isMove = mode === 'move'
+  if (!isMove && item.imported) {
+    ElMessage.info('该自定义贴纸已复制到图库')
     return
   }
-  try {
-    const res = await CustomStickerApi.copyToStickerLibrary({ customStickerId: item.id })
-    const codeText = res?.code ? `（编码：${res.code}）` : ''
-    ElMessage.success(`贴纸「${item.name || '未命名'}」已成功移入素材库${codeText}`)
-    item.imported = true
-    if (res?.id) {
-      item.importedStickerId = res.id
-      item.importedSticker = res
+  if (isMove) {
+    try {
+      await ElMessageBox.confirm(
+        `确认将贴纸「${item.name || '未命名'}」移动到图库吗？移动后原自定义贴纸将被移除，仅图库保留副本。`,
+        '移动到图库确认',
+        { confirmButtonText: '确认移动', cancelButtonText: '取消', type: 'warning' },
+      )
+    } catch {
+      return
     }
-    if (activeSticker.value?.id === item.id) {
-      activeSticker.value.imported = true
+  }
+  try {
+    const res = await CustomStickerApi.copyToStickerLibrary({ customStickerId: item.id, mode })
+    const codeText = res?.code ? `（编码：${res.code}）` : ''
+    if (isMove) {
+      ElMessage.success(`贴纸「${item.name || '未命名'}」已成功移动到图库${codeText}`)
+    } else {
+      ElMessage.success(`贴纸「${item.name || '未命名'}」已成功复制到图库${codeText}，原自定义贴纸已保留`)
+      item.imported = true
       if (res?.id) {
-        activeSticker.value.importedStickerId = res.id
-        activeSticker.value.importedSticker = res
+        item.importedStickerId = res.id
+        item.importedSticker = res
+      }
+      if (activeSticker.value?.id === item.id) {
+        activeSticker.value.imported = true
+        if (res?.id) {
+          activeSticker.value.importedStickerId = res.id
+          activeSticker.value.importedSticker = res
+        }
       }
     }
     await loadData()
   } catch (error: any) {
-    ElMessage.error(error?.message || '移入素材库失败')
+    ElMessage.error(error?.message || (isMove ? '移动到图库失败' : '复制到图库失败'))
   }
 }
 
@@ -894,7 +965,8 @@ function handleOperation(command: string, row: CustomSticker) {
   if (command === 'share') openUserTransferDialog('share', row)
   if (command === 'copy') openUserTransferDialog('copy', row)
   if (command === 'move') openUserTransferDialog('move', row)
-  if (command === 'copyToLibrary') copyToLibrary(row)
+  if (command === 'copyToLibrary') importToLibrary(row, 'copy')
+  if (command === 'moveToLibrary') importToLibrary(row, 'move')
   if (command === 'delete') handleDelete(row)
 }
 
@@ -931,17 +1003,28 @@ async function handleBatchMarkTemplate(isTemplate: boolean) {
   }
 }
 
-async function handleBatchCopyToLibrary() {
-  const targets = rows.value.filter((item) => selectedIds.value.includes(item.id) && !item.imported)
+async function handleBatchImportToLibrary(mode: 'copy' | 'move') {
+  const isMove = mode === 'move'
+  const actionLabel = isMove ? '移动到图库' : '复制到图库'
+  const targets = isMove
+    ? rows.value.filter((item) => selectedIds.value.includes(item.id))
+    : rows.value.filter((item) => selectedIds.value.includes(item.id) && !item.imported)
+
   if (!targets.length) {
-    return ElMessage.warning(selectedIds.value.length ? '选中的自定义贴纸都已移入素材库' : '请选择要移入素材库的自定义贴纸')
+    return ElMessage.warning(
+      selectedIds.value.length && !isMove
+        ? '选中的自定义贴纸都已复制到图库'
+        : `请选择要${actionLabel}的自定义贴纸`,
+    )
   }
 
   try {
     await ElMessageBox.confirm(
-      `确认将选中的 ${targets.length} 个自定义贴纸移入素材库吗？移入后原自定义贴纸将被移除，素材库保留唯一副本。`,
-      '移入素材库确认',
-      { confirmButtonText: '确认复制', cancelButtonText: '取消', type: 'info' },
+      isMove
+        ? `确认将选中的 ${targets.length} 个自定义贴纸移动到图库吗？移动后原自定义贴纸将被移除，仅图库保留副本。`
+        : `确认将选中的 ${targets.length} 个自定义贴纸复制到图库吗？复制后原自定义贴纸将完整保留，方便后续复用。`,
+      `${actionLabel}确认`,
+      { confirmButtonText: isMove ? '确认移动' : '确认复制', cancelButtonText: '取消', type: isMove ? 'warning' : 'info' },
     )
   } catch {
     return
@@ -949,26 +1032,26 @@ async function handleBatchCopyToLibrary() {
 
   copyingToLibrary.value = true
   try {
-    const res = await CustomStickerApi.batchCopyToStickerLibrary({ ids: targets.map((item) => item.id) })
+    const res = await CustomStickerApi.batchCopyToStickerLibrary({ ids: targets.map((item) => item.id), mode })
     const result = res || {}
     const successCount = Array.isArray(result?.list) ? result.list.length : Number(result?.total || 0)
     const failedCount = Array.isArray(result?.failed) ? result.failed.length : 0
 
     if (successCount > 0) {
       const failedText = failedCount ? `（${failedCount} 项失败）` : ''
-      ElNotification.success(`已成功复制 ${successCount} 个到素材库${failedText}`)
+      ElNotification.success(`已成功${isMove ? '移动' : '复制'} ${successCount} 个到图库${failedText}`)
       if (failedCount) {
-        ElMessage.warning(result.failed.slice(0, 3).map((f: any) => f?.message).filter(Boolean).join('；') || '部分条目复制失败')
+        ElMessage.warning(result.failed.slice(0, 3).map((f: any) => f?.message).filter(Boolean).join('；') || `部分条目${isMove ? '移动' : '复制'}失败`)
       }
       selectedIds.value = []
       await loadData()
     } else if (failedCount > 0) {
-      ElMessage.error(`移入素材库失败：${result.failed?.[0]?.message || '未知错误'}`)
+      ElMessage.error(`${actionLabel}失败：${result.failed?.[0]?.message || '未知错误'}`)
     } else {
       ElMessage.warning('未处理任何数据')
     }
   } catch (error: any) {
-    ElMessage.error(error?.message || '移入素材库失败')
+    ElMessage.error(error?.message || `${actionLabel}失败`)
   } finally {
     copyingToLibrary.value = false
   }
@@ -1009,14 +1092,14 @@ async function handleDelete(row?: CustomSticker | null) {
     return ElMessage.warning('请选择要删除的自定义贴纸')
   }
   const targetItems = rows.value.filter((item) => delIds.includes(item.id))
-  // 检查是否已经发布到素材中心或已移入素材库或属于共享副本
+  // 检查是否已经发布到素材中心或已复制到图库或属于共享副本
   const sharedItems = targetItems.filter((item) => item.isShared || item.imported || (item.sourceCustomStickerId && String(item.sourceCustomStickerId) !== String(item.id)))
 
   let confirmMsg = `确认删除选中的 ${delIds.length} 个自定义贴纸吗？删除后不可恢复。`
   if (sharedItems.length > 0) {
     const sampleNames = sharedItems.slice(0, 3).map((i) => `「${i.name || '未命名'}」`).join('、')
     const moreText = sharedItems.length > 3 ? ` 等共 ${sharedItems.length} 个作品` : ''
-    confirmMsg = `选中的作品中包含已发布到素材中心或已移入素材库的贴纸（如 ${sampleNames}${moreText}）。删除后该自定义贴纸记录将被移除，是否确认继续删除？`
+    confirmMsg = `选中的作品中包含已发布到素材中心或已复制到图库的贴纸（如 ${sampleNames}${moreText}）。删除仅移除自定义贴纸记录（不影响图库副本），是否确认继续删除？`
   }
 
   try {

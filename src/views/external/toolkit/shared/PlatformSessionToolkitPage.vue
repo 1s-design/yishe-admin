@@ -1,8 +1,8 @@
 <template>
-  <ContentWrap :plain="true">
-    <div class="toolkit-container">
-      <!-- 1. 顶部控制条：平台名称、状态标签、客户端与环境选择 -->
-      <div class="toolkit-header">
+  <component :is="embedded ? 'div' : ContentWrap" v-bind="embedded ? {} : { plain: true }">
+    <div class="toolkit-container" :class="{ 'toolkit-container--embedded': embedded }">
+      <!-- 1. 顶部控制条：嵌入模式下隐藏重复的客户端/环境选择器，仅保留状态条 -->
+      <div v-if="!embedded" class="toolkit-header">
         <div class="toolkit-header__title-area">
           <span class="toolkit-title">{{ platformLabel }}工具集</span>
           <el-tag :type="sessionTagType" effect="light" round size="small">
@@ -63,6 +63,24 @@
             刷新工具
           </el-button>
         </div>
+      </div>
+
+      <div v-else class="toolkit-embedded-bar">
+        <div class="toolkit-embedded-bar__left">
+          <span class="status-dot" :class="`status-dot--${sessionTone}`" />
+          <span class="toolkit-embedded-bar__status">会话状态：{{ sessionLabel }}</span>
+          <span v-if="validationMessage" class="toolkit-embedded-bar__msg">{{ validationMessage }}</span>
+        </div>
+        <el-button
+          size="small"
+          text
+          :loading="toolsLoading"
+          :disabled="!selectedClientId"
+          :icon="Refresh"
+          @click="loadTools"
+        >
+          刷新工具目录
+        </el-button>
       </div>
 
       <!-- 2. 会话简要数据行（极简紧凑，无卡片） -->
@@ -204,7 +222,7 @@
         </div>
       </el-dialog>
     </div>
-  </ContentWrap>
+  </component>
 </template>
 
 <script setup lang="ts">
@@ -219,6 +237,7 @@ import {
 } from "@element-plus/icons-vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import ContentWrap from "@/components/ContentWrap/src/ContentWrap.vue";
 import type { ToolkitToolItem } from "@/api/external/toolkit";
 import { getToolkitTools, runToolkitTool } from "@/api/external/toolkit";
 import {
@@ -241,11 +260,17 @@ const props = withDefaults(
     clickLoginToolKey?: string;
     emptyDescription?: string;
     enableCredentialPanel?: boolean;
+    embedded?: boolean;
+    externalClientId?: string;
+    externalProfileId?: string;
   }>(),
   {
     emptyDescription: "当前环境暂无会话。",
     clickLoginToolKey: "",
     enableCredentialPanel: false,
+    embedded: false,
+    externalClientId: "",
+    externalProfileId: "",
   },
 );
 
@@ -757,14 +782,43 @@ watch(
 );
 
 watch(
+  () => props.externalClientId,
+  (value) => {
+    if (!props.embedded) return;
+    const next = String(value || "").trim();
+    if (next !== selectedClientId.value) {
+      selectedClientId.value = next;
+    }
+  },
+  { immediate: true },
+);
+
+watch(
+  () => props.externalProfileId,
+  (value) => {
+    if (!props.embedded) return;
+    const next = String(value || "").trim();
+    if (next !== selectedProfileValue.value) {
+      selectedProfileValue.value = next;
+    }
+  },
+  { immediate: true },
+);
+
+watch(
   selectedClientId,
   (value) => {
     resetProfiles();
-    selectedProfileValue.value = "";
+    if (!props.embedded) {
+      selectedProfileValue.value = "";
+    }
     tools.value = [];
     storedPlatformSession.value = {};
     if (!value) return;
     setProfilesPayload((selectedClient.value?.runtime?.details || {}) as Record<string, any>);
+    if (props.embedded && props.externalProfileId) {
+      selectedProfileValue.value = String(props.externalProfileId).trim();
+    }
     void loadTools();
   },
 );
@@ -772,6 +826,10 @@ watch(
 watch(
   [selectedClientId, profileOptions],
   ([clientId, options]) => {
+    if (props.embedded && props.externalProfileId) {
+      selectedProfileValue.value = String(props.externalProfileId).trim();
+      return;
+    }
     if (!String(clientId || "").trim() || String(selectedProfileValue.value || "").trim()) return;
     const activeOption = (Array.isArray(options) ? options : []).find((item) => item.isActiveOption);
     if (activeOption) selectedProfileValue.value = String(activeOption.value || "").trim();
@@ -808,8 +866,54 @@ onUnmounted(() => {
 .toolkit-container {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
   padding: 4px 0;
+
+  &--embedded {
+    padding: 0;
+    gap: 10px;
+  }
+}
+
+.toolkit-embedded-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+
+  &__left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  &__status {
+    font-weight: 500;
+    color: var(--el-text-color-primary);
+  }
+
+  &__msg {
+    color: var(--el-text-color-secondary);
+  }
+}
+
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+
+  &--success {
+    background: var(--el-color-success);
+  }
+  &--warning {
+    background: var(--el-color-warning);
+  }
+  &--danger {
+    background: var(--el-color-danger);
+  }
 }
 
 .toolkit-header {

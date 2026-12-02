@@ -28,7 +28,7 @@
         v-loading="loading"
         class="ai-usage__body"
         element-loading-text="正在加载 AI 功能绑定…"
-        element-loading-background="rgba(255, 255, 255, 0.72)"
+        element-loading-background="var(--el-mask-color)"
       >
         <div v-for="group in featureGroups" :key="group.group" class="ai-usage__group">
           <div class="ai-usage__group-head">
@@ -190,6 +190,8 @@ const groupedOptions = computed(() => ({
   mine: keyOptions.value.filter((k) => k.source === "mine"),
   public: keyOptions.value.filter((k) => k.source === "public"),
 }));
+
+
 
 function isRowDirty(row: FeatureSettingFormItem) {
   return row.keyId !== formSnapshot.value.get(row.code);
@@ -468,7 +470,6 @@ defineExpose({ open, reload: loadConfig });
 }
 
 .ai-usage__body :deep(.el-loading-spinner) {
-  /* 弹窗本身是全屏，居中到视口正中即可 */
   top: 50%;
   transform: translateY(-50%);
 }

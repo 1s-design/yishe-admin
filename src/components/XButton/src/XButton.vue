@@ -17,9 +17,10 @@ const props = defineProps({
   plain: propTypes.bool.def(false),
   onClick: { type: Function as PropType<(...args) => any>, default: null }
 })
+const attrs = useAttrs()
+
 const getBindValue = computed(() => {
   const delArr: string[] = ['title', 'preIcon', 'postIcon', 'onClick']
-  const attrs = useAttrs()
   const obj = { ...attrs, ...props }
   for (const key in obj) {
     if (delArr.indexOf(key) !== -1) {

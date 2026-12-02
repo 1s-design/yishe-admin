@@ -68,6 +68,12 @@
               </span>
               <span class="qr__stat-divider">/</span>
               <span class="qr__stat-item">
+                <i class="qr__stat-dot qr__stat-dot--move"></i>
+                <span class="qr__stat-name">已移动</span>
+                <span class="qr__stat-val">{{ movedCount }}</span>
+              </span>
+              <span class="qr__stat-divider">/</span>
+              <span class="qr__stat-item">
                 <i class="qr__stat-dot qr__stat-dot--delete"></i>
                 <span class="qr__stat-name">已删除</span>
                 <span class="qr__stat-val">{{ deletedCount }}</span>
@@ -157,7 +163,7 @@
         <div v-else class="qr__state">
           <p class="qr__state-title">已审核完全部自定义贴纸</p>
           <p class="qr__state-desc">
-            本次共处理 {{ processedCount }} 张（移入素材库 {{ copiedCount }} · 彻底删除 {{ deletedCount }} · 返工 {{ reworkedCount }} · 忽略 {{ skippedCount }}）
+            本次共处理 {{ processedCount }} 张（复制到图库 {{ copiedCount }} · 移动到图库 {{ movedCount }} · 彻底删除 {{ deletedCount }} · 返工 {{ reworkedCount }} · 忽略 {{ skippedCount }}）
           </p>
           <div class="mt-4 flex gap-3 justify-center">
             <button type="button" class="qr__state-btn" @click="reload">重新加载</button>
@@ -212,13 +218,27 @@
 
             <button
               type="button"
+              class="qr__dock-btn qr__dock-btn--move"
+              :disabled="!current"
+              title="移动该贴纸到图库并移除原自定义贴纸（快捷键：M）"
+              @click="actMove"
+            >
+              <span class="qr__dock-arrow">↗</span>
+              <span class="qr__dock-text">移动到图库</span>
+              <kbd class="qr__dock-kbd">M</kbd>
+            </button>
+
+            <div class="qr__dock-sep"></div>
+
+            <button
+              type="button"
               class="qr__dock-btn qr__dock-btn--copy"
               :disabled="!current"
-              title="复制该贴纸到素材库（快捷键：→ 或 D）"
+              title="复制该贴纸到图库，保留原自定义贴纸（快捷键：→ 或 D）"
               @click="actCopy"
             >
               <span class="qr__dock-arrow">→</span>
-              <span class="qr__dock-text">移入素材库</span>
+              <span class="qr__dock-text">复制到图库</span>
               <kbd class="qr__dock-kbd">D</kbd>
             </button>
           </div>
@@ -348,11 +368,21 @@
             type="button"
             class="qr__submit-btn"
             :disabled="!current"
-            title="一键复制贴纸到素材库（快捷键：D 或 →）"
+            title="一键复制贴纸到图库，保留原自定义贴纸（快捷键：D 或 →）"
             @click="actCopy"
           >
-            <span>移入素材库</span>
+            <span>复制到图库</span>
             <kbd class="qr__kbd-hint">D / →</kbd>
+          </button>
+          <button
+            type="button"
+            class="qr__move-side-btn"
+            :disabled="!current"
+            title="移动到图库并移除原自定义贴纸（快捷键：M）"
+            @click="actMove"
+          >
+            <span>移动</span>
+            <kbd class="qr__kbd-hint qr__kbd-hint--move">M</kbd>
           </button>
           <button
             type="button"
@@ -496,7 +526,7 @@ const DELETE_DEBOUNCE = 1000;
 const SWIPE_THRESHOLD = 70;
 
 const SWIPE_HINT_TEXT: Record<string, string> = {
-  copy: "移入素材库",
+  copy: "复制到图库",
   delete: "彻底删除",
   skip: "忽略",
 };
@@ -639,11 +669,12 @@ const reviewQuery = ref<Record<string, any>>({
 
 // ── 统计计数 ──────────────────────────────────────────────────
 const copiedCount = ref(0);
+const movedCount = ref(0);
 const deletedCount = ref(0);
 const reworkedCount = ref(0);
 const skippedCount = ref(0);
 const processedCount = computed(
-  () => copiedCount.value + deletedCount.value + reworkedCount.value + skippedCount.value,
+  () => copiedCount.value + movedCount.value + deletedCount.value + reworkedCount.value + skippedCount.value,
 );
 
 const reworkDialogVisible = ref(false);
@@ -669,6 +700,7 @@ const REWORK_QUICK_TAGS = [
 // ── 队列与暂存 ────────────────────────────────────────────────
 const skippedItems = ref<CustomSticker[]>([]);
 const copyQueue = ref<CustomSticker[]>([]);
+const moveQueue = ref<CustomSticker[]>([]);
 const deleteQueue = ref<CustomSticker[]>([]);
 
 // ── 模态层内轻提示 ────────────────────────────────────────────
@@ -803,7 +835,9 @@ async function fetchNext(): Promise<void> {
           searchText: q?.searchText || undefined,
           folderId: q?.folderId,
           shareState: q?.shareState,
-          // 审核队列永远排除模板：模板是用户钦定的成品，不需要再被审核/移入素材库
+          // 默认仅审核尚未复制到图库的贴纸，避免已复制保留的原件重复出现
+          importState: q?.importState || "not-imported",
+          // 审核队列永远排除模板：模板是用户钦定的成品，不需要再被审核/复制到图库
           templateState: "not-template",
           sort: q?.sort,
           seed: q?.seed,
@@ -1078,7 +1112,7 @@ function actCopy(): void {
   }
   if (item.imported) {
     queue.value.shift();
-    pushToast("已在素材库中，跳过重复复制", "info");
+    pushToast("已在图库中，跳过重复复制", "info");
     afterAdvance();
     return;
   }
@@ -1087,8 +1121,28 @@ function actCopy(): void {
   copyQueue.value.push(item);
   copiedCount.value += 1;
   item.imported = true;
-  pushToast("已移入素材库", "success");
+  pushToast("已复制到图库（保留原件）", "success");
   scheduleCopyFlush();
+  afterAdvance();
+}
+
+function actMove(): void {
+  const item = queue.value[0];
+  if (!item) return;
+
+  if (isTombstoned(item)) {
+    queue.value.shift();
+    pushToast("这张图已删除，已自动跳过", "warning");
+    afterAdvance();
+    return;
+  }
+
+  queue.value.shift();
+  moveQueue.value.push(item);
+  movedCount.value += 1;
+  item.imported = true;
+  pushToast("已移动到图库", "success");
+  scheduleMoveFlush();
   afterAdvance();
 }
 
@@ -1209,13 +1263,66 @@ async function flushCopies(): Promise<void> {
 
   try {
     const ids = pending.map((item) => String(item.id));
-    const res = await CustomStickerApi.batchCopyToStickerLibrary({ ids });
+    const res = await CustomStickerApi.batchCopyToStickerLibrary({ ids, mode: "copy" });
     if (res?.failed?.length) {
       notify(`部分贴纸复制失败：${res.failed.map((f) => f.message).join("; ")}`, "warning");
     }
   } catch (error: any) {
     copiedCount.value = Math.max(0, copiedCount.value - pending.length);
-    notify(`移入素材库失败：${error?.message || "未知错误"}`, "error");
+    notify(`复制到图库失败：${error?.message || "未知错误"}`, "error");
+  }
+}
+
+// ── 移动提交（积攒批量提交，移入图库并移除原自定义贴纸） ───────
+let moveTimer: ReturnType<typeof setTimeout> | null = null;
+
+function scheduleMoveFlush(): void {
+  if (moveTimer) clearTimeout(moveTimer);
+  if (moveQueue.value.length >= COPY_BATCH) {
+    void flushMoves();
+    return;
+  }
+  moveTimer = setTimeout(() => {
+    moveTimer = null;
+    void flushMoves();
+  }, COPY_DEBOUNCE);
+}
+
+async function flushMoves(): Promise<void> {
+  if (moveTimer) {
+    clearTimeout(moveTimer);
+    moveTimer = null;
+  }
+  if (!moveQueue.value.length) return;
+
+  const items = moveQueue.value.splice(0, moveQueue.value.length);
+  const submitted = new Set<string>();
+  const pending = items.filter((item) => {
+    const id = String(item?.id ?? "");
+    if (!id || submitted.has(id) || isTombstoned(item)) return false;
+    submitted.add(id);
+    return true;
+  });
+  if (pending.length !== items.length) {
+    movedCount.value = Math.max(0, movedCount.value - (items.length - pending.length));
+  }
+  if (!pending.length) return;
+
+  const count = pending.length;
+  pendingDeleteOffset.value += count;
+  try {
+    const ids = pending.map((item) => String(item.id));
+    const res = await CustomStickerApi.batchCopyToStickerLibrary({ ids, mode: "move" });
+    const succeeded = Math.max(0, count - (res?.failed?.length || 0));
+    pendingDeleteOffset.value = Math.max(0, pendingDeleteOffset.value - count);
+    nextOffset.value = Math.max(0, nextOffset.value - succeeded);
+    if (res?.failed?.length) {
+      notify(`部分贴纸移动失败：${res.failed.map((f) => f.message).join("; ")}`, "warning");
+    }
+  } catch (error: any) {
+    pendingDeleteOffset.value = Math.max(0, pendingDeleteOffset.value - count);
+    movedCount.value = Math.max(0, movedCount.value - pending.length);
+    notify(`移动到图库失败：${error?.message || "未知错误"}`, "error");
   }
 }
 
@@ -1406,6 +1513,9 @@ function onKeydown(event: KeyboardEvent): void {
   } else if (event.key === "ArrowRight" || event.key === "d" || event.key === "D") {
     event.preventDefault();
     actCopy();
+  } else if (event.key === "m" || event.key === "M") {
+    event.preventDefault();
+    actMove();
   } else if (
     event.key === "ArrowDown" ||
     event.key === "s" ||
@@ -1431,11 +1541,15 @@ async function teardown(): Promise<void> {
     clearTimeout(copyTimer);
     copyTimer = null;
   }
+  if (moveTimer) {
+    clearTimeout(moveTimer);
+    moveTimer = null;
+  }
   if (deleteTimer) {
     clearTimeout(deleteTimer);
     deleteTimer = null;
   }
-  await Promise.all([flushCopies(), flushDeletes()]);
+  await Promise.all([flushCopies(), flushMoves(), flushDeletes()]);
   emit("reviewed");
 }
 
@@ -1470,11 +1584,13 @@ onBeforeUnmount(() => {
   window.removeEventListener("resize", onViewportResize);
   if (deckResizeTimer) clearTimeout(deckResizeTimer);
   if (copyTimer) clearTimeout(copyTimer);
+  if (moveTimer) clearTimeout(moveTimer);
   if (deleteTimer) clearTimeout(deleteTimer);
   if (deleteRetryTimer) clearTimeout(deleteRetryTimer);
   if (autoRetryTimer) clearTimeout(autoRetryTimer);
   if (tombstoneSaveTimer) clearTimeout(tombstoneSaveTimer);
   void flushCopies();
+  void flushMoves();
   void flushDeletes();
 });
 </script>
@@ -1634,6 +1750,10 @@ onBeforeUnmount(() => {
 
 .qr__stat-dot--copy {
   background: #10b981;
+}
+
+.qr__stat-dot--move {
+  background: #3b82f6;
 }
 
 .qr__stat-dot--delete {
@@ -2131,6 +2251,33 @@ onBeforeUnmount(() => {
   }
 }
 
+.qr__move-side-btn {
+  height: 40px;
+  padding: 0 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: var(--qr-primary-on-tint);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.16s ease, opacity 0.16s ease;
+  white-space: nowrap;
+
+  &:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--el-color-primary, #3b82f6) 10%, transparent);
+  }
+
+  &:disabled {
+    color: var(--el-text-color-placeholder, #a8abb2);
+    cursor: not-allowed;
+  }
+}
+
 .qr__rework-side-btn {
   height: 40px;
   padding: 0 12px;
@@ -2422,7 +2569,21 @@ onBeforeUnmount(() => {
   }
 }
 
-/* 移入素材库：唯一实心 CTA */
+/* 移动到图库 */
+.qr__dock-btn--move {
+  color: var(--qr-primary-on-tint);
+
+  &:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--el-color-primary, #3b82f6) 10%, transparent);
+
+    .qr__dock-arrow {
+      transform: translate(2px, -2px);
+      opacity: 1;
+    }
+  }
+}
+
+/* 复制到图库：唯一实心 CTA */
 .qr__dock-btn--copy {
   color: #ffffff;
   background: #10b981;

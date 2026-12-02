@@ -1,12 +1,19 @@
 import ImageViewer from './src/ImageViewer.vue'
 import { isClient } from '@/utils/is'
-import { createVNode, render, VNode } from 'vue'
+import { createApp, vaporInteropPlugin } from 'vue'
 import { ImageViewerProps } from './src/types'
 
-let instance: Nullable<VNode> = null
+let currentApp: ReturnType<typeof createApp> | null = null
+let currentContainer: HTMLDivElement | null = null
 
 export function createImageViewer(options: ImageViewerProps) {
   if (!isClient) return
+  if (currentApp) {
+    currentApp.unmount()
+    currentContainer?.remove()
+    currentApp = null
+    currentContainer = null
+  }
   const {
     urlList,
     initialIndex = 0,
@@ -28,6 +35,8 @@ export function createImageViewer(options: ImageViewerProps) {
   propsData.show = show
 
   document.body.appendChild(container)
-  instance = createVNode(ImageViewer, propsData)
-  render(instance, container)
+  currentContainer = container
+  currentApp = createApp(ImageViewer, propsData)
+  currentApp.use(vaporInteropPlugin)
+  currentApp.mount(container)
 }

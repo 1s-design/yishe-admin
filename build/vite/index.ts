@@ -33,8 +33,35 @@ export function createVitePlugins(root = process.cwd()) {
     return undefined
   }
 
+  // Vue 3.6 Vapor 编译器会将单次使用的组件优化为 _createAssetComponent("Name", ...)，
+  // 而 unplugin-vue-components 仅扫描 _resolveComponent("Name")，导致单次使用的自动导入组件漏解析。
+  // 在 @vitejs/plugin-vue 之后、unplugin-vue-components（enforce: 'post'）之前桥接一次。
+  const vaporUnpluginComponentsCompat = () => ({
+    name: 'yishe:vapor-unplugin-components-compat',
+    transform(code: string, id: string) {
+      if (!id.includes('.vue') || !code.includes('_createAssetComponent(')) {
+        return null
+      }
+      const transformed = code.replace(
+        /_createAssetComponent\("([^"]+)"/g,
+        '__vaporResolveAsset(_resolveComponent99("$1")'
+      )
+      if (transformed === code) {
+        return null
+      }
+      const header =
+        `import { createComponentWithFallback as __vaporCCWF, resolveComponent as _resolveComponent99 } from 'vue';\n` +
+        `const __vaporResolveAsset = (c, p, s, r, o, _m, n, a) => __vaporCCWF(c, p, s, r, o, n, a);\n`
+      return {
+        code: header + transformed,
+        map: null
+      }
+    }
+  })
+
   return [
     Vue(),
+    vaporUnpluginComponentsCompat(),
     VueJsx(),
     UnoCSS(),
     ...(skipProgressCache ? [] : [progress()]),

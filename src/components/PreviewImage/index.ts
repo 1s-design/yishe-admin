@@ -1,4 +1,4 @@
-import { createVNode, render, ComponentInternalInstance, App } from 'vue'
+import { createApp, vaporInteropPlugin, App } from 'vue'
 import PreviewContent from './index.vue'
 import { DefaultOptions, PreviewState } from './types'
 
@@ -23,13 +23,15 @@ export default function install(App: App, options = {}) {
  * @param options 配置
  */
 function initialize() {
-  const vnode = createVNode(PreviewContent)
   const box = document.createElement('div')
-  render(vnode, box)
   document.body.appendChild(box)
-  const vm = vnode.component as ComponentInternalInstance
-  state = vm.exposed?.state as PreviewState
-  state.defaultOptions = { ...state.defaultOptions, ...defaultOptions }
+  const previewApp = createApp(PreviewContent)
+  previewApp.use(vaporInteropPlugin)
+  const vm = previewApp.mount(box) as any
+  state = (vm?.state ?? (previewApp as any)._instance?.exposed?.state ?? null) as PreviewState | null
+  if (state) {
+    state.defaultOptions = { ...state.defaultOptions, ...defaultOptions }
+  }
 }
 /**
  * @param {String|Number} current 当前预览的图片索引或者url

@@ -3,7 +3,7 @@ import { propTypes } from '@/utils/propTypes'
 import Iconify from '@purge-icons/generated'
 import { useDesign } from '@/hooks/web/useDesign'
 
-defineOptions({ name: 'Icon' })
+defineOptions({ name: 'Icon', inheritAttrs: false })
 
 const { getPrefixCls } = useDesign()
 
@@ -74,7 +74,7 @@ watch(
 </script>
 
 <template>
-  <ElIcon :class="prefixCls" :color="color" :size="size">
+  <ElIcon v-bind="$attrs" :class="prefixCls" :color="color" :size="size">
     <svg v-if="isLocal" :class="getSvgClass" aria-hidden="true">
       <use :xlink:href="symbolId" />
     </svg>

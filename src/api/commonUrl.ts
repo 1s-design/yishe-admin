@@ -14,7 +14,6 @@ export interface CommonUrl {
   url: string
   description?: string
   keywords?: string
-  category?: string
   icon?: string
   sort?: number
   isActive?: boolean
@@ -33,7 +32,6 @@ export interface CreateCommonUrlDto {
   url: string
   description?: string
   keywords?: string
-  category?: string
   icon?: string
   sort?: number
   isActive?: boolean
@@ -45,7 +43,6 @@ export interface UpdateCommonUrlDto {
   url?: string
   description?: string
   keywords?: string
-  category?: string
   icon?: string
   sort?: number
   isActive?: boolean
@@ -95,13 +92,6 @@ export function getCommonUrlById(id: string) {
 export function getCommonUrlByUser(userId: string, data: CommonUrlPageParams) {
   return request.get({
     url: `/common-url/user/${userId}`,
-    params: data,
-  });
-}
-
-export function getCommonUrlByCategory(category: string, data: CommonUrlPageParams) {
-  return request.get({
-    url: `/common-url/category/${category}`,
     params: data,
   });
 }

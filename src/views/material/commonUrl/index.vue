@@ -150,12 +150,6 @@
           </div>
           <span v-else>-</span>
         </template>
-        <template #categorySlot="{ row }">
-          <el-tag v-if="row.category" :type="getCategoryTagType(row.category)">
-            {{ row.category }}
-          </el-tag>
-          <span v-else>-</span>
-        </template>
         <template #statusSlot="{ row }">
           <el-tag :type="row.isActive ? 'success' : 'danger'">
             {{ row.isActive ? '启用' : '禁用' }}
@@ -245,22 +239,6 @@
             </el-form-item>
           </el-col>
           <el-col :span="12">
-            <el-form-item label="分类" prop="category">
-              <el-select 
-                v-model="form.category" 
-                placeholder="请选择分类（可选）"
-                clearable
-                style="width: 100%"
-              >
-                <el-option label="设计工具" value="设计工具" />
-                <el-option label="素材资源" value="素材资源" />
-                <el-option label="学习教程" value="学习教程" />
-                <el-option label="在线工具" value="在线工具" />
-                <el-option label="其他" value="其他" />
-              </el-select>
-            </el-form-item>
-          </el-col>
-          <el-col :span="12">
             <el-form-item label="排序" prop="sort">
               <el-input-number 
                 v-model="form.sort" 
@@ -344,7 +322,6 @@ const gridOptions = ref({
     { title: '网址链接', field: 'url', minWidth: 300, slots: { default: 'urlSlot' } },
     { title: '详细描述', field: 'description', minWidth: 300, slots: { default: 'descriptionSlot' } },
     { title: '关键字', field: 'keywords', minWidth: 200, slots: { default: 'keywordsSlot' } },
-    { title: '分类', field: 'category', width: 120, slots: { default: 'categorySlot' } },
     { title: '状态', field: 'isActive', width: 80, slots: { default: 'statusSlot' } },
     { title: '排序', field: 'sort', width: 80 },
     { title: '上传者', field: 'uploader', width: 120, slots: { default: 'uploaderSlot' } },
@@ -373,7 +350,6 @@ const form = ref<{
   url: string
   description: string
   keywords: string
-  category: string
   icon: string
   sort: number
   isActive: boolean
@@ -382,7 +358,6 @@ const form = ref<{
   url: '',
   description: '',
   keywords: '',
-  category: '',
   icon: '',
   sort: 0,
   isActive: true
@@ -478,18 +453,6 @@ async function handleFolderDrop(payload: { data: any }) {
   }
 }
 
-// 获取分类标签类型
-function getCategoryTagType(category: string) {
-  const typeMap: Record<string, string> = {
-    '设计工具': 'primary',
-    '素材资源': 'success',
-    '学习教程': 'warning',
-    '在线工具': 'info',
-    '其他': 'info'
-  }
-  return typeMap[category] || 'info'
-}
-
 // 处理关键字字符串，转换为数组
 function getKeywordsArray(keywords: string) {
   if (!keywords) return []
@@ -519,7 +482,6 @@ function handleAdd() {
     url: '',
     description: '',
     keywords: '',
-    category: '',
     icon: '',
     sort: 0,
     isActive: true
@@ -550,7 +512,6 @@ function handleEdit(row) {
     url: row.url,
     description: row.description || '',
     keywords: row.keywords || '',
-    category: row.category || '',
     icon: row.icon || '',
     sort: row.sort || 0,
     isActive: row.isActive !== undefined ? row.isActive : true
@@ -612,6 +573,26 @@ function handleDelete(row?) {
     .catch(() => {})
 }
 
+// 不用 type:'url'：async-validator 的正则会误杀裸域名、punycode TLD、1 位端口等合法输入
+const isLooseUrl = (v: string) => {
+  if (/\s/.test(v)) return false
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(v)) return true
+  if (/^\/\//.test(v)) return true
+  if (/^www\./i.test(v)) return true
+  if (/^localhost(?::\d{1,5})?(?:[/?#]\S*)?$/i.test(v)) return true
+  if (/^(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?(?:[/?#]\S*)?$/.test(v)) return true
+  return /^(?:[\p{L}\p{N}_-]+\.)+[\p{L}]{2,}(?::\d{1,5})?(?:[/?#]\S*)?$/u.test(v)
+}
+
+const validateUrl = (_rule: unknown, value: string, callback: (e?: Error) => void) => {
+  const v = (value ?? '').trim()
+  if (!v || isLooseUrl(v)) {
+    callback()
+  } else {
+    callback(new Error('请输入正确的网址格式'))
+  }
+}
+
 const rules = {
   name: [
     { required: true, message: '请输入网址名称', trigger: 'blur' },
@@ -619,7 +600,7 @@ const rules = {
   ],
   url: [
     { required: true, message: '请输入网址链接', trigger: 'blur' },
-    { type: 'url', message: '请输入正确的网址格式', trigger: 'blur' },
+    { validator: validateUrl, trigger: 'blur' },
     { max: 500, message: '网址长度不能超过 500 个字符', trigger: 'blur' }
   ],
   description: [
@@ -627,9 +608,6 @@ const rules = {
   ],
   keywords: [
     { max: 500, message: '关键字长度不能超过 500 个字符', trigger: 'blur' }
-  ],
-  category: [
-    { max: 50, message: '分类长度不能超过 50 个字符', trigger: 'blur' }
   ],
   sort: [
     { type: 'number', min: 0, max: 9999, message: '排序值必须在 0-9999 之间', trigger: 'blur' }
@@ -646,6 +624,7 @@ const submitForm = async () => {
   if (!formRef.value) return
   
   try {
+    form.value.url = form.value.url.trim()
     await formRef.value.validate()
     submitLoading.value = true
     
@@ -655,7 +634,6 @@ const submitForm = async () => {
         url: form.value.url,
         description: form.value.description,
         keywords: form.value.keywords,
-        category: form.value.category,
         icon: form.value.icon,
         sort: form.value.sort,
         isActive: form.value.isActive
@@ -667,7 +645,6 @@ const submitForm = async () => {
         url: form.value.url,
         description: form.value.description,
         keywords: form.value.keywords,
-        category: form.value.category,
         icon: form.value.icon,
         sort: form.value.sort,
         isActive: form.value.isActive

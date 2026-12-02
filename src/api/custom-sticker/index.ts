@@ -103,7 +103,7 @@ export const CustomStickerApi = {
   moveToUser: (data: { ids: string[]; targetUserId: string }) =>
     request.post<CustomStickerTransferResult>({ url: '/custom-sticker/transfer-to-user', data: { ...data, action: 'move' } }),
 
-  copyToStickerLibrary: (data: { customStickerId: string; folderId?: string | null }) =>
+  copyToStickerLibrary: (data: { customStickerId: string; folderId?: string | null; mode?: 'copy' | 'move' }) =>
     request.post<{
       id: string
       code?: string | null
@@ -112,7 +112,7 @@ export const CustomStickerApi = {
       [key: string]: any
     }>({ url: '/custom-sticker/import-to-sticker', data }),
 
-  batchCopyToStickerLibrary: (data: { ids: string[]; folderId?: string | null }) =>
+  batchCopyToStickerLibrary: (data: { ids: string[]; folderId?: string | null; mode?: 'copy' | 'move' }) =>
     request.post<CustomStickerTransferResult>({ url: '/custom-sticker/batch-import-to-sticker', data }),
 
   getDetail: (id: string) =>

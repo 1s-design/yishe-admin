@@ -61,8 +61,13 @@
           </section>
 
           <section class="mcr__plans">
-            <div class="mcr__section-label">
-              裁剪预览 · 已选 {{ selectedKeys.size }} / {{ enabledPlans.length }} 个方案
+            <div class="mcr__section-label mcr__section-label--plans">
+              <span>
+                裁剪预览 · 已选 {{ selectedKeys.size }} / {{ selectablePlans.length }} 个可选方案
+              </span>
+              <span v-if="occupiedCount > 0" class="mcr__occupied-summary">
+                已有/裁剪中 {{ occupiedCount }} 个
+              </span>
             </div>
             <div v-if="!enabledPlans.length" class="mcr__empty-plans">
               {{ plans.length ? '所有裁剪方案都已停用，请在「裁剪配置」中启用' : '还没有裁剪方案，点击右上角「裁剪配置」添加宽高比' }}
@@ -72,10 +77,27 @@
                 v-for="plan in enabledPlans"
                 :key="plan.key"
                 class="mcr__plan-card"
-                :class="{ 'is-selected': selectedKeys.has(plan.key) }"
+                :class="{
+                  'is-selected': !getOccupiedInfo(plan) && selectedKeys.has(plan.key),
+                  'is-occupied': !!getOccupiedInfo(plan),
+                  'is-occupied-related': getOccupiedInfo(plan)?.source === 'related',
+                  'is-occupied-pending': getOccupiedInfo(plan)?.source === 'pending',
+                }"
+                :title="occupiedTooltip(plan)"
                 @click="togglePlan(plan.key)"
               >
-                <div class="mcr__plan-check">
+                <span
+                  v-if="getOccupiedInfo(plan)"
+                  class="mcr__plan-badge"
+                  :class="
+                    getOccupiedInfo(plan)?.source === 'related'
+                      ? 'mcr__plan-badge--related'
+                      : 'mcr__plan-badge--pending'
+                  "
+                >
+                  {{ getOccupiedInfo(plan)?.source === 'related' ? '已有此尺寸' : '裁剪中' }}
+                </span>
+                <div v-else class="mcr__plan-check">
                   <el-icon v-if="selectedKeys.has(plan.key)"><Check /></el-icon>
                 </div>
                 <div class="mcr__plan-preview-wrap">
@@ -89,13 +111,26 @@
                   </div>
                 </div>
                 <div class="mcr__plan-label">{{ plan.label || ratioLabel(plan.aspectRatio) }}</div>
-                <div class="mcr__plan-dim">比例 {{ ratioLabel(plan.aspectRatio) }}</div>
+                <div class="mcr__plan-dim">
+                  <template v-if="getOccupiedInfo(plan)?.source === 'related'">
+                    <span v-if="getOccupiedInfo(plan)?.width && getOccupiedInfo(plan)?.height">
+                      已有 {{ getOccupiedInfo(plan)?.width }}×{{ getOccupiedInfo(plan)?.height }}
+                    </span>
+                    <span v-else>已有同比例关联图</span>
+                  </template>
+                  <template v-else-if="getOccupiedInfo(plan)?.source === 'pending'">
+                    队列处理中，不可重复选
+                  </template>
+                  <template v-else>
+                    比例 {{ ratioLabel(plan.aspectRatio) }}
+                  </template>
+                </div>
               </div>
             </div>
             <div class="mcr__confirm-bar">
               <el-button
                 type="primary"
-                :disabled="!selectedKeys.size"
+                :disabled="!selectedKeys.size || !selectablePlans.length"
                 :loading="submitting"
                 @click="confirmCrop"
               >
@@ -103,7 +138,11 @@
                 确认裁剪所选方案
               </el-button>
               <span class="mcr__confirm-hint">
-                确认后生成裁剪任务，由在线客户端执行裁切与上传
+                {{
+                  enabledPlans.length && !selectablePlans.length
+                    ? '当前图片的全部方案均已存在或正在裁剪中，可直接按空格跳下一张'
+                    : '确认后生成裁剪任务，由在线客户端执行裁切与上传'
+                }}
               </span>
             </div>
           </section>
@@ -310,8 +349,10 @@ import {
   getCropReviewConfig,
   getCropTaskList,
   getMaterialList,
+  getOccupiedCropRatios,
   updateCropReviewConfig,
   type CropConfigPlan,
+  type OccupiedCropEntry,
 } from '@/api/material'
 
 defineOptions({ name: 'MaterialCropReview' })
@@ -409,6 +450,9 @@ async function fetchCropBatch(page = 1, append = false) {
     }
     hasMore.value = list.length >= CROP_PAGE_SIZE
     batchPage.value = page
+    if (list.length) {
+      void fetchOccupiedForIds(list.map((item: any) => String(item?.id || '')))
+    }
     if (!append) {
       const hint = activeFilterCount.value ? `（已同步 ${activeFilterCount.value} 个筛选）` : ''
       if (list.length) ElMessage.success(`按列表筛选加载了 ${list.length} 张素材${hint}`)
@@ -455,6 +499,91 @@ function isPlanEnabled(plan: CropConfigPlan): boolean {
 
 const enabledPlans = computed(() => plans.value.filter(isPlanEnabled))
 
+// ==================== 防重复裁剪：已存在关联图 / 进行中裁剪任务 ====================
+const RATIO_MATCH_TOLERANCE = 0.02
+const occupiedMap = ref<Record<string, OccupiedCropEntry[]>>({})
+const occupiedFetchedIds = new Set<string>()
+
+function isRatioMatched(a: number, b: number): boolean {
+  const ra = Number(a)
+  const rb = Number(b)
+  if (!(ra > 0) || !(rb > 0)) return false
+  return Math.abs(ra - rb) / Math.max(ra, rb) <= RATIO_MATCH_TOLERANCE
+}
+
+const currentOccupiedList = computed<OccupiedCropEntry[]>(() => {
+  const id = String(current.value?.id || '')
+  return id ? occupiedMap.value[id] || [] : []
+})
+
+function getOccupiedInfo(plan: CropConfigPlan): OccupiedCropEntry | null {
+  const list = currentOccupiedList.value
+  if (!list.length) return null
+  const ratio = Number(plan?.aspectRatio || 0)
+  const key = String(plan?.key || '')
+  const relatedHit = list.find(
+    (e) => e.source === 'related' && isRatioMatched(e.aspectRatio, ratio)
+  )
+  if (relatedHit) return relatedHit
+  const pendingHit = list.find(
+    (e) =>
+      e.source === 'pending' &&
+      ((key && e.configKey === key) || isRatioMatched(e.aspectRatio, ratio))
+  )
+  return pendingHit || null
+}
+
+function occupiedTooltip(plan: CropConfigPlan): string {
+  const info = getOccupiedInfo(plan)
+  if (!info) return ''
+  if (info.source === 'related') {
+    const dim = info.width && info.height ? ` (${info.width}×${info.height})` : ''
+    const name = info.materialName ? `：${info.materialName}` : ''
+    const idText = info.materialId ? ` [ID: ${info.materialId}]` : ''
+    return `已有同比例关联图${name}${dim}${idText}，不可重复裁剪`
+  }
+  return '该尺寸已在裁剪队列中处理，不可重复选择'
+}
+
+const selectablePlans = computed(() =>
+  enabledPlans.value.filter((plan) => !getOccupiedInfo(plan))
+)
+
+const occupiedCount = computed(() =>
+  enabledPlans.value.length - selectablePlans.value.length
+)
+
+/** 根据当前图的可选方案同步默认勾选（只勾未占用的方案） */
+function syncSelectableSelection() {
+  selectedKeys.value = new Set(selectablePlans.value.map((p) => p.key))
+}
+
+async function fetchOccupiedForIds(rawIds: string[], force = false) {
+  const ids = Array.from(
+    new Set(
+      (rawIds || [])
+        .map((id) => String(id || '').trim())
+        .filter((id) => id && (force || !occupiedFetchedIds.has(id)))
+    )
+  )
+  if (!ids.length) return
+  ids.forEach((id) => occupiedFetchedIds.add(id))
+
+  for (let i = 0; i < ids.length; i += 100) {
+    const chunk = ids.slice(i, i + 100)
+    try {
+      const res: any = await getOccupiedCropRatios(chunk)
+      const data = res?.data || res || {}
+      const items = data?.items || {}
+      occupiedMap.value = { ...occupiedMap.value, ...items }
+    } catch (e) {
+      chunk.forEach((id) => occupiedFetchedIds.delete(id))
+      console.warn('[MaterialCropReview] 查询已占用裁剪尺寸失败:', e)
+    }
+  }
+  syncSelectableSelection()
+}
+
 // 比例输入框的草稿文本：与 plan.aspectRatio 解耦，允许自由输入中间态（如 "16:"），
 // 失焦/回车时才解析提交，避免受控回写把用户的输入打断
 const ratioDrafts = reactive<Record<string, string>>({})
@@ -474,7 +603,7 @@ const taskStats = ref<{ total: number; completed: number; processing: number; fa
 // 选中态用普通对象驱动响应式（Set 需触发视图更新）
 function togglePlan(key: string) {
   const plan = plans.value.find((p) => p.key === key)
-  if (!plan || !isPlanEnabled(plan)) return
+  if (!plan || !isPlanEnabled(plan) || getOccupiedInfo(plan)) return
   const next = new Set(selectedKeys.value)
   if (next.has(key)) next.delete(key)
   else next.add(key)
@@ -597,7 +726,7 @@ async function loadConfig() {
         }))
       plans.value.forEach(initDraft)
       // 默认全选启用的方案
-      selectedKeys.value = new Set(enabledPlans.value.map((p) => p.key))
+      syncSelectableSelection()
     }
   } catch {
     // 首次使用无配置，忽略
@@ -629,7 +758,7 @@ async function saveConfig() {
     await updateCropReviewConfig({ plans: cleaned })
     plans.value = cleaned
     // 确保预览选中态覆盖所有启用的方案（保存时可能新增过）
-    selectedKeys.value = new Set(enabledPlans.value.map((p) => p.key))
+    syncSelectableSelection()
     ElMessage.success('裁剪配置已保存')
     configDrawerVisible.value = false
   } catch (e: any) {
@@ -726,21 +855,49 @@ async function confirmCrop() {
     ElMessage.warning('请先选择裁剪方案')
     return
   }
-  const selectedPlans = enabledPlans.value.filter((p) => selectedKeys.value.has(p.key))
-  if (!selectedPlans.length) return
+  const selectedPlans = selectablePlans.value.filter((p) => selectedKeys.value.has(p.key))
+  if (!selectedPlans.length) {
+    ElMessage.info('所选尺寸均已存在或正在裁剪中')
+    return
+  }
   submitting.value = true
   try {
-    await createCropTasks({
+    const origId = String(current.value.id)
+    const res: any = await createCropTasks({
       items: [
         {
-          originalId: String(current.value.id),
+          originalId: origId,
           originalUrl: current.value.url,
           originalName: current.value.name || '',
           configs: selectedPlans,
         },
       ],
     })
-    ElMessage.success(`已创建 ${selectedPlans.length} 个裁剪任务`)
+    const data = res?.data || res || {}
+    const createdCount = Number(data?.count ?? selectedPlans.length)
+    const skippedCount = Number(data?.skippedCount || 0)
+
+    // 乐观标记本次提交的方案为「裁剪中」，切回上一张时立即禁止重复选
+    const prevOccupied = occupiedMap.value[origId] || []
+    const addedPending: OccupiedCropEntry[] = selectedPlans.map((p) => ({
+      aspectRatio: Number(p.aspectRatio),
+      source: 'pending',
+      configKey: p.key,
+      label: p.label || '',
+      status: 'pending',
+    }))
+    occupiedMap.value = {
+      ...occupiedMap.value,
+      [origId]: [...prevOccupied, ...addedPending],
+    }
+
+    if (createdCount === 0) {
+      ElMessage.info(data?.message || '所选尺寸均已存在或正在裁剪中，未重复创建')
+    } else if (skippedCount > 0) {
+      ElMessage.success(`已创建 ${selectedPlans.length - skippedCount} 个裁剪方案（已自动跳过 ${skippedCount} 个重复尺寸）`)
+    } else {
+      ElMessage.success(`已创建 ${selectedPlans.length} 个裁剪方案`)
+    }
     emit('submitted')
     // 自动跳到下一张
     skip()
@@ -781,7 +938,7 @@ function handleKeydown(e: KeyboardEvent) {
   } else if (/^[1-9]$/.test(e.key)) {
     const idx = Number(e.key) - 1
     const plan = enabledPlans.value[idx]
-    if (plan) {
+    if (plan && !getOccupiedInfo(plan)) {
       e.preventDefault()
       togglePlan(plan.key)
     }
@@ -789,10 +946,22 @@ function handleKeydown(e: KeyboardEvent) {
 }
 
 watch(
+  () => current.value?.id,
+  (id) => {
+    syncSelectableSelection()
+    if (id && !occupiedFetchedIds.has(String(id))) {
+      void fetchOccupiedForIds([String(id)])
+    }
+  }
+)
+
+watch(
   () => props.visible,
   async (visible) => {
     if (visible) {
-      selectedKeys.value = new Set(enabledPlans.value.map((p) => p.key))
+      // 每次打开审核面板清空旧缓存，确保已删除/解除关联的尺寸立刻恢复可裁剪
+      occupiedMap.value = {}
+      occupiedFetchedIds.clear()
       await loadConfig()
       if (props.inheritFilters) {
         cropFilters.value = { ...(props.initialFilters || {}) }
@@ -805,7 +974,11 @@ watch(
         queue.value = Array.isArray(props.items) ? [...props.items] : []
         currentIndex.value = 0
         hasMore.value = false
+        if (queue.value.length) {
+          await fetchOccupiedForIds(queue.value.map((item: any) => String(item?.id || '')), true)
+        }
       }
+      syncSelectableSelection()
     }
   }
 )
@@ -962,6 +1135,23 @@ onBeforeUnmount(() => {
       font-weight: 600;
       margin-bottom: 12px;
       flex-shrink: 0;
+
+      &--plans {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+    }
+
+    .mcr__occupied-summary {
+      padding: 2px 8px;
+      font-size: 11px;
+      font-weight: 500;
+      color: #059669;
+      background: color-mix(in srgb, #10b981 12%, transparent);
+      border: 1px solid color-mix(in srgb, #10b981 26%, transparent);
+      border-radius: 999px;
     }
 
     .mcr__empty,
@@ -979,7 +1169,7 @@ onBeforeUnmount(() => {
     border-radius: 10px;
     padding: 10px;
     cursor: pointer;
-    transition: all 0.15s;
+    transition: border-color 0.14s ease, opacity 0.14s ease;
     background: var(--mcr-card-bg);
 
     &:hover {
@@ -991,6 +1181,49 @@ onBeforeUnmount(() => {
 
       .mcr__plan-label {
         color: var(--el-color-primary);
+      }
+    }
+    &.is-occupied {
+      cursor: not-allowed;
+      opacity: 0.62;
+      border-style: dashed;
+      border-color: var(--mcr-border);
+      box-shadow: none;
+
+      &:hover {
+        border-color: var(--mcr-border);
+      }
+      .mcr__plan-preview-img {
+        filter: grayscale(0.28);
+      }
+    }
+    &.is-occupied-related {
+      border-color: color-mix(in srgb, #10b981 45%, var(--mcr-border));
+    }
+    &.is-occupied-pending {
+      border-color: color-mix(in srgb, #f59e0b 45%, var(--mcr-border));
+    }
+    .mcr__plan-badge {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      z-index: 2;
+      padding: 2px 7px;
+      font-size: 11px;
+      font-weight: 600;
+      line-height: 1.4;
+      border-radius: 999px;
+      pointer-events: none;
+
+      &--related {
+        color: #047857;
+        background: #ecfdf5;
+        border: 1px solid #a7f3d0;
+      }
+      &--pending {
+        color: #b45309;
+        background: #fffbeb;
+        border: 1px solid #fde68a;
       }
     }
     .mcr__plan-check {

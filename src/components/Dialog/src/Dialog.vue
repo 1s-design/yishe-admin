@@ -4,6 +4,7 @@ import { isNumber } from '@/utils/is'
 import { useAppStore } from '@/store/modules/app'
 defineOptions({ name: 'Dialog' })
 
+const attrs = useAttrs()
 const slots = useSlots()
 const appStore = useAppStore()
 const mobile = computed(() => appStore.getMobile)
@@ -20,7 +21,6 @@ const props = defineProps({
 
 const getBindValue = computed(() => {
   const delArr: string[] = ['fullscreen', 'initialFullscreen', 'title', 'maxHeight', 'appendToBody']
-  const attrs = useAttrs()
   const obj = { ...attrs, ...props }
   for (const key in obj) {
     if (delArr.indexOf(key) !== -1) {
