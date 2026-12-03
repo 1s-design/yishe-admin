@@ -1,143 +1,150 @@
 <template>
   <ContentWrap :plain="true" class="doudian-page">
-    <!-- 顶部极简一体化控制栏 -->
-    <div class="dd-topbar">
-      <div class="dd-topbar__left">
-        <div class="dd-brand">
-          <span class="dd-brand__title">抖店运营工具</span>
-          <span class="dd-brand__sep">/</span>
-          <div class="dd-segment" role="tablist">
-            <button
-              type="button"
-              class="dd-segment__btn"
-              :class="{ 'is-active': mainTab === 'chapter' }"
-              @click="mainTab = 'chapter'"
+    <div class="dd-shell">
+      <!-- 左侧极简菜单 -->
+      <aside class="dd-sidebar" aria-label="抖店运营导航">
+        <div class="dd-sidebar__head">抖店运营</div>
+        <nav class="dd-nav" role="tablist" aria-orientation="vertical">
+          <button
+            type="button"
+            class="dd-nav__item"
+            :class="{ 'is-active': mainTab === 'chapter' }"
+            @click="mainTab = 'chapter'"
+          >
+            <span class="dd-nav__label">商机采集</span>
+          </button>
+
+          <button
+            type="button"
+            class="dd-nav__item"
+            :class="{ 'is-active': mainTab === 'associate' }"
+            @click="mainTab = 'associate'"
+          >
+            <span class="dd-nav__label">商机关联</span>
+            <span
+              v-if="runnerSummary.running"
+              class="dd-nav__live"
+              :class="{ 'is-stale': runnerSummary.stale }"
             >
-              商机采集
-            </button>
-            <button
-              type="button"
-              class="dd-segment__btn"
-              :class="{ 'is-active': mainTab === 'associate' }"
-              @click="mainTab = 'associate'"
+              <span class="dd-nav__live-dot" />
+              {{ runnerSummary.stale ? "卡顿" : "运行中" }}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            class="dd-nav__item"
+            :class="{ 'is-active': mainTab === 'session' }"
+            @click="mainTab = 'session'"
+          >
+            <span class="dd-nav__label">会话管理</span>
+          </button>
+        </nav>
+      </aside>
+
+      <!-- 右侧主工作区 -->
+      <main class="dd-main">
+        <div class="dd-topbar">
+          <div class="dd-topbar__title">{{ currentTabTitle }}</div>
+          <div class="dd-topbar__right">
+            <span class="dd-status-dot" :class="clientStatusClass" :title="clientStatusTitle" />
+            <el-select
+              v-model="selectedClientId"
+              size="small"
+              filterable
+              clearable
+              placeholder="选择客户端"
+              :loading="loading"
+              class="dd-select dd-select--client"
             >
-              商机关联
-            </button>
-            <button
-              type="button"
-              class="dd-segment__btn"
-              :class="{ 'is-active': mainTab === 'session' }"
-              @click="mainTab = 'session'"
+              <el-option
+                v-for="item in clientOptions"
+                :key="item.value"
+                :label="item.label"
+                :value="item.value"
+              >
+                <div class="dd-option">
+                  <span class="dd-option__name">{{ item.label }}</span>
+                  <span class="dd-option__meta">{{ item.meta || item.hint }}</span>
+                </div>
+              </el-option>
+            </el-select>
+
+            <el-select
+              v-model="selectedProfileValue"
+              size="small"
+              filterable
+              clearable
+              placeholder="选择浏览器环境"
+              :disabled="!selectedClientId"
+              :loading="loading"
+              class="dd-select dd-select--profile"
             >
-              会话管理
-            </button>
+              <el-option
+                v-for="item in profileOptions"
+                :key="item.value"
+                :label="item.label"
+                :value="item.value"
+              >
+                <div class="dd-option">
+                  <span class="dd-option__name">{{ item.label }}</span>
+                  <span class="dd-option__meta">{{ item.meta }}</span>
+                </div>
+              </el-option>
+            </el-select>
+
+            <el-button
+              size="small"
+              class="dd-refresh-btn"
+              :loading="loading"
+              :icon="Refresh"
+              title="刷新客户端与环境"
+              @click="refreshClients"
+            />
           </div>
         </div>
-      </div>
 
-      <div class="dd-topbar__right">
-        <div class="dd-env-item">
-          <span class="dd-status-dot" :class="clientStatusClass" :title="clientStatusTitle" />
-          <span class="dd-env-label">客户端</span>
-          <el-select
-            v-model="selectedClientId"
-            size="small"
-            filterable
-            clearable
-            placeholder="选择客户端"
-            :loading="loading"
-            class="dd-select dd-select--client"
-          >
-            <el-option
-              v-for="item in clientOptions"
-              :key="item.value"
-              :label="item.label"
-              :value="item.value"
-            >
-              <div class="dd-option">
-                <span class="dd-option__name">{{ item.label }}</span>
-                <span class="dd-option__meta">{{ item.meta || item.hint }}</span>
-              </div>
-            </el-option>
-          </el-select>
+        <div class="dd-body">
+          <template v-if="mainTab === 'chapter' || mainTab === 'associate'">
+            <div v-if="!selectedClientId" class="dd-empty-env">
+              请先在右上角选择在线客户端与浏览器环境
+            </div>
+            <ChapterPanel
+              v-else-if="mainTab === 'chapter'"
+              :client-id="selectedClientId"
+              :profile-id="activeProfileId"
+            />
+            <AssociatePanel
+              v-else
+              :client-id="selectedClientId"
+              :profile-id="activeProfileId"
+              @runner-status-change="handleRunnerStatusChange"
+            />
+          </template>
+
+          <PlatformSessionToolkitPage
+            v-else
+            embedded
+            :external-client-id="selectedClientId"
+            :external-profile-id="activeProfileId"
+            platform-key="doudian"
+            platform-label="抖店"
+            session-tool-key="doudian-session-acquire"
+            check-login-tool-key="doudian-check-login"
+            open-workspace-tool-key="doudian-open-workspace"
+            empty-description="当前环境暂无抖店会话。"
+          />
         </div>
-
-        <div class="dd-env-item">
-          <span class="dd-env-label">环境</span>
-          <el-select
-            v-model="selectedProfileValue"
-            size="small"
-            filterable
-            clearable
-            placeholder="选择浏览器环境"
-            :disabled="!selectedClientId"
-            :loading="loading"
-            class="dd-select dd-select--profile"
-          >
-            <el-option
-              v-for="item in profileOptions"
-              :key="item.value"
-              :label="item.label"
-              :value="item.value"
-            >
-              <div class="dd-option">
-                <span class="dd-option__name">{{ item.label }}</span>
-                <span class="dd-option__meta">{{ item.meta }}</span>
-              </div>
-            </el-option>
-          </el-select>
-        </div>
-
-        <el-button
-          size="small"
-          class="dd-refresh-btn"
-          :loading="loading"
-          :icon="Refresh"
-          title="刷新客户端与环境"
-          @click="refreshClients"
-        />
-      </div>
-    </div>
-
-    <!-- 主内容区 -->
-    <div class="dd-body">
-      <template v-if="mainTab === 'chapter' || mainTab === 'associate'">
-        <div v-if="!selectedClientId" class="dd-empty-env">
-          <div class="dd-empty-env__title">请先在右上角选择客户端与浏览器环境</div>
-          <div class="dd-empty-env__desc">选择在线的 yishe-client 节点后即可开始抖店商机采集与关联</div>
-        </div>
-        <ChapterPanel
-          v-else-if="mainTab === 'chapter'"
-          :client-id="selectedClientId"
-          :profile-id="activeProfileId"
-        />
-        <AssociatePanel
-          v-else
-          :client-id="selectedClientId"
-          :profile-id="activeProfileId"
-        />
-      </template>
-
-      <PlatformSessionToolkitPage
-        v-else
-        embedded
-        :external-client-id="selectedClientId"
-        :external-profile-id="activeProfileId"
-        platform-key="doudian"
-        platform-label="抖店"
-        session-tool-key="doudian-session-acquire"
-        check-login-tool-key="doudian-check-login"
-        open-workspace-tool-key="doudian-open-workspace"
-        empty-description="当前环境暂无抖店会话。"
-      />
+      </main>
     </div>
   </ContentWrap>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { Refresh } from "@element-plus/icons-vue";
 import { ElButton, ElOption, ElSelect } from "element-plus";
+import { getDoudianRunnerStatus } from "@/api/external/toolkit";
 import {
   normalizeBrowserAutomationProfilesPayload,
   useBrowserAutomationExecutionContext,
@@ -145,10 +152,26 @@ import {
 import PlatformSessionToolkitPage from "../shared/PlatformSessionToolkitPage.vue";
 import ChapterPanel from "./ChapterPanel.vue";
 import AssociatePanel from "./AssociatePanel.vue";
+import type { DoudianRunnerSummary } from "./AutoRunBar.vue";
 
 defineOptions({ name: "ToolkitDoudianPage" });
 
-const mainTab = ref<"chapter" | "associate" | "session">("chapter");
+const mainTab = ref<"chapter" | "associate" | "session">("associate");
+
+const currentTabTitle = computed(() => {
+  if (mainTab.value === "chapter") return "商机采集";
+  if (mainTab.value === "session") return "会话管理";
+  return "商机关联";
+});
+
+const runnerSummary = reactive<DoudianRunnerSummary>({
+  running: false,
+  stale: false,
+  currentPage: 0,
+  totalPages: 0,
+  totalSubmitted: 0,
+  pauseReason: "",
+});
 
 const {
   loading,
@@ -191,6 +214,36 @@ const clientStatusTitle = computed(() => {
   return runtime?.message || "浏览器服务未就绪";
 });
 
+function handleRunnerStatusChange(summary: DoudianRunnerSummary) {
+  Object.assign(runnerSummary, summary);
+}
+
+let bgPollTimer: number | null = null;
+
+async function pollRunnerInBackground() {
+  if (!selectedClientId.value || mainTab.value === "associate") return;
+  try {
+    const res: any = await getDoudianRunnerStatus(selectedClientId.value, {
+      profileId: activeProfileId.value || undefined,
+    });
+    const payload = res?.data || res;
+    const client = payload?.client || null;
+    const running = !!client?.running;
+    const lastAt = client?.recentLogs?.[0]?.at || client?.startedAt;
+    const diffMin = lastAt ? Math.floor((Date.now() - new Date(lastAt).getTime()) / 60_000) : 0;
+    const pageSize = Math.max(1, Number(client?.config?.pageSize ?? 20));
+    const totalProducts = Number(client?.cursor?.totalProducts ?? 0);
+    runnerSummary.running = running;
+    runnerSummary.stale = running && diffMin >= 5;
+    runnerSummary.currentPage = Number(client?.cursor?.currentPage ?? 0);
+    runnerSummary.totalPages = totalProducts > 0 ? Math.ceil(totalProducts / pageSize) : 0;
+    runnerSummary.totalSubmitted = Number(client?.stats?.totalSubmitted ?? 0);
+    runnerSummary.pauseReason = String(client?.pauseReason || "");
+  } catch {
+    // 忽略后台探活异常
+  }
+}
+
 watch(
   () => selectedClient.value?.runtime?.details,
   (details) => {
@@ -203,12 +256,15 @@ watch(selectedClientId, (value, prev) => {
   if (value === prev) return;
   resetProfiles();
   selectedProfileValue.value = "";
+  runnerSummary.running = false;
+  runnerSummary.stale = false;
   if (!value) return;
   setProfilesPayload(
     normalizeBrowserAutomationProfilesPayload(
       selectedClient.value?.runtime?.details as Record<string, any>,
     ),
   );
+  pollRunnerInBackground();
 });
 
 watch(
@@ -240,6 +296,13 @@ watch(
 
 onMounted(async () => {
   await refreshClients();
+  pollRunnerInBackground();
+  bgPollTimer = window.setInterval(pollRunnerInBackground, 8000);
+});
+
+onBeforeUnmount(() => {
+  if (bgPollTimer) window.clearInterval(bgPollTimer);
+  bgPollTimer = null;
 });
 </script>
 
@@ -249,87 +312,143 @@ onMounted(async () => {
   flex-direction: column;
 }
 
+.dd-shell {
+  display: flex;
+  align-items: stretch;
+  gap: 16px;
+  min-height: calc(100vh - 140px);
+}
+
+.dd-sidebar {
+  width: 172px;
+  flex-shrink: 0;
+  padding-right: 12px;
+  border-right: 1px solid var(--el-border-color-lighter);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dd-sidebar__head {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--el-text-color-secondary);
+  padding: 4px 8px;
+  letter-spacing: 0.02em;
+}
+
+.dd-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dd-nav__item {
+  appearance: none;
+  width: 100%;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--el-text-color-regular);
+  font-size: 13px;
+  font-weight: 500;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  text-align: left;
+  transition: background-color 0.12s ease, color 0.12s ease;
+
+  &:hover {
+    background: var(--el-fill-color-light);
+    color: var(--el-text-color-primary);
+  }
+
+  &.is-active {
+    background: var(--el-fill-color);
+    color: var(--el-text-color-primary);
+    font-weight: 600;
+  }
+}
+
+.dd-nav__label {
+  white-space: nowrap;
+}
+
+.dd-nav__live {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 99px;
+  background: var(--el-color-success-light-9);
+  color: var(--el-color-success-dark-2);
+  border: 1px solid var(--el-color-success-light-5);
+  flex-shrink: 0;
+
+  &.is-stale {
+    background: var(--el-color-warning-light-9);
+    color: var(--el-color-warning-dark-2);
+    border-color: var(--el-color-warning-light-5);
+  }
+}
+
+.dd-nav__live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--el-color-success);
+  animation: dd-pulse 1.8s ease-in-out infinite;
+
+  .is-stale & {
+    background: var(--el-color-warning);
+    animation: none;
+  }
+}
+
+@keyframes dd-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.dd-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
 .dd-topbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 12px;
-  padding-bottom: 12px;
+  gap: 10px;
+  padding-bottom: 10px;
   border-bottom: 1px solid var(--el-border-color-lighter);
 }
 
-.dd-topbar__left,
+.dd-topbar__title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+
 .dd-topbar__right {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 10px;
-}
-
-.dd-brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.dd-brand__title {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--el-text-color-primary);
-  letter-spacing: -0.01em;
-}
-
-.dd-brand__sep {
-  color: var(--el-border-color-dark);
-  font-size: 12px;
-}
-
-.dd-segment {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px;
-  background: var(--el-fill-color-light);
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 6px;
-  gap: 2px;
-}
-
-.dd-segment__btn {
-  appearance: none;
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--el-text-color-regular);
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 1;
-  height: 24px;
-  padding: 0 10px;
-  border-radius: 4px;
-  cursor: pointer;
-  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
-
-  &:hover {
-    color: var(--el-text-color-primary);
-  }
-
-  &.is-active {
-    background: var(--el-bg-color);
-    color: var(--el-text-color-primary);
-    border-color: var(--el-border-color-light);
-  }
-}
-
-.dd-env-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.dd-env-label {
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-  white-space: nowrap;
+  gap: 8px;
 }
 
 .dd-status-dot {
@@ -360,11 +479,11 @@ onMounted(async () => {
   }
 
   &--client {
-    width: 170px;
+    width: 160px;
   }
 
   &--profile {
-    width: 196px;
+    width: 176px;
   }
 }
 
@@ -397,25 +516,11 @@ onMounted(async () => {
 }
 
 .dd-empty-env {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 56px 20px;
-  border: 1px dashed var(--el-border-color);
-  border-radius: 8px;
-  background: var(--el-fill-color-blank);
-}
-
-.dd-empty-env__title {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--el-text-color-primary);
-}
-
-.dd-empty-env__desc {
+  padding: 48px 16px;
+  text-align: center;
   font-size: 12px;
   color: var(--el-text-color-secondary);
+  border: 1px dashed var(--el-border-color);
+  border-radius: 6px;
 }
 </style>

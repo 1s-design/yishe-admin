@@ -1,7 +1,11 @@
 <template>
   <div class="dd-assoc">
-    <!-- 自动运行开关 + 实时状态（实际执行在客户端） -->
-    <DoudianAutoRunBar :client-id="props.clientId" :profile-id="props.profileId" />
+    <!-- 自动运行状态条（实际执行在客户端） -->
+    <DoudianAutoRunBar
+      :client-id="props.clientId"
+      :profile-id="props.profileId"
+      @status-change="(s) => emit('runner-status-change', s)"
+    />
 
     <!-- 顶部操作栏 -->
     <div class="dd-toolbar">
@@ -142,10 +146,7 @@
       </div>
 
       <div v-if="!products.length && !loadingProducts" class="dd-empty">
-        <div>输入商品名称/ID 搜索，或按页加载本店在售商品</div>
-        <el-button size="small" class="dd-btn" style="margin-top: 10px" @click="loadProducts(1)">
-          分页加载本店商品（10 条/页）
-        </el-button>
+        输入关键词后点击上方「拉取商品」可手动单品精修；全店自动关联无需在此选品
       </div>
 
       <div v-else class="dd-prod-list">
@@ -319,11 +320,15 @@ import {
   type DoudianProductAssociatePlanVO,
   type DoudianStoreProductVO,
 } from "@/api/external/toolkit";
-import DoudianAutoRunBar from "./AutoRunBar.vue";
+import DoudianAutoRunBar, { type DoudianRunnerSummary } from "./AutoRunBar.vue";
 
 const props = defineProps<{
   clientId: string;
   profileId?: string;
+}>();
+
+const emit = defineEmits<{
+  (e: "runner-status-change", summary: DoudianRunnerSummary): void;
 }>();
 
 const activeStep = ref<"products" | "preview">("products");
