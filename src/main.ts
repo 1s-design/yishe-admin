@@ -50,7 +50,7 @@ import router, { setupRouter } from '@/router'
 // 指令
 import { setupAuth, setupMountedFocus } from '@/directives'
 
-import { createApp, vaporInteropPlugin } from 'vue'
+import { createApp } from 'vue'
 
 import App from './App.vue'
 
@@ -86,9 +86,6 @@ mountBootLoading('#app', {
 // 创建实例
 const setupAll = async () => {
   const app = createApp(App)
-
-  // 标准 VDOM 根实例（兼容 Element Plus / AntDV / VxeTable），保留互操作插件以支持局部按需 <script setup vapor>
-  app.use(vaporInteropPlugin)
 
   await setupI18n(app)
 

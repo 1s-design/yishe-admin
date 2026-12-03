@@ -1,6 +1,6 @@
 import ImageViewer from './src/ImageViewer.vue'
 import { isClient } from '@/utils/is'
-import { createApp, vaporInteropPlugin } from 'vue'
+import { createApp } from 'vue'
 import { ImageViewerProps } from './src/types'
 
 let currentApp: ReturnType<typeof createApp> | null = null
@@ -37,6 +37,5 @@ export function createImageViewer(options: ImageViewerProps) {
   document.body.appendChild(container)
   currentContainer = container
   currentApp = createApp(ImageViewer, propsData)
-  currentApp.use(vaporInteropPlugin)
   currentApp.mount(container)
 }
