@@ -64,6 +64,10 @@
       <div class="divider"></div>
 
       <div class="group-title">发布执行</div>
+      <el-form-item v-if="formData.platform === 'doudian'" label="每日自动发布上限" label-width="150px" prop="dailyAutoPublishLimit">
+        <el-input-number v-model="formData.dailyAutoPublishLimit" :min="0" :max="100000" :step="1" :precision="0" placeholder="留空不限制" />
+        <div class="env-summary" style="margin-left: 12px">按店铺统计成功发布；在途任务预占名额。留空不限制，0 暂停自动发布，手动执行不受影响；北京时间次日恢复。</div>
+      </el-form-item>
       <el-form-item label="执行环境">
         <el-select
           v-model="selectedEnvKeys"
@@ -146,6 +150,7 @@ const formData = reactive({
   logo: '',
   carousel: [] as string[],
   platform: 'doudian',
+  dailyAutoPublishLimit: null as number | null,
 })
 
 /**
@@ -278,6 +283,7 @@ const loadEnvironments = async () => {
 
 /** 切换平台后旧平台的环境不再有效，清空重选 */
 const onPlatformChange = () => {
+  if (formData.platform !== 'doudian') formData.dailyAutoPublishLimit = null
   selectedEnvKeys.value = []
   environments.value = []
   void loadEnvironments()
@@ -302,6 +308,7 @@ const open = async (id?: number) => {
       formData.logo = res?.logo || ''
       formData.carousel = Array.isArray(res?.carousel) ? res.carousel : []
       formData.platform = res?.platform || 'doudian'
+      formData.dailyAutoPublishLimit = typeof res?.dailyAutoPublishLimit === 'number' ? res.dailyAutoPublishLimit : null
       storedProfiles = Array.isArray(res?.executionProfiles) ? res.executionProfiles : []
     } finally {
       formLoading.value = false
@@ -321,6 +328,7 @@ const resetForm = () => {
   formData.logo = ''
   formData.carousel = []
   formData.platform = 'doudian'
+  formData.dailyAutoPublishLimit = null
   selectedEnvKeys.value = []
 }
 
@@ -349,6 +357,7 @@ const submitForm = async () => {
           logo: formData.logo,
           carousel: formData.carousel,
           platform: formData.platform,
+          dailyAutoPublishLimit: formData.platform === 'doudian' ? formData.dailyAutoPublishLimit : null,
           executionProfiles,
         }
         if (data.id) {

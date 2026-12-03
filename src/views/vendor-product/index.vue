@@ -173,6 +173,21 @@
                   <span v-else>-</span>
                 </template>
 
+                <template #remarkSlot="{ row }">
+                  <el-tooltip
+                    v-if="row.remark"
+                    placement="top"
+                    effect="dark"
+                    :show-after="300"
+                  >
+                    <template #content>
+                      <div class="vendor-product-remark-tooltip">{{ row.remark }}</div>
+                    </template>
+                    <span class="vendor-product-remark">{{ row.remark }}</span>
+                  </el-tooltip>
+                  <span v-else class="text-[var(--el-text-color-placeholder)]">-</span>
+                </template>
+
                 <template #createTimeSlot="{ row }">
                   <span class="table-time-text">{{ formatDate(row.createTime) }}</span>
                 </template>
@@ -297,6 +312,7 @@ const gridOptions = ref({
     { title: "唯一编码", field: "code", width: 120, slots: { default: "codeSlot" } },
     { title: "供货状态", field: "status", width: 95, slots: { default: "statusSlot" } },
     { title: "参考单价", field: "price", width: 110, slots: { default: "priceSlot" } },
+    { title: "备注说明", field: "remark", minWidth: 240, slots: { default: "remarkSlot" } },
     { ...buildTimeColumn("创建时间", "createTime", 170), slots: { default: "createTimeSlot" } },
     buildOperationColumn("operationSlot"),
   ],
@@ -516,5 +532,24 @@ onActivated(initData);
 .vendor-product-images__more {
   font-size: 11px;
   color: var(--el-text-color-secondary);
+}
+
+.vendor-product-remark {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--el-text-color-regular);
+  white-space: pre-wrap;
+  word-break: break-word;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.vendor-product-remark-tooltip {
+  max-width: 380px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 </style>

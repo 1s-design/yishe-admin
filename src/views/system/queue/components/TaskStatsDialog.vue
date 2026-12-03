@@ -88,6 +88,50 @@
         </div>
       </div>
 
+      <!-- 按店铺展示每日自动发布额度：已发布 / 在途 / 上限 -->
+      <div v-loading="quotaLoading" class="task-stats__quota">
+        <div class="task-stats__quota-head">
+          <span class="task-stats__quota-title">{{ t('queue.publishQuota') }}</span>
+          <span class="task-stats__quota-desc">{{ t('queue.publishQuotaHint') }}</span>
+          <el-button link size="small" :loading="quotaLoading" @click="fetchQuota">
+            {{ t('queue.quotaRefresh') }}
+          </el-button>
+        </div>
+        <div v-if="quotaRows.length" class="task-stats__quota-grid">
+          <div v-for="row in quotaRows" :key="row.shopId" class="quota-card">
+            <div class="quota-card__head">
+              <span class="quota-card__shop" :title="row.shopName">{{ row.shopName }}</span>
+              <span class="quota-card__day">{{ row.day }}</span>
+            </div>
+            <template v-if="row.limit !== null && row.limit > 0">
+              <div class="quota-card__body">
+                <el-progress
+                  :percentage="quotaPercent(row)"
+                  :stroke-width="10"
+                  :show-text="false"
+                  :color="quotaColor(row)"
+                />
+                <span
+                  class="quota-card__value"
+                  :class="{ 'is-warning': quotaPercent(row) >= 80 }"
+                >
+                  {{ row.successes }}<template v-if="row.inFlight > 0"> + {{ row.inFlight }}</template> / {{ row.limit }}
+                </span>
+              </div>
+              <div class="quota-card__legend">
+                {{ t('queue.quotaPublished') }} {{ row.successes }}
+                &nbsp;·&nbsp;
+                {{ t('queue.quotaInFlight') }} {{ row.inFlight }}
+              </div>
+            </template>
+            <el-tag v-else size="small" type="info" effect="plain">
+              {{ row.limit === 0 ? t('queue.quotaPaused') : t('queue.quotaUnlimited') }}
+            </el-tag>
+          </div>
+        </div>
+        <el-empty v-else :description="t('queue.noData')" :image-size="60" />
+      </div>
+
       <!-- 数据表格 -->
       <el-table
         v-loading="loading"
@@ -153,6 +197,7 @@ import { ref, reactive, computed, defineModel, watch } from "vue";
 import { ElMessage } from "element-plus";
 import { useI18n } from "@/hooks/web/useI18n";
 import { getTaskStatsDetail, type TaskStatsSummary } from "@/api/system/queue";
+import { getShopAutoPublishQuota, type ShopAutoPublishQuotaRow } from "@/api/shop";
 import { PLATFORM_LABEL_MAP, resolveTaskTypePlatform } from "@/config/task-types";
 
 const props = defineProps<{
@@ -334,6 +379,50 @@ const defaultSummary: TaskStatsSummary = {
 
 const summary = ref<TaskStatsSummary>({ ...defaultSummary });
 
+/** 店铺每日自动发布额度（与派发拦截同一套口径） */
+const quotaRows = ref<ShopAutoPublishQuotaRow[]>([]);
+const quotaLoading = ref(false);
+
+function quotaPercent(row: ShopAutoPublishQuotaRow) {
+  if (!row.limit || row.limit <= 0) return 0;
+  return Math.min(100, Math.round(((row.successes + row.inFlight) / row.limit) * 100));
+}
+
+function quotaColor(row: ShopAutoPublishQuotaRow) {
+  const percent = quotaPercent(row);
+  if (percent >= 100) return "var(--el-color-danger)";
+  if (percent >= 80) return "var(--el-color-warning)";
+  return "var(--el-color-success)";
+}
+
+async function fetchQuota() {
+  quotaLoading.value = true;
+  try {
+    const res: any = await getShopAutoPublishQuota();
+    const rawRows = Array.isArray(res)
+      ? res
+      : Array.isArray(res?.data)
+        ? res.data
+        : Array.isArray(res?.data?.data)
+          ? res.data.data
+          : [];
+    quotaRows.value = rawRows
+      .map((row: any) => ({
+        shopId: Number(row?.shopId) || 0,
+        shopName: String(row?.shopName || ""),
+        day: String(row?.day || ""),
+        limit: row?.limit === null || row?.limit === undefined ? null : Number(row.limit),
+        successes: Number(row?.successes) || 0,
+        inFlight: Number(row?.inFlight) || 0,
+      }))
+      .filter((row: ShopAutoPublishQuotaRow) => row.shopId > 0);
+  } catch {
+    // 额度概览失败不影响任务统计主流程
+  } finally {
+    quotaLoading.value = false;
+  }
+}
+
 /** 待完成 = 待执行 + 排队 + 执行中（未进入终态的任务） */
 function pendingTotalOf(item: { pending?: number; waiting?: number; processing?: number }) {
   return (Number(item.pending) || 0) + (Number(item.waiting) || 0) + (Number(item.processing) || 0);
@@ -480,6 +569,7 @@ function resetFilter() {
 watch(visible, (val) => {
   if (val) {
     fetchStats();
+    void fetchQuota();
   }
 });
 </script>
@@ -522,6 +612,98 @@ watch(visible, (val) => {
   .text-primary {
     color: var(--el-color-primary);
   }
+}
+
+.task-stats__quota {
+  flex-shrink: 0;
+  padding: 12px 14px 14px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 8px;
+}
+
+.task-stats__quota-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.task-stats__quota-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+
+.task-stats__quota-desc {
+  flex: 1;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--el-text-color-secondary);
+}
+
+.task-stats__quota-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 10px 14px;
+}
+
+.quota-card {
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 6px;
+}
+
+.quota-card__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.quota-card__shop {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+
+.quota-card__day {
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--el-text-color-secondary);
+}
+
+.quota-card__body {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+
+  :deep(.el-progress) {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+.quota-card__value {
+  flex-shrink: 0;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--el-text-color-primary);
+
+  &.is-warning {
+    color: var(--el-color-warning);
+  }
+}
+
+.quota-card__legend {
+  margin-top: 6px;
+  font-size: 11px;
+  color: var(--el-text-color-secondary);
 }
 
 .task-stats__table {

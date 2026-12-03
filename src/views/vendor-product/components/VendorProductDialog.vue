@@ -230,6 +230,8 @@ const formLoading = ref(false)
 const dialogVisible = ref(false)
 const formRef = ref<FormInstance>()
 const lockVendor = ref(false)
+/** 当前弹窗是否为编辑态；不依赖 formData.id，避免残留 id 把新增误判成更新 */
+const editingId = ref<number | undefined>(undefined)
 const vendors = ref<VendorSelectOption[]>([])
 const imageFileList = ref<UploadUserFile[]>([])
 const existingImages = ref<string[]>([])
@@ -269,10 +271,17 @@ const removeCustomAttr = (idx: number) => {
 
 const resetForm = () => {
   revokeLocalPreviewUrls()
+  // 关键：必须先把 formData 上次的键全部删掉再写入空表单。
+  // 用 Object.assign 直接覆盖时，createEmptyForm 里没有的键（尤其 id）不会被清除，
+  // 编辑过一条商品后再点「新增」会残留旧 id，导致 submitForm 走更新分支把旧商品覆盖掉。
+  Object.keys(formData).forEach((key) => {
+    delete (formData as Record<string, any>)[key]
+  })
   Object.assign(formData, createEmptyForm())
   existingImages.value = []
   imageFileList.value = []
   lockVendor.value = false
+  editingId.value = undefined
   formRef.value?.clearValidate()
 }
 
@@ -308,6 +317,7 @@ const open = (row?: VendorProductItem, defaultVendorId?: number) => {
     const images = Array.isArray(row.images) ? row.images : []
     const customAttributes = Array.isArray(row.customAttributes) ? row.customAttributes : []
 
+    editingId.value = row.id
     Object.assign(formData, {
       ...row,
       price: row.price === undefined ? null : row.price,
@@ -420,8 +430,8 @@ const submitForm = async () => {
         ),
         images,
       }
-      if (payload.id) {
-        await updateVendorProduct(payload.id, payload)
+      if (editingId.value) {
+        await updateVendorProduct(editingId.value, payload)
         ElMessage.success('修改成功')
       } else {
         await createVendorProduct(payload)

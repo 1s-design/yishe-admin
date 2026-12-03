@@ -60,6 +60,13 @@
           </div>
         </template>
 
+        <template #dailyAutoLimitSlot="{ row }">
+          <span v-if="row.platform !== 'doudian'">-</span>
+          <span v-else-if="row.dailyAutoPublishLimit == null">不限额</span>
+          <span v-else-if="row.dailyAutoPublishLimit === 0">暂停自动发布</span>
+          <span v-else>{{ row.dailyAutoPublishLimit }} 件/日</span>
+        </template>
+
         <template #executionSlot="{ row }">
           <div v-if="row.executionProfiles?.length" class="shop-execution-tags">
             <el-tag
@@ -158,6 +165,7 @@ const gridOptions = ref({
     { title: t('shop.logo'), field: 'logo', width: 100, slots: { default: 'logoSlot' } },
     { title: t('shop.carousel'), field: 'carousel', width: 180, slots: { default: 'carouselSlot' } },
     { title: '执行环境', field: 'executionProfiles', minWidth: 200, slots: { default: 'executionSlot' } },
+    { title: '每日自动发布上限', field: 'dailyAutoPublishLimit', minWidth: 160, slots: { default: 'dailyAutoLimitSlot' } },
     { title: t('common.description'), field: 'description', minWidth: 240, showOverflow: 'tooltip' },
     { ...buildTimeColumn(t('common.createTime'), 'createTime', 180), slots: { default: 'createTimeSlot' } },
     buildOperationColumn('operationSlot')
