@@ -303,6 +303,14 @@
               </el-col>
             </el-row>
             <div class="list-page-search-form__actions">
+              <el-switch
+                v-model="randomSort"
+                size="small"
+                active-text="随机顺序"
+                class="random-sort-switch"
+                title="打乱审核顺序（每次开启重新洗牌，同一次内翻页顺序稳定）"
+                @change="toggleRandomSort"
+              />
               <el-button size="small" type="primary" :icon="Search" :loading="loading" @click="getList">搜索</el-button>
               <el-button
                 size="small"
@@ -614,7 +622,7 @@ import {
   Close,
   Aim,
 } from "@element-plus/icons-vue";
-import { useWindowSize } from "@vueuse/core";
+import { useWindowSize, useLocalStorage } from "@vueuse/core";
 import { downloadImage } from "@/common/download";
 import { getFastPreviewImageUrl } from "@/utils/image";
 import { useUserStore } from "@/store/modules/user";
@@ -670,6 +678,21 @@ const customRatioTolerance = ref(5);
 
 // 像素尺寸筛选（宽/高，精确或范围）
 const sizeFilter = ref<ImageSizeFilterValue>({});
+
+// 随机审核顺序：同一种子下跨页顺序稳定（逐张审核的翻页/删除补偿依赖它），换种子即重新打乱
+const randomSort = useLocalStorage("crawler_material_random_sort", false);
+const randomSortSeed = useLocalStorage("crawler_material_random_seed", "");
+const sortQuery = computed(() =>
+  randomSort.value ? { sort: "random", randomSeed: randomSortSeed.value } : {},
+);
+
+function toggleRandomSort() {
+  randomSortSeed.value = randomSort.value
+    ? `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`
+    : "";
+  queryParams.currentPage = 1;
+  getList();
+}
 
 const parsedCustomRatio = computed(() => parseAspectRatioInput(customRatioInput.value));
 
@@ -845,7 +868,7 @@ const quickReviewQuery = computed(() => {
   const rest: Record<string, any> = { ...(queryParams as any) };
   delete rest.currentPage;
   delete rest.pageSize;
-  return { ...rest, ...sizeFilter.value };
+  return { ...rest, ...sizeFilter.value, ...sortQuery.value };
 });
 
 // 入库确认对话框相关
@@ -862,11 +885,16 @@ function getList() {
   CrawlerMaterialApi.getCrawlerMaterialPage({
     ...queryParams,
     ...sizeFilter.value,
+    ...sortQuery.value,
     url: String(queryParams.url || "").trim() || undefined,
   })
     .then((res) => {
       dataSource.value = res.list;
       total.value = res.total;
+      // 以服务端返回的种子为准：本地种子缺失时若不补上，每页都会重新洗牌导致重复/漏看
+      if (randomSort.value && res.randomSeed && res.randomSeed !== randomSortSeed.value) {
+        randomSortSeed.value = res.randomSeed;
+      }
     })
     .finally(() => {
       loading.value = false;
