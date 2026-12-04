@@ -427,6 +427,9 @@
                       >
                       <template #dropdown>
                         <el-dropdown-menu class="operation-menu-compact">
+                          <el-dropdown-item @click="handleViewDetail(row)">
+                            {{ t('common.detail') }}
+                          </el-dropdown-item>
                           <el-dropdown-item @click="handleEdit(row)">{{ t('common.edit') }}</el-dropdown-item>
                           <el-dropdown-item @click="handleToggleEnabled(row)">
                             {{ row.enabled ? t('psdTemplate.disable') : t('psdTemplate.enable') }}
@@ -523,6 +526,7 @@
               :rules="rules"
               ref="formRef"
               label-width="90px"
+              :disabled="isViewDetailMode"
               class="psd-template-form"
             >
               <!-- 第一行：模板名称 + 是否可用 -->
@@ -841,8 +845,8 @@
       <template #footer>
         <div class="psd-template-dialog-footer">
           <div class="footer-right">
-            <el-button @click="dialogVisible = false">{{ t('common.cancel') }}</el-button>
-            <el-button type="primary" @click="submitForm" :loading="submitLoading">
+            <el-button @click="dialogVisible = false">{{ isViewDetailMode ? t('common.close') : t('common.cancel') }}</el-button>
+            <el-button v-if="!isViewDetailMode" type="primary" @click="submitForm" :loading="submitLoading">
               {{ isEdit ? t('psdTemplate.saveAndUpload') : t('psdTemplate.createAndUpload') }}
             </el-button>
           </div>
@@ -1147,7 +1151,11 @@
 
 <script setup lang="tsx">
 import { ref, reactive, computed, watchEffect, nextTick } from "vue";
-import { buildOperationColumn, commonGridOptions } from "@/common/table";
+import {
+  buildOperationColumn,
+  buildTimeColumn,
+  commonGridOptions,
+} from "@/common/table";
 import { formatTimestamp } from "@/common/date";
 import { useUserStore } from "@/store/modules/user";
 import { sortTypeOptions, defaultSortingValue } from "@/common/sort";
@@ -1298,99 +1306,7 @@ const gridOptions = ref<VxeGridProps<any>>({
         default: "thumbnailSlot",
       },
     },
-    { title: t('psdTemplate.psdTemplateName'), field: "name", width: 240, showOverflow: true },
-    {
-      title: t('common.description'),
-      field: "description",
-      minWidth: 200,
-      showOverflow: true,
-    },
-    {
-      title: t('operation.keywords'),
-      field: "keywords",
-      minWidth: 150,
-      showOverflow: true,
-    },
-    {
-      title: t('psdTemplate.supportedSizes'),
-      field: "suitableSizes",
-      minWidth: 160,
-      showOverflow: true,
-      slots: {
-        default: "suitableSizesSlot",
-      },
-    },
-    {
-      title: t('psdTemplate.cutoutSupport'),
-      field: "cutoutModes",
-      minWidth: 180,
-      showOverflow: true,
-      slots: {
-        default: "cutoutModesSlot",
-      },
-    },
-    {
-      title: t('psdTemplate.psdTemplateConfig'),
-      field: "psdTemplateConfig",
-      minWidth: 200,
-      showOverflow: true,
-      slots: {
-        default: "psdInfoSlot",
-      },
-    },
-    {
-      title: t('psdTemplate.psdFileInfo'),
-      field: "psdFileInfo",
-      minWidth: 200,
-      showOverflow: true,
-      slots: {
-        default: "psdFileInfoSlot",
-      },
-    },
-    {
-      title: t('common.id'),
-      field: "id",
-      width: 140,
-      showOverflow: false,
-      slots: {
-        default: "idSlot",
-      },
-    },
-    {
-      title: t('psdTemplate.localPath'),
-      field: "windowsLocalPath",
-      minWidth: 200,
-      showOverflow: true,
-    },
-    {
-      title: "URL",
-      field: "url",
-      minWidth: 220,
-      showOverflow: true,
-      slots: {
-        default: "urlSlot",
-      },
-    },
-    {
-      title: t('operation.uploader'),
-      field: "uploader",
-      width: 140,
-      showOverflow: true,
-      formatter: ({ row }) => row?.uploader?.account || row?.uploader?.name || row?.userId || "-",
-    },
-    {
-      title: t('psdTemplate.fileSize'),
-      field: "size",
-      width: 100,
-      showOverflow: true,
-      formatter: ({ cellValue }) => {
-        if (!cellValue) return "0 B";
-        const k = 1024;
-        const ns = ["B", "KB", "MB", "GB", "TB"];
-        const i = Math.floor(Math.log(cellValue) / Math.log(k));
-        return parseFloat((cellValue / Math.pow(k, i)).toFixed(2)) + " " + ns[i];
-      },
-    },
+    { title: t('psdTemplate.psdTemplateName'), field: "name", minWidth: 260, showOverflow: true },
     {
       title: t('psdTemplate.pathStatus'),
       field: "pathStatus",
@@ -1409,30 +1325,7 @@ const gridOptions = ref<VxeGridProps<any>>({
         default: "enabledSlot",
       },
     },
-    {
-      title: t('common.createTime'),
-      field: "createTime",
-      width: 150,
-      showOverflow: true,
-      formatter: (e) => {
-        return formatTimestamp(e.cellValue);
-      },
-    },
-    {
-      title: t('psdTemplate.modifiedAt'),
-      field: "updateTime",
-      width: 150,
-      showOverflow: true,
-      formatter: (e) => {
-        return formatTimestamp(e.cellValue);
-      },
-    },
-    {
-      title: t('material.resourceType'),
-      field: "shareType",
-      width: 200,
-      slots: { default: "shareTypeSlot" },
-    },
+    buildTimeColumn(t('common.createTime'), "createTime"),
     buildOperationColumn("operationDefaultSlot", undefined, {
       showOverflow: false,
     }),
@@ -1452,6 +1345,8 @@ const formRef = ref();
 const dialogTitle = ref("");
 const dialogVisible = ref(false);
 const isEdit = ref(true);
+// 详情查看模式：复用编辑弹窗，字段只读、隐藏保存按钮
+const isViewDetailMode = ref(false);
 
 const { copy } = useClipboard();
 async function copyId(id: string) {
@@ -1538,6 +1433,8 @@ async function getList() {
   let res = await psdTemplateApi
     .getPsdTemplatePage({
       ...params,
+      // 列表精简字段，完整信息通过详情接口获取
+      lite: true,
     })
     .catch(() => {})
     .finally(() => {
@@ -1845,6 +1742,7 @@ async function handleDelete(row?) {
 
 function handleAdd() {
   isEdit.value = false;
+  isViewDetailMode.value = false;
   dialogVisible.value = true;
   dialogTitle.value = t('psdTemplate.createTemplate');
   originalPsdSize.value = 0;
@@ -1870,10 +1768,7 @@ function handleAdd() {
   resetThumbnailLocalState();
 }
 
-function handleEdit(row) {
-  isEdit.value = true;
-  dialogVisible.value = true;
-  dialogTitle.value = t('common.edit');
+function applyRowToForm(row: any) {
   originalPsdSize.value = Number(row.size || 0);
 
   form.value = {
@@ -1905,10 +1800,28 @@ function handleEdit(row) {
       form.value.psdTemplateConfigText = "";
     }
   } else {
-    form.value.psdTemplateConfigText = "";
+    // 无配置时预填默认配置，与新建行为一致，避免编辑时显示空白
+    form.value.psdTemplateConfigText = stringifyPsdTemplateConfig(createDefaultPsdTemplateConfig());
   }
 
   resetThumbnailLocalState();
+}
+
+async function handleEdit(row) {
+  isEdit.value = true;
+  isViewDetailMode.value = false;
+  dialogVisible.value = true;
+  dialogTitle.value = t('common.edit');
+  // 先用行内数据立即打开，再拉取完整数据（列表为 lite 数据，缺 psdTemplateConfig/psdFileInfo/描述等字段）
+  applyRowToForm(row);
+  try {
+    const detail: any = await psdTemplateApi.getPsdTemplateDetail(row.id);
+    if (detail && detail.id && dialogVisible.value) {
+      applyRowToForm({ ...row, ...detail });
+    }
+  } catch (error) {
+    // 拉取失败时保持行内数据，不阻断编辑
+  }
 }
 
 const form = ref<any>({
@@ -1964,6 +1877,7 @@ const rules = {
 
 const dialogClose = () => {
   dialogVisible.value = false;
+  isViewDetailMode.value = false;
   psdTemplateConfigGuideVisible.value = false;
   resetSelectedFileState();
   resetThumbnailLocalState();
@@ -2606,6 +2520,23 @@ async function applyPsdTemplateConfigGuideExample() {
 function handleViewPsdInfo(row: any) {
   currentPsdInfoRow.value = row;
   psdInfoDialogVisible.value = true;
+}
+
+// 详情：列表为 lite 字段，先拉取完整数据，再复用编辑弹窗以只读模式展示
+async function handleViewDetail(row: any) {
+  dialogVisible.value = true;
+  isEdit.value = true;
+  isViewDetailMode.value = true;
+  dialogTitle.value = t('common.detail');
+  applyRowToForm(row);
+  try {
+    const detail: any = await psdTemplateApi.getPsdTemplateDetail(row.id);
+    if (detail) {
+      applyRowToForm(detail);
+    }
+  } catch (error) {
+    // 拉取失败时保留行内已有字段展示
+  }
 }
 
 function handleViewPsdFileInfo(row: any) {
@@ -3320,12 +3251,16 @@ function handleCutoutModesChange(values: string[]) {
   height: auto !important;
   min-height: 32px !important;
 }
-.psd-template-dnd-grid .vxe-body--cell {
-  white-space: normal !important;
-  height: auto !important;
-  min-height: 28px !important;
-  overflow: visible !important;
-  vertical-align: top !important;
+.psd-template-dnd-grid {
+  :deep(.vxe-body--column.table-operation-cell) {
+    vertical-align: middle !important;
+  }
+  /* 操作列内容强制垂直居中：vxe 默认 .vxe-cell 为 flex 且无 align-items，会随行高拉伸/顶对齐 */
+  :deep(.vxe-body--column.table-operation-cell > .vxe-cell) {
+    display: flex !important;
+    align-items: center !important;
+    height: 100%;
+  }
 }
 
 .size-option-simple {
