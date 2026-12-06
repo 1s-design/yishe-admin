@@ -83,7 +83,7 @@ export async function refreshAiConfigState() {
       const [keyList, settingResp, registry] = await Promise.all([
         getAiApiKeyUsageOptions(),
         getAiSetting(),
-        getAiFeatureRegistry(),
+        getAiFeatureRegistry({ summary: true }),
       ]);
       // 后端 TransformInterceptor 包装了响应: { data: {...}, code, message, status }
       const unwrap = (resp: any) => resp?.data || resp || {};

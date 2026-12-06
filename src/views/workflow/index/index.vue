@@ -224,14 +224,14 @@ const getCronText = (item: WorkflowItem) => {
 }
 
 const getStatusInfo = (item: WorkflowItem) => {
-  if (hasLatestExecutionFailure(item)) {
-    return { key: 'failed', label: '失败' }
-  }
   if (item.isRunning) {
     return { key: 'running', label: '运行中' }
   }
   if (!item.isEnabled) {
     return { key: 'disabled', label: '已停用' }
+  }
+  if (hasLatestExecutionFailure(item)) {
+    return { key: 'failed', label: '失败' }
   }
   if (hasCronTrigger(item)) {
     return { key: 'scheduled', label: '定时' }
@@ -266,9 +266,9 @@ const filterCounts = computed(() => {
   let failed = 0
   let disabled = 0
   for (const item of list.value) {
-    if (hasLatestExecutionFailure(item)) failed += 1
-    else if (item.isRunning) running += 1
+    if (item.isRunning) running += 1
     else if (!item.isEnabled) disabled += 1
+    else if (hasLatestExecutionFailure(item)) failed += 1
     else if (hasCronTrigger(item)) scheduled += 1
   }
   return {
@@ -300,9 +300,9 @@ const filterTabs = computed(() => {
 const filteredList = computed(() => {
   if (activeFilter.value === 'all') return list.value
   return list.value.filter((item) => {
-    if (activeFilter.value === 'failed') return hasLatestExecutionFailure(item)
-    if (activeFilter.value === 'running') return item.isRunning && !hasLatestExecutionFailure(item)
+    if (activeFilter.value === 'running') return item.isRunning
     if (activeFilter.value === 'disabled') return !item.isEnabled
+    if (activeFilter.value === 'failed') return item.isEnabled && hasLatestExecutionFailure(item)
     if (activeFilter.value === 'scheduled') return item.isEnabled && hasCronTrigger(item)
     return true
   })
@@ -458,7 +458,8 @@ const handleClearHistory = async () => {
           :key="item.id"
           :class="[
             'wf-card',
-            `wf-card--${getStatusInfo(item).key}`
+            `wf-card--${getStatusInfo(item).key}`,
+            { 'wf-card--disabled': !item.isEnabled }
           ]"
           @click="openEditor(item)"
         >
@@ -881,10 +882,10 @@ const handleClearHistory = async () => {
   }
 
   &--disabled {
-    opacity: 0.56;
+    opacity: 0.36;
 
     &:hover {
-      opacity: 0.82;
+      opacity: 0.68;
     }
   }
 

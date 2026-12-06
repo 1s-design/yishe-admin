@@ -57,7 +57,7 @@ import {
   type ClientPluginKey,
   useClientNodeStore,
 } from "@/store/modules/clientNode";
-import { getWorkflowPageApi } from "@/api/workflow";
+import { getWorkflowMenuSummaryApi } from "@/api/workflow";
 import { useResourceLibraryMenuUpdate } from "@/hooks/web/useResourceLibraryMenuUpdate";
 
 const { getPrefixCls } = useDesign();
@@ -229,33 +229,12 @@ export default defineComponent({
       if (workflowRuntimeLoading.value || document.hidden) return;
       workflowRuntimeLoading.value = true;
       try {
-        // 菜单只需要运行中/定时数量与下次运行时间，走服务端 brief 档；
-        // 卡片页与模板库仍调同一个接口但不传 brief，响应逐字节不变。
-        const response: any = await getWorkflowPageApi({
-          currentPage: 1,
-          pageSize: 100,
-          brief: true,
-        });
-        const workflows = response?.list || response?.data?.list || [];
-        runningWorkflowCount.value = workflows.filter((workflow: any) => workflow?.isRunning === true).length;
-
-        // 定时统计：只认“已启用工作流”上“启用中”的 cron 触发器，用于菜单角标与下次运行提示。
-        const scheduledRuns = workflows
-          .filter((workflow: any) => workflow?.isEnabled !== false)
-          .flatMap((workflow: any) =>
-            (Array.isArray(workflow?.triggers) ? workflow.triggers : [])
-              .filter((trigger: any) => trigger?.type === "cron" && trigger?.enabled !== false)
-              .map((trigger: any) => ({
-                workflowId: workflow.id,
-                nextRunTime: trigger?.nextRunTime || "",
-              })),
-          );
-        scheduledWorkflowCount.value = new Set(scheduledRuns.map((run) => run.workflowId)).size;
-        nextScheduledRunTime.value =
-          scheduledRuns
-            .map((run) => run.nextRunTime)
-            .filter(Boolean)
-            .sort()[0] || "";
+        // 菜单角标只取 3 个聚合字段（运行中数/定时数/下次运行时间），不再拉整页工作流列表。
+        const response: any = await getWorkflowMenuSummaryApi();
+        const summary = response?.data || response || {};
+        runningWorkflowCount.value = Number(summary.runningCount || 0);
+        scheduledWorkflowCount.value = Number(summary.scheduledCount || 0);
+        nextScheduledRunTime.value = String(summary.nextScheduledRunTime || "");
         workflowRuntimeLoaded.value = true;
       } catch {
         // 菜单状态是辅助信息，查询失败不影响路由和工作流执行。

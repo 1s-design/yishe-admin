@@ -71,8 +71,54 @@ export const getPublicAiApiKeyList = () =>
 export const getAiApiKeyUsageOptions = () =>
   request.get<AiApiKeyConfig[]>({ url: "/system/ai-api-key/usage-options" });
 
-export const getAiFeatureRegistry = () =>
-  request.get<AiFeatureRegistryItem[]>({ url: "/system/ai-api-key/feature-registry" });
+export interface AiFeatureRegistrySummaryItem {
+  code: string;
+  defaultSpecCode?: string;
+  allowedSpecCodes?: string[];
+}
+
+let cachedFullFeatureRegistry: Promise<any> | null = null;
+let cachedSummaryFeatureRegistry: Promise<any> | null = null;
+
+export const getAiFeatureRegistry = (options?: { summary?: boolean; force?: boolean }) => {
+  const isSummary = options?.summary === true;
+  if (options?.force) {
+    if (isSummary) {
+      cachedSummaryFeatureRegistry = null;
+    } else {
+      cachedFullFeatureRegistry = null;
+    }
+  }
+
+  if (isSummary) {
+    // 若已拉过全量清单，直接复用，不再重复请求
+    if (cachedFullFeatureRegistry) {
+      return cachedFullFeatureRegistry;
+    }
+    if (!cachedSummaryFeatureRegistry) {
+      cachedSummaryFeatureRegistry = request
+        .get<AiFeatureRegistrySummaryItem[]>({
+          url: "/system/ai-api-key/feature-registry",
+          params: { summary: true },
+        })
+        .catch((err) => {
+          cachedSummaryFeatureRegistry = null;
+          throw err;
+        });
+    }
+    return cachedSummaryFeatureRegistry;
+  }
+
+  if (!cachedFullFeatureRegistry) {
+    cachedFullFeatureRegistry = request
+      .get<AiFeatureRegistryItem[]>({ url: "/system/ai-api-key/feature-registry" })
+      .catch((err) => {
+        cachedFullFeatureRegistry = null;
+        throw err;
+      });
+  }
+  return cachedFullFeatureRegistry;
+};
 
 export const getAiProviderSpecs = () =>
   request.get<AiProviderSpec[]>({ url: "/system/ai-api-key/provider-specs" });

@@ -78,6 +78,16 @@ export interface WorkflowPageParams {
 export const createWorkflowApi = (data: { name: string; description?: string }) =>
   request.post({ url: "/workflow/create", data });
 
+export interface WorkflowMenuSummary {
+  runningCount: number;
+  scheduledCount: number;
+  nextScheduledRunTime: string;
+}
+
+// 全局菜单角标轻量汇总（仅返回运行中/定时数量与下次运行时间）
+export const getWorkflowMenuSummaryApi = () =>
+  request.get<WorkflowMenuSummary>({ url: "/workflow/menu-summary" });
+
 // 分页查询工作流列表
 export const getWorkflowPageApi = (data: WorkflowPageParams) =>
   request.post({ url: "/workflow/page", data });
