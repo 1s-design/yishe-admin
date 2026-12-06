@@ -137,11 +137,21 @@ async function fetchMenuUpdates(): Promise<void> {
 }
 
 export function useResourceLibraryMenuUpdate() {
+  const onVisibilityChange = () => {
+    if (typeof document !== 'undefined' && !document.hidden) {
+      void fetchMenuUpdates()
+    }
+  }
+
   onMounted(() => {
     lastVisitMap.value = loadVisitMap()
     void fetchMenuUpdates()
-    // 每 60 秒轮询一次
-    pollTimer = setInterval(() => void fetchMenuUpdates(), 60_000)
+    // 每 60 秒轮询一次，切到后台标签页时暂停
+    pollTimer = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return
+      void fetchMenuUpdates()
+    }, 60_000)
+    document.addEventListener('visibilitychange', onVisibilityChange)
   })
 
   onBeforeUnmount(() => {
@@ -149,6 +159,7 @@ export function useResourceLibraryMenuUpdate() {
       clearInterval(pollTimer)
       pollTimer = null
     }
+    document.removeEventListener('visibilitychange', onVisibilityChange)
   })
 
   return {

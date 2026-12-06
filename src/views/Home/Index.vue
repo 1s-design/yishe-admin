@@ -1102,13 +1102,24 @@ const loadDashboardData = async () => {
 
 let refreshTimer: ReturnType<typeof setInterval> | null = null;
 
+const onVisibilityChange = () => {
+  if (typeof document !== "undefined" && !document.hidden) {
+    loadEndpointStatus();
+  }
+};
+
 onMounted(() => {
   loadDashboardData();
-  refreshTimer = setInterval(loadEndpointStatus, 15000);
+  refreshTimer = setInterval(() => {
+    if (typeof document !== "undefined" && document.hidden) return;
+    loadEndpointStatus();
+  }, 15000);
+  document.addEventListener("visibilitychange", onVisibilityChange);
 });
 
 onUnmounted(() => {
   if (refreshTimer) clearInterval(refreshTimer);
+  document.removeEventListener("visibilitychange", onVisibilityChange);
 });
 </script>
 

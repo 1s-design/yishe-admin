@@ -250,13 +250,7 @@ service.interceptors.request.use(
     }
 
     const method = config.method?.toUpperCase();
-    // 防止 GET 请求缓存
-    if (method === "GET") {
-      config.headers["Cache-Control"] = "no-cache";
-      config.headers["Pragma"] = "no-cache";
-    }
-    // 自定义参数序列化函数
-    else if (method === "POST") {
+    if (method === "POST") {
       const contentType = config.headers["Content-Type"] || config.headers["content-type"];
       if (contentType === "application/x-www-form-urlencoded") {
         if (config.data && typeof config.data !== "string") {
@@ -358,7 +352,10 @@ service.interceptors.response.use(
     }
   },
   (error: AxiosError) => {
-    console.log("err" + error); // for debug
+    const reqMethod = String(error.config?.method || "GET").toUpperCase();
+    const reqUrl = `${error.config?.baseURL || ""}${error.config?.url || ""}`;
+    const httpStatus = error.response?.status;
+    console.error(`[API Error] ${httpStatus ?? error.code ?? "ERR"} ${reqMethod} ${reqUrl}`, error);
     let { message } = error;
     const responseMessage = getResponseErrorMessage(error);
     const { t } = useI18n();
@@ -370,6 +367,9 @@ service.interceptors.response.use(
       message = t("sys.api.apiTimeoutMessage");
     } else if (message.includes("Request failed with status code")) {
       message = t("sys.api.apiRequestFailed") + message.substr(message.length - 3);
+    }
+    if (httpStatus === 502 && reqUrl) {
+      message = `${message} (${reqMethod} ${error.config?.url || reqUrl})`;
     }
     // 新增401处理
     if (

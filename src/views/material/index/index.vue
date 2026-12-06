@@ -5233,6 +5233,7 @@ async function getList() {
     publishUsageConfigId: queryParams.publishUsageConfigId.length
       ? queryParams.publishUsageConfigId
       : undefined,
+    summary: true,
   };
 
   let res = await getMaterialList(params).finally(() => {

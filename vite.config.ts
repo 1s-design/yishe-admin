@@ -37,7 +37,18 @@ const VENDOR_CHUNKS: Array<{ name: string; patterns: string[] }> = [
 export default defineConfig(({ mode }: ConfigEnv) => {
     const env = loadEnv(mode, root, '')
     const scssVariablesEntry = pathToFileURL(pathResolve('src/styles/variables.scss')).href
-    const proxyTarget = (env.VITE_BASE_URL || '').replace(/\/$/, '')
+    const rawProxyTarget = (env.VITE_BASE_URL || '').replace(/\/$/, '')
+    // 后端监听 0.0.0.0（仅 IPv4），macOS + Node 22 解析 localhost 可能优先命中 ::1 导致 ECONNREFUSED -> Vite 返回 502
+    const proxyTarget = rawProxyTarget.replace(/^(https?:\/\/)localhost(?=[:/]|$)/i, '$1127.0.0.1')
+    const attachProxyErrorLogger = (label: string) => (proxy: any) => {
+        proxy.on('error', (err: any, req: any) => {
+            const method = req?.method || 'REQ'
+            const url = req?.url || ''
+            console.error(
+                `[vite-proxy 502][${label}] ${method} ${url} -> ${proxyTarget} (${err?.code || 'ERR'}: ${err?.message || err})`,
+            )
+        })
+    }
     return {
         base: env.VITE_BASE_PATH,
         root: root,
@@ -51,16 +62,25 @@ export default defineConfig(({ mode }: ConfigEnv) => {
                   ['/api']: {
                     target: proxyTarget,
                     changeOrigin: true,
+                    timeout: 300000,
+                    proxyTimeout: 300000,
+                    configure: attachProxyErrorLogger('api'),
                   },
                   ['/infra/ws']: {
                     target: proxyTarget,
                     changeOrigin: true,
                     ws: true,
+                    timeout: 300000,
+                    proxyTimeout: 300000,
+                    configure: attachProxyErrorLogger('infra/ws'),
                   },
                   ['/socket.io']: {
                     target: proxyTarget,
                     changeOrigin: true,
                     ws: true,
+                    timeout: 300000,
+                    proxyTimeout: 300000,
+                    configure: attachProxyErrorLogger('socket.io'),
                   },
                 }
               : undefined,

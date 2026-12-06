@@ -150,9 +150,19 @@ const loadStats = async () => {
   }
 };
 
+const onVisibilityChange = () => {
+  if (typeof document !== "undefined" && !document.hidden) {
+    loadStats();
+  }
+};
+
 onMounted(() => {
   loadStats();
-  refreshTimer = setInterval(loadStats, 10_000);
+  refreshTimer = setInterval(() => {
+    if (typeof document !== "undefined" && document.hidden) return;
+    loadStats();
+  }, 10_000);
+  document.addEventListener("visibilitychange", onVisibilityChange);
 });
 
 onUnmounted(() => {
@@ -160,6 +170,7 @@ onUnmounted(() => {
     clearInterval(refreshTimer);
     refreshTimer = null;
   }
+  document.removeEventListener("visibilitychange", onVisibilityChange);
 });
 </script>
 

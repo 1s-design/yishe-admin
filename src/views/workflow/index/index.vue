@@ -63,6 +63,7 @@ const goToLibrary = () => {
 let runningRefreshTimer: ReturnType<typeof setInterval> | null = null
 
 const refreshRunningWorkflows = async () => {
+  if (typeof document !== 'undefined' && document.hidden) return
   if (loading.value || !list.value.some((item) => item.isRunning)) return
   await fetchList({ silent: true })
 }

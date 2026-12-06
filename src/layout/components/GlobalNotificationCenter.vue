@@ -25,8 +25,20 @@ const handleClick = () => {
 
 onMounted(() => {
   fetchUnreadCount();
-  const timer = setInterval(fetchUnreadCount, 30_000);
-  onUnmounted(() => clearInterval(timer));
+  const timer = setInterval(() => {
+    if (typeof document !== "undefined" && document.hidden) return;
+    fetchUnreadCount();
+  }, 30_000);
+  const onVisibilityChange = () => {
+    if (typeof document !== "undefined" && !document.hidden) {
+      fetchUnreadCount();
+    }
+  };
+  document.addEventListener("visibilitychange", onVisibilityChange);
+  onUnmounted(() => {
+    clearInterval(timer);
+    document.removeEventListener("visibilitychange", onVisibilityChange);
+  });
 });
 </script>
 
