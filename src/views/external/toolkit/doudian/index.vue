@@ -1,43 +1,37 @@
 <template>
   <ContentWrap :plain="true" class="doudian-page">
     <div class="dd-shell">
-      <!-- 左侧极简菜单 -->
+      <!-- 左侧极简菜单（支持任意任务扩展的统一运行态 Loading 指示） -->
       <aside class="dd-sidebar" aria-label="抖店运营导航">
         <div class="dd-sidebar__head">抖店运营</div>
         <nav class="dd-nav" role="tablist" aria-orientation="vertical">
           <button
+            v-for="item in navItems"
+            :key="item.key"
             type="button"
             class="dd-nav__item"
-            :class="{ 'is-active': mainTab === 'chapter' }"
-            @click="mainTab = 'chapter'"
+            :class="{
+              'is-active': mainTab === item.key,
+              'is-running': taskRunningMap[item.key]?.running,
+            }"
+            @click="mainTab = item.key"
           >
-            <span class="dd-nav__label">商机采集</span>
-          </button>
-
-          <button
-            type="button"
-            class="dd-nav__item"
-            :class="{ 'is-active': mainTab === 'associate' }"
-            @click="mainTab = 'associate'"
-          >
-            <span class="dd-nav__label">商机关联</span>
+            <span class="dd-nav__label">{{ item.label }}</span>
             <span
-              v-if="runnerSummary.running"
+              v-if="taskRunningMap[item.key]?.running"
               class="dd-nav__live"
-              :class="{ 'is-stale': runnerSummary.stale }"
+              :class="{ 'is-stale': taskRunningMap[item.key]?.stale }"
+              :title="taskRunningMap[item.key]?.stale ? '任务可能卡顿' : '后台任务运行中'"
             >
-              <span class="dd-nav__live-dot" />
-              {{ runnerSummary.stale ? "卡顿" : "运行中" }}
+              <span
+                v-if="!taskRunningMap[item.key]?.stale"
+                class="dd-nav__spinner"
+                aria-hidden="true"
+              />
+              <span v-else class="dd-nav__live-dot" />
+              <span v-if="taskRunningMap[item.key]?.stale">卡顿</span>
+              <span v-else-if="(taskRunningMap[item.key]?.count || 0) > 1">×{{ taskRunningMap[item.key]?.count }}</span>
             </span>
-          </button>
-
-          <button
-            type="button"
-            class="dd-nav__item"
-            :class="{ 'is-active': mainTab === 'session' }"
-            @click="mainTab = 'session'"
-          >
-            <span class="dd-nav__label">会话管理</span>
           </button>
         </nav>
       </aside>
@@ -118,7 +112,9 @@
               v-else
               :client-id="selectedClientId"
               :profile-id="activeProfileId"
+              :profile-name-map="profileNameMap"
               @runner-status-change="handleRunnerStatusChange"
+              @select-profile="handleSelectProfile"
             />
           </template>
 
@@ -158,10 +154,16 @@ defineOptions({ name: "ToolkitDoudianPage" });
 
 const mainTab = ref<"chapter" | "associate" | "session">("associate");
 
+type DoudianTaskRunBadge = { running: boolean; count?: number; stale?: boolean };
+
+const navItems: Array<{ key: DoudianMainTab; label: string }> = [
+  { key: "chapter", label: "商机采集" },
+  { key: "associate", label: "商机关联" },
+  { key: "session", label: "会话管理" },
+];
+
 const currentTabTitle = computed(() => {
-  if (mainTab.value === "chapter") return "商机采集";
-  if (mainTab.value === "session") return "会话管理";
-  return "商机关联";
+  return navItems.find((i) => i.key === mainTab.value)?.label || "商机关联";
 });
 
 const runnerSummary = reactive<DoudianRunnerSummary>({
@@ -214,33 +216,85 @@ const clientStatusTitle = computed(() => {
   return runtime?.message || "浏览器服务未就绪";
 });
 
+const profileNameMap = computed<Record<string, string>>(() => {
+  const map: Record<string, string> = {};
+  for (const opt of profileOptions.value || []) {
+    const pid = String((opt as any).profileId || opt.value || "").trim();
+    if (pid) map[pid] = String(opt.label || pid).trim();
+  }
+  return map;
+});
+
+function handleSelectProfile(profileId: string) {
+  const target = String(profileId || "").trim();
+  if (!target) return;
+  const matched = (profileOptions.value || []).find(
+    (opt) => String((opt as any).profileId || opt.value || "").trim() === target,
+  );
+  selectedProfileValue.value = matched ? String(matched.value) : target;
+}
+
+// 统一任务运行态注册表：未来新增任何抖店后台任务，只需在这里接入即可自动在左侧菜单展示 loading 动效
+const extraTaskStates = reactive<Partial<Record<DoudianMainTab, DoudianTaskRunBadge>>>({});
+
+const taskRunningMap = computed<Record<DoudianMainTab, DoudianTaskRunBadge>>(() => {
+  const assocCount = Number(runnerSummary.activeRunnerCount || (runnerSummary.running ? 1 : 0));
+  return {
+    chapter: extraTaskStates.chapter || { running: false },
+    associate: {
+      running: runnerSummary.running || assocCount > 0,
+      count: assocCount,
+      stale: runnerSummary.stale,
+    },
+    session: extraTaskStates.session || { running: false },
+  };
+});
+
+const anyTaskRunning = computed(() =>
+  Object.values(taskRunningMap.value).some((item) => item?.running),
+);
+
 function handleRunnerStatusChange(summary: DoudianRunnerSummary) {
   Object.assign(runnerSummary, summary);
 }
 
 let bgPollTimer: number | null = null;
+let bgPolling = false;
 
 async function pollRunnerInBackground() {
-  if (!selectedClientId.value || mainTab.value === "associate") return;
+  if (
+    bgPolling ||
+    !selectedClientId.value ||
+    mainTab.value === "associate" ||
+    (typeof document !== "undefined" && document.hidden)
+  ) {
+    return;
+  }
+  bgPolling = true;
   try {
     const res: any = await getDoudianRunnerStatus(selectedClientId.value, {
       profileId: activeProfileId.value || undefined,
     });
     const payload = res?.data || res;
     const client = payload?.client || null;
-    const running = !!client?.running;
+    const activeList = Array.isArray(client?.activeRunners) ? client.activeRunners : [];
+    const activeCount = activeList.filter((r: any) => !!r?.running).length;
+    const running = !!client?.running || activeCount > 0;
     const lastAt = client?.recentLogs?.[0]?.at || client?.startedAt;
     const diffMin = lastAt ? Math.floor((Date.now() - new Date(lastAt).getTime()) / 60_000) : 0;
     const pageSize = Math.max(1, Number(client?.config?.pageSize ?? 20));
     const totalProducts = Number(client?.cursor?.totalProducts ?? 0);
     runnerSummary.running = running;
-    runnerSummary.stale = running && diffMin >= 5;
+    runnerSummary.activeRunnerCount = activeCount || (client?.running ? 1 : 0);
+    runnerSummary.stale = !!client?.running && diffMin >= 5;
     runnerSummary.currentPage = Number(client?.cursor?.currentPage ?? 0);
     runnerSummary.totalPages = totalProducts > 0 ? Math.ceil(totalProducts / pageSize) : 0;
     runnerSummary.totalSubmitted = Number(client?.stats?.totalSubmitted ?? 0);
     runnerSummary.pauseReason = String(client?.pauseReason || "");
   } catch {
     // 忽略后台探活异常
+  } finally {
+    bgPolling = false;
   }
 }
 
@@ -297,7 +351,7 @@ watch(
 onMounted(async () => {
   await refreshClients();
   pollRunnerInBackground();
-  bgPollTimer = window.setInterval(pollRunnerInBackground, 8000);
+  bgPollTimer = window.setInterval(pollRunnerInBackground, 30_000);
 });
 
 onBeforeUnmount(() => {
@@ -330,11 +384,19 @@ onBeforeUnmount(() => {
 }
 
 .dd-sidebar__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   font-size: 12px;
   font-weight: 600;
   color: var(--el-text-color-secondary);
   padding: 4px 8px;
   letter-spacing: 0.02em;
+}
+
+.dd-sidebar__busy {
+  display: inline-flex;
+  align-items: center;
 }
 
 .dd-nav {
@@ -382,19 +444,30 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
-  padding: 1px 6px;
-  border-radius: 99px;
-  background: var(--el-color-success-light-9);
   color: var(--el-color-success-dark-2);
-  border: 1px solid var(--el-color-success-light-5);
   flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
 
   &.is-stale {
-    background: var(--el-color-warning-light-9);
     color: var(--el-color-warning-dark-2);
-    border-color: var(--el-color-warning-light-5);
+  }
+}
+
+.dd-nav__spinner {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1.8px solid var(--el-color-success-light-5);
+  border-top-color: var(--el-color-success);
+  animation: dd-spin 0.85s linear infinite;
+  flex-shrink: 0;
+
+  &--sm {
+    width: 11px;
+    height: 11px;
+    border-width: 1.5px;
   }
 }
 
@@ -402,12 +475,12 @@ onBeforeUnmount(() => {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--el-color-success);
-  animation: dd-pulse 1.8s ease-in-out infinite;
+  background: var(--el-color-warning);
+}
 
-  .is-stale & {
-    background: var(--el-color-warning);
-    animation: none;
+@keyframes dd-spin {
+  to {
+    transform: rotate(360deg);
   }
 }
 

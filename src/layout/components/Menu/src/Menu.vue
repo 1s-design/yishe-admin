@@ -58,6 +58,7 @@ import {
   useClientNodeStore,
 } from "@/store/modules/clientNode";
 import { getWorkflowMenuSummaryApi } from "@/api/workflow";
+import { getDoudianRunnerStatus } from "@/api/external/toolkit";
 import { useResourceLibraryMenuUpdate } from "@/hooks/web/useResourceLibraryMenuUpdate";
 
 const { getPrefixCls } = useDesign();
@@ -271,11 +272,86 @@ export default defineComponent({
       },
       { immediate: true }
     );
+    // 抖店后台任务运行态（支持商品关联及未来更多抖店任务）：切后台 0 请求，抖店页内复用实时事件免重复轮询
+    const doudianRunningCount = ref(0);
+    let doudianRuntimeLoading = false;
+    let doudianRuntimeTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const refreshDoudianRuntime = async () => {
+      if (doudianRuntimeLoading || document.hidden) return;
+      // 已在抖店页时由 AutoRunBar 通过事件实时同步，避免重复轮询
+      if (currentRoute.value.path.startsWith("/operation/toolkit/doudian")) return;
+      const onlineClient = clientNodeStore.clients.find(
+        (c) =>
+          c.isOnline &&
+          (getClientServiceRuntime(c, "browser-automation")?.available ||
+            getClientServiceRuntime(c, "browser-automation")?.connected),
+      );
+      if (!onlineClient?.clientId) {
+        doudianRunningCount.value = 0;
+        return;
+      }
+      doudianRuntimeLoading = true;
+      try {
+        const res: any = await getDoudianRunnerStatus(onlineClient.clientId);
+        const client = (res?.data || res)?.client || null;
+        const activeList = Array.isArray(client?.activeRunners) ? client.activeRunners : [];
+        const runnerCnt = activeList.filter((r: any) => !!r?.running).length;
+        const extraTasks = Array.isArray(client?.runningTasks) ? client.runningTasks.length : 0;
+        doudianRunningCount.value = Math.max(runnerCnt, client?.running ? 1 : 0) + extraTasks;
+      } catch {
+        // 菜单状态为辅助信息，失败静默忽略
+      } finally {
+        doudianRuntimeLoading = false;
+      }
+    };
+
+    const scheduleDoudianRuntimeRefresh = (delay: number) => {
+      if (doudianRuntimeTimer) clearTimeout(doudianRuntimeTimer);
+      doudianRuntimeTimer = setTimeout(async () => {
+        doudianRuntimeTimer = null;
+        await refreshDoudianRuntime();
+        scheduleDoudianRuntimeRefresh(doudianRunningCount.value > 0 ? 30_000 : 60_000);
+      }, delay);
+    };
+
+    const handleDoudianRuntimeEvent = (evt: Event) => {
+      const detail = (evt as CustomEvent<{ runningCount?: number }>)?.detail;
+      if (detail && typeof detail.runningCount === "number") {
+        doudianRunningCount.value = Math.max(0, detail.runningCount);
+      }
+    };
+
+    const handleDoudianVisibility = () => {
+      if (!document.hidden) {
+        void refreshDoudianRuntime();
+      }
+    };
+
+    watch(
+      () => clientNodeStore.clients.length,
+      (len) => {
+        if (len > 0 && doudianRunningCount.value === 0) {
+          void refreshDoudianRuntime();
+        }
+      },
+    );
+
+    window.addEventListener("yishe:doudian-runtime", handleDoudianRuntimeEvent as EventListener);
+    document.addEventListener("visibilitychange", handleDoudianVisibility);
+    scheduleDoudianRuntimeRefresh(4_000);
+
     onBeforeUnmount(() => {
       if (workflowRuntimeTimer) {
         clearTimeout(workflowRuntimeTimer);
         workflowRuntimeTimer = null;
       }
+      if (doudianRuntimeTimer) {
+        clearTimeout(doudianRuntimeTimer);
+        doudianRuntimeTimer = null;
+      }
+      window.removeEventListener("yishe:doudian-runtime", handleDoudianRuntimeEvent as EventListener);
+      document.removeEventListener("visibilitychange", handleDoudianVisibility);
       document.removeEventListener("visibilitychange", handleWorkflowRuntimeVisibility);
     });
 
@@ -702,6 +778,26 @@ export default defineComponent({
       return undefined;
     };
 
+    const renderDoudianRuntimeBadge = (
+      routePath: string,
+      options?: { groupCollapsed?: boolean },
+    ) => {
+      const isEntry = routePath === "/operation/toolkit/doudian";
+      const isGroup = routePath === "/operation/toolkit" || routePath === "/operation";
+      if (!isEntry && !isGroup) return undefined;
+      // 分组展开时由「抖店」子菜单直接展示，不重复占位
+      if (isGroup && !options?.groupCollapsed) return undefined;
+      if (doudianRunningCount.value <= 0) return undefined;
+      return renderMenuStatusHint(
+        <span class={`${prefixCls}__workflow-running-badge`}>
+          <span class={`${prefixCls}__workflow-running-loader`}>
+            {doudianRunningCount.value}
+          </span>
+        </span>,
+        `抖店当前有 ${doudianRunningCount.value} 个后台任务正在运行`,
+      );
+    };
+
     const renderAiAssistantRuntimeBadge = (routePath: string) => {
       if (routePath !== "/ai/assistant") {
         return undefined;
@@ -1101,7 +1197,8 @@ export default defineComponent({
                       ) : undefined}
                       <span class={`${prefixCls}__section-title`}>{t(route.meta?.title as string)}</span>
                     </div>
-                    {renderWorkflowRuntimeBadge(routePath, { groupCollapsed: !expanded })}
+                    {renderWorkflowRuntimeBadge(routePath, { groupCollapsed: !expanded }) ||
+                      renderDoudianRuntimeBadge(routePath, { groupCollapsed: !expanded })}
                     <Icon
                       class={`${prefixCls}__section-arrow`}
                       icon={expanded ? "ep:arrow-up" : "ep:arrow-down"}
@@ -1142,6 +1239,7 @@ export default defineComponent({
                               renderCrawlerMaterialBadge(childPath) ||
                               renderAgentRunBadge(childPath) ||
                               renderWorkflowRuntimeBadge(childPath) ||
+                              renderDoudianRuntimeBadge(childPath) ||
                               renderDesignToolRuntimeBadge(childPath) ||
                               renderBrowserPluginRuntimeBadge(childPath) ||
                               renderAiAssistantRuntimeBadge(childPath) ||

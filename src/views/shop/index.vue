@@ -60,8 +60,14 @@
           </div>
         </template>
 
+        <template #platformSlot="{ row }">
+          <el-tag size="small" effect="plain" type="info">
+            {{ formatPlatformLabel(row.platform) }}
+          </el-tag>
+        </template>
+
         <template #dailyAutoLimitSlot="{ row }">
-          <span v-if="row.platform !== 'doudian'">-</span>
+          <span v-if="(row.platform || 'doudian') !== 'doudian'">-</span>
           <span v-else-if="row.dailyAutoPublishLimit == null">不限额</span>
           <span v-else-if="row.dailyAutoPublishLimit === 0">暂停自动发布</span>
           <span v-else>{{ row.dailyAutoPublishLimit }} 件/日</span>
@@ -70,23 +76,29 @@
         <template #executionSlot="{ row }">
           <div v-if="row.executionProfiles?.length" class="shop-execution-tags">
             <el-tag
-              v-for="item in row.executionProfiles.slice(0, 2)"
+              v-for="(item, idx) in row.executionProfiles.slice(0, 2)"
               :key="item.profileId"
               size="small"
-              type="success"
+              :type="idx === 0 ? 'primary' : 'info'"
               effect="plain"
             >
-              {{ item.profileName || item.profileId }}
+              {{ idx === 0 ? '主' : `备${idx}` }} · {{ item.profileName || item.profileId }}
             </el-tag>
             <el-tooltip
               v-if="row.executionProfiles.length > 2"
-              :content="row.executionProfiles.map((i: any) => i.profileName || i.profileId).join('、')"
+              :content="row.executionProfiles.map((i: any, idx: number) => `${idx === 0 ? '主' : '备' + idx}：${i.profileName || i.profileId}`).join(' / ')"
               placement="top"
             >
               <span class="shop-execution-tags__more">+{{ row.executionProfiles.length - 2 }}</span>
             </el-tooltip>
           </div>
-          <span v-else class="text-xs text-[var(--el-text-color-secondary)]">未绑定（任意环境可执行）</span>
+          <span
+            v-else-if="(row.platform || 'doudian') === 'doudian'"
+            class="text-xs text-[var(--el-color-warning)]"
+          >
+            未绑定（任务将跳过）
+          </span>
+          <span v-else class="text-xs text-[var(--el-text-color-secondary)]">未绑定（不限环境）</span>
         </template>
 
         <template #createTimeSlot="{ row }">
@@ -162,15 +174,27 @@ const gridOptions = ref({
     { type: 'checkbox', width: 48 },
     { title: t('common.id'), field: 'id', width: 80 },
     { title: t('shop.name'), field: 'name', minWidth: 180 },
+    { title: '平台', field: 'platform', width: 96, slots: { default: 'platformSlot' } },
     { title: t('shop.logo'), field: 'logo', width: 100, slots: { default: 'logoSlot' } },
     { title: t('shop.carousel'), field: 'carousel', width: 180, slots: { default: 'carouselSlot' } },
-    { title: '执行环境', field: 'executionProfiles', minWidth: 200, slots: { default: 'executionSlot' } },
-    { title: '每日自动发布上限', field: 'dailyAutoPublishLimit', minWidth: 160, slots: { default: 'dailyAutoLimitSlot' } },
-    { title: t('common.description'), field: 'description', minWidth: 240, showOverflow: 'tooltip' },
+    { title: '执行环境', field: 'executionProfiles', minWidth: 240, slots: { default: 'executionSlot' } },
+    { title: '每日自动发布上限', field: 'dailyAutoPublishLimit', minWidth: 150, slots: { default: 'dailyAutoLimitSlot' } },
+    { title: t('common.description'), field: 'description', minWidth: 220, showOverflow: 'tooltip' },
     { ...buildTimeColumn(t('common.createTime'), 'createTime', 180), slots: { default: 'createTimeSlot' } },
     buildOperationColumn('operationSlot')
   ]
 })
+
+const PLATFORM_LABELS: Record<string, string> = {
+  doudian: '抖店',
+  pdd: '拼多多',
+  temu: 'Temu',
+}
+
+const formatPlatformLabel = (platform?: string) => {
+  const key = String(platform || 'doudian').trim().toLowerCase()
+  return PLATFORM_LABELS[key] || key
+}
 
 watchEffect(() => {
   gridOptions.value.maxHeight = Math.max(height.value - 280, 360)

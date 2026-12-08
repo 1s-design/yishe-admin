@@ -37,6 +37,7 @@
               <img
                 :src="sourceUrl"
                 class="mcr__source-img"
+                @load="onSourceImageLoad"
                 @error="onImageError"
               />
             </div>
@@ -87,6 +88,14 @@
                 @click="togglePlan(plan.key)"
               >
                 <span
+                  v-if="getCropMetrics(plan)"
+                  class="mcr__crop-ratio"
+                  :class="`mcr__crop-ratio--${getCropMetrics(plan)!.level}`"
+                  :title="getCropMetrics(plan)!.tooltip"
+                >
+                  {{ getCropMetrics(plan)!.badgeText }}
+                </span>
+                <span
                   v-if="getOccupiedInfo(plan)"
                   class="mcr__plan-badge"
                   :class="
@@ -111,7 +120,7 @@
                   </div>
                 </div>
                 <div class="mcr__plan-label">{{ plan.label || ratioLabel(plan.aspectRatio) }}</div>
-                <div class="mcr__plan-dim">
+                <div class="mcr__plan-dim" :title="getCropMetrics(plan)?.tooltip || ''">
                   <template v-if="getOccupiedInfo(plan)?.source === 'related'">
                     <span v-if="getOccupiedInfo(plan)?.width && getOccupiedInfo(plan)?.height">
                       已有 {{ getOccupiedInfo(plan)?.width }}×{{ getOccupiedInfo(plan)?.height }}
@@ -123,6 +132,9 @@
                   </template>
                   <template v-else>
                     比例 {{ ratioLabel(plan.aspectRatio) }}
+                    <template v-if="getCropMetrics(plan)?.directionLabel">
+                      · {{ getCropMetrics(plan)!.directionLabel }}
+                    </template>
                   </template>
                 </div>
               </div>
@@ -640,6 +652,73 @@ function previewBoxStyle(ratio: number, stageW = PREVIEW_STAGE_W, stageH = PREVI
   };
 }
 
+const loadedSourceDims = ref<{ width: number; height: number } | null>(null)
+
+function onSourceImageLoad(e: Event) {
+  const img = e.target as HTMLImageElement
+  if (img && img.naturalWidth > 0 && img.naturalHeight > 0) {
+    loadedSourceDims.value = { width: img.naturalWidth, height: img.naturalHeight }
+  }
+}
+
+interface CropMetrics {
+  cropPercent: number
+  retainedPercent: number
+  level: 'none' | 'low' | 'medium' | 'high'
+  badgeText: string
+  directionLabel: string
+  tooltip: string
+}
+
+/** 计算目标裁剪比例相对原图裁掉的面积比例与裁剪方向（与居中 cover 裁切一致） */
+function getCropMetrics(plan: CropConfigPlan): CropMetrics | null {
+  const targetRatio = Number(plan?.aspectRatio || 0)
+  if (!(targetRatio > 0) || !current.value) return null
+
+  const w = Number(current.value.width || loadedSourceDims.value?.width || 0)
+  const h = Number(current.value.height || loadedSourceDims.value?.height || 0)
+  const sourceRatio =
+    w > 0 && h > 0
+      ? w / h
+      : Number(current.value.aspectRatio || 0)
+  if (!(sourceRatio > 0)) return null
+
+  const retainedRatio = Math.min(sourceRatio, targetRatio) / Math.max(sourceRatio, targetRatio)
+  const cropPercent = Math.max(0, (1 - retainedRatio) * 100)
+  const retainedPercent = Math.min(100, retainedRatio * 100)
+
+  let level: CropMetrics['level'] = 'low'
+  if (cropPercent < 0.5) level = 'none'
+  else if (cropPercent < 15) level = 'low'
+  else if (cropPercent < 35) level = 'medium'
+  else level = 'high'
+
+  const isHorizontalCrop = sourceRatio > targetRatio
+  const directionLabel = cropPercent < 0.5 ? '无裁剪' : isHorizontalCrop ? '左右裁' : '上下裁'
+  const percentDisplay = cropPercent < 1 ? cropPercent.toFixed(1) : String(Math.round(cropPercent))
+  const badgeText = cropPercent < 0.5 ? '无裁剪' : `裁掉 ${percentDisplay}%`
+
+  let outputText = ''
+  if (w > 0 && h > 0) {
+    const outW = isHorizontalCrop ? Math.round(h * targetRatio) : w
+    const outH = isHorizontalCrop ? h : Math.round(w / targetRatio)
+    outputText = ` · 预计 ${outW}×${outH}`
+  }
+  const tooltip =
+    cropPercent < 0.5
+      ? `与原图比例一致，几乎无裁剪（保留 ${retainedPercent.toFixed(1)}%）${outputText}`
+      : `${isHorizontalCrop ? '左右' : '上下'}裁掉 ${cropPercent.toFixed(1)}%（保留 ${retainedPercent.toFixed(1)}%）${outputText}`
+
+  return {
+    cropPercent,
+    retainedPercent,
+    level,
+    badgeText,
+    directionLabel,
+    tooltip,
+  }
+}
+
 function ratioLabel(ratio: number): string {
   const presetsFound = COMMON_ASPECT_RATIOS.find((p) => Math.abs(p.value - ratio) < 0.002)
   return presetsFound ? presetsFound.label : `${Number(ratio).toFixed(2)}:1`
@@ -948,6 +1027,7 @@ function handleKeydown(e: KeyboardEvent) {
 watch(
   () => current.value?.id,
   (id) => {
+    loadedSourceDims.value = null
     syncSelectableSelection()
     if (id && !occupiedFetchedIds.has(String(id))) {
       void fetchOccupiedForIds([String(id)])
@@ -1032,6 +1112,29 @@ onBeforeUnmount(() => {
     --mcr-check-on: #ffffff;
     --mcr-kbd-bg: #333333;
     --mcr-muted: #a3a6ad;
+
+    .mcr__crop-ratio {
+      &--none {
+        color: #6ee7b7;
+        background: rgba(6, 78, 59, 0.72);
+        border-color: rgba(16, 185, 129, 0.45);
+      }
+      &--low {
+        color: #5eead4;
+        background: rgba(19, 78, 74, 0.72);
+        border-color: rgba(20, 184, 166, 0.45);
+      }
+      &--medium {
+        color: #fcd34d;
+        background: rgba(120, 53, 15, 0.74);
+        border-color: rgba(245, 158, 11, 0.48);
+      }
+      &--high {
+        color: #fca5a5;
+        background: rgba(127, 29, 29, 0.76);
+        border-color: rgba(239, 68, 68, 0.5);
+      }
+    }
   }
 
   .mcr__topbar {
@@ -1202,6 +1305,40 @@ onBeforeUnmount(() => {
     }
     &.is-occupied-pending {
       border-color: color-mix(in srgb, #f59e0b 45%, var(--mcr-border));
+    }
+    .mcr__crop-ratio {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      z-index: 2;
+      padding: 2px 7px;
+      font-size: 11px;
+      font-weight: 600;
+      line-height: 1.4;
+      border-radius: 999px;
+      font-variant-numeric: tabular-nums;
+      backdrop-filter: blur(4px);
+
+      &--none {
+        color: #047857;
+        background: rgba(236, 253, 245, 0.92);
+        border: 1px solid rgba(167, 243, 208, 0.9);
+      }
+      &--low {
+        color: #0f766e;
+        background: rgba(240, 253, 250, 0.92);
+        border: 1px solid rgba(153, 246, 228, 0.9);
+      }
+      &--medium {
+        color: #b45309;
+        background: rgba(255, 251, 235, 0.94);
+        border: 1px solid rgba(253, 230, 138, 0.95);
+      }
+      &--high {
+        color: #dc2626;
+        background: rgba(254, 242, 242, 0.94);
+        border: 1px solid rgba(254, 202, 202, 0.95);
+      }
     }
     .mcr__plan-badge {
       position: absolute;

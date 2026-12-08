@@ -15,6 +15,18 @@ export type BuildCOSKeyOptions = {
   date?: Date
 }
 
+export const COS_TEMPORARY_OBJECT_PREFIX = 'yishe-temporary-object-storage'
+
+export type CosObjectTtl = '1d' | '7d' | '30d'
+
+export const normalizeCosObjectTtl = (value?: unknown): CosObjectTtl | undefined => {
+  const normalized = String(value || '').trim().toLowerCase()
+  if (normalized === '1d' || normalized === '7d' || normalized === '30d') {
+    return normalized
+  }
+  return undefined
+}
+
 const DEFAULT_COS_ACCOUNT = 'system'
 const DEFAULT_COS_USER_ID = '0'
 const DEFAULT_COS_CATEGORY = 'uncategorized'
@@ -153,6 +165,31 @@ export function buildCOSKey(options: BuildCOSKeyOptions) {
   }
 
   return `users/${identity.directory}/${category}/${dateStr}/${finalFilename}`
+}
+
+export function buildCOSTemporaryKey(options: {
+  filename: string
+  prefix?: string
+  account?: string
+  userId?: string | number
+  timestamp?: number
+  date?: Date
+  random?: string
+}) {
+  const identity = resolveCosUserIdentity(options.account, options.userId)
+  const now = options.date || new Date()
+  const dateStr = formatCOSDate(now)
+  const finalTimestamp = options.timestamp || now.getTime()
+  const random =
+    String(options.random || '').trim() ||
+    Math.random().toString(36).slice(2, 10)
+  const sanitizedFilename = sanitizeCosFilename(options.filename || 'file')
+  const rawPrefix = String(options.prefix || COS_TEMPORARY_OBJECT_PREFIX)
+    .trim()
+    .replace(/^\/+|\/+$/g, '')
+  const prefix = rawPrefix || COS_TEMPORARY_OBJECT_PREFIX
+
+  return `${prefix}/${identity.directory}/${dateStr}/${finalTimestamp}_${random}_${sanitizedFilename}`
 }
 
 export function extractCOSObjectKey(value: string) {

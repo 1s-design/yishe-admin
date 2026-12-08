@@ -8,7 +8,14 @@
  */
 
 import { generateUUID } from '@/utils'
-import { buildCOSKey, extractCOSFilename, extractCOSObjectKey } from '@/utils/cosPath'
+import {
+  buildCOSKey,
+  buildCOSTemporaryKey,
+  type CosObjectTtl,
+  extractCOSFilename,
+  extractCOSObjectKey,
+  normalizeCosObjectTtl,
+} from '@/utils/cosPath'
 import request from '@/config/axios'
 import COS from 'cos-js-sdk-v5'
 import CryptoJS from 'crypto-js'
@@ -198,6 +205,8 @@ export async function uploadToCOS({
   isThumbnail,
   bucket,
   region,
+  ttl,
+  temporary,
   onProgress
 }: {
   file: File
@@ -209,9 +218,11 @@ export async function uploadToCOS({
   isThumbnail?: boolean
   bucket?: string
   region?: string
+  ttl?: CosObjectTtl
+  temporary?: boolean
   onProgress?: (progressData: any) => void
 }) {
-  console.log(`[COS上传] 开始: file.name=${file?.name}, file.size=${file?.size}, file.type=${file?.type}, category=${category}, account=${account}, userId=${userId}`);
+  console.log(`[COS上传] 开始: file.name=${file?.name}, file.size=${file?.size}, file.type=${file?.type}, category=${category}, account=${account}, userId=${userId}, ttl=${ttl}, temporary=${temporary}`);
 
   // 确保 COS 已初始化
   console.log("[COS上传] 检查 COS 初始化状态...");
@@ -241,9 +252,15 @@ export async function uploadToCOS({
   }
 
   console.log("[COS上传] 开始构建 key...");
-  // 如果没有提供 key，且提供了 category，则生成新格式的 key
+  // 如果没有提供 key，根据 temporary / category 生成目标 key
   let finalKey = key
-  if (!finalKey && category) {
+  if (!finalKey && temporary) {
+    finalKey = buildCOSTemporaryKey({
+      filename: file.name || generateUUID(),
+      account,
+      userId,
+    })
+  } else if (!finalKey && category) {
     finalKey = buildCOSKey({
       filename: file.name || 'file',
       category,
@@ -261,7 +278,12 @@ export async function uploadToCOS({
     })
   }
 
-  console.log(`[COS上传] 准备上传: key=${finalKey}, bucket=${bucket || cos.options.Bucket}, region=${region || cos.options.Region}`);
+  const normalizedTtl = normalizeCosObjectTtl(ttl)
+  const headers = normalizedTtl
+    ? { 'x-cos-tagging': `ttl=${normalizedTtl}` }
+    : undefined
+
+  console.log(`[COS上传] 准备上传: key=${finalKey}, bucket=${bucket || cos.options.Bucket}, region=${region || cos.options.Region}, ttl=${normalizedTtl || 'permanent'}`);
 
   console.log("[COS上传] 即将调用 cos.uploadFile...");
   try {
@@ -270,6 +292,7 @@ export async function uploadToCOS({
       Body: file,
       Bucket: bucket || cos.options.Bucket,
       Region: region || cos.options.Region,
+      ...(headers ? { Headers: headers } : {}),
       onProgress: (progressData: any) => {
         console.log(`[COS上传] 进度:`, progressData);
         onProgress?.(progressData);
@@ -293,7 +316,11 @@ export async function uploadToCOS({
       size: file.size,
       sourceModule: category || "uncategorized",
       category: category || "uncategorized",
-      metadata: { uploadMode: "browser-direct" },
+      metadata: {
+        uploadMode: "browser-direct",
+        ...(normalizedTtl ? { ttl: normalizedTtl } : {}),
+        ...(temporary ? { temporary: true } : {}),
+      },
     })
     return { url, key: finalKey }
   } catch (e: any) {
@@ -319,6 +346,34 @@ export async function uploadToCOS({
     console.error(`[COS上传] 当前设备时间:`, new Date().toISOString());
     throw new Error(`COS上传失败: ${errorMessage}`)
   }
+}
+
+/** 清除对象过期标签，将带 ttl 的临时直传文件转为永久保留（路径和 URL 不变） */
+export async function persistCOSObject(keyOrUrl: string) {
+  if (!_cos) {
+    await initCOS()
+  }
+  const cos = getCOS()
+  const key = extractCOSObjectKey(String(keyOrUrl || ''))
+  if (!key) {
+    throw new Error('COS 对象路径不能为空')
+  }
+  return new Promise((resolve, reject) => {
+    cos.deleteObjectTagging(
+      {
+        Bucket: cos.options.Bucket,
+        Region: cos.options.Region,
+        Key: key,
+      },
+      function (err: any, data: any) {
+        if (err) {
+          reject(err)
+        } else {
+          resolve(data)
+        }
+      }
+    )
+  })
 }
 
 export async function deleteCOSFile(key) {

@@ -1,4 +1,4 @@
-import { createApp, App } from 'vue'
+import { createApp, vaporInteropPlugin, App } from 'vue'
 import PreviewContent from './index.vue'
 import { DefaultOptions, PreviewState } from './types'
 
@@ -26,6 +26,7 @@ function initialize() {
   const box = document.createElement('div')
   document.body.appendChild(box)
   const previewApp = createApp(PreviewContent)
+  previewApp.use(vaporInteropPlugin)
   const vm = previewApp.mount(box) as any
   state = (vm?.state ?? (previewApp as any)._instance?.exposed?.state ?? null) as PreviewState | null
   if (state) {

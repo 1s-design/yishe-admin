@@ -196,10 +196,14 @@ const mergeServiceRuntime = (
   const mergedDetails = {
     ...prevDetails,
     ...nextDetails,
-    profiles: Array.isArray(nextDetails.profiles) ? nextDetails.profiles : prevDetails.profiles,
-    instances: Array.isArray(nextDetails.instances)
-      ? nextDetails.instances
-      : prevDetails.instances,
+    profiles:
+      Array.isArray(nextDetails.profiles) && nextDetails.profiles.length > 0
+        ? nextDetails.profiles
+        : prevDetails.profiles,
+    instances:
+      Array.isArray(nextDetails.instances) && nextDetails.instances.length > 0
+        ? nextDetails.instances
+        : prevDetails.instances,
     activeProfile: nextDetails.activeProfile ?? prevDetails.activeProfile,
     activeProfileId: nextDetails.activeProfileId ?? prevDetails.activeProfileId,
     browserConnected: nextDetails.browserConnected ?? prevDetails.browserConnected,

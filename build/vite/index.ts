@@ -33,8 +33,65 @@ export function createVitePlugins(root = process.cwd()) {
     return undefined
   }
 
+  // Vue 3.6 Vapor 编译器会将单次使用的组件优化为 _createAssetComponent("Name", ...)，
+  // 而 unplugin-vue-components 仅扫描 _resolveComponent("Name")，导致单次使用的自动导入组件漏解析。
+  // 在 @vitejs/plugin-vue 之后、unplugin-vue-components（enforce: 'post'）之前桥接一次。
+  const vaporUnpluginComponentsCompat = () => ({
+    name: 'yishe:vapor-unplugin-components-compat',
+    transform(code: string, id: string) {
+      if (!id.includes('.vue') || !code.includes('_createAssetComponent(')) {
+        return null
+      }
+      const transformed = code.replace(
+        /_createAssetComponent\("([^"]+)"/g,
+        '__vaporResolveAsset(_resolveComponent99("$1")'
+      )
+      if (transformed === code) {
+        return null
+      }
+      const header =
+        `import { createComponentWithFallback as __vaporCCWF, resolveComponent as _resolveComponent99 } from 'vue';\n` +
+        `const __vaporResolveAsset = (c, p, s, r, o, _m, n, a) => __vaporCCWF(c, p, s, r, o, n, a);\n`
+      return {
+        code: header + transformed,
+        map: null
+      }
+    }
+  })
+
+  // 智能全局 Vapor 编排：
+  // 盲目开启 Vue({ features: { vapor: true } }) 会把含 Element Plus 下拉/浮层（依赖 VDOM slot/ref 透传）
+  // 以及 v-loading 等 VDOM 对象指令的组件强行编成 Vapor 导致下拉异常与指令报错。
+  // 这里自动识别干净的 <script setup> 组件开启 Vapor，含不兼容 VDOM 特性/指令/下拉浮层或 vue-i18n@9 的组件自动回退 Vue 3.6 VDOM。
+  const VAPOR_UNSAFE_RE =
+    /\b(v-loading|v-hasPermi|v-hasRole|v-adminOnly|v-mountedFocus|v-dialogdrag|v-memo|getCurrentInstance|useSlots|useAttrs)\b|from\s+['"]vue-i18n['"]|<\/?(el-?select|el-?dropdown|el-?popover|el-?tooltip|el-?table|el-?form|el-?tabs|el-?menu|el-?date-?picker|el-?cascader|el-?tree|el-?autocomplete|context-?menu|vxe-|a-|keep-?alive|transition|component|router-?view)\b/i
+
+  const yisheAutoVapor = () => ({
+    name: 'yishe:auto-vapor',
+    enforce: 'pre' as const,
+    transform(code: string, id: string) {
+      const cleanId = id.split('?')[0]
+      if (!cleanId.endsWith('.vue') || cleanId.includes('/node_modules/')) {
+        return null
+      }
+      if (code.includes('@no-vapor') || /<script\b[^>]*\bvapor\b/i.test(code)) {
+        return null
+      }
+      if (!/<script\b[^>]*\bsetup\b/i.test(code)) {
+        return null
+      }
+      if (VAPOR_UNSAFE_RE.test(code)) {
+        return null
+      }
+      const next = code.replace(/<script\b([^>]*\bsetup\b[^>]*)>/i, '<script$1 vapor>')
+      return next === code ? null : { code: next, map: null }
+    }
+  })
+
   return [
+    yisheAutoVapor(),
     Vue(),
+    vaporUnpluginComponentsCompat(),
     VueJsx(),
     UnoCSS(),
     ...(skipProgressCache ? [] : [progress()]),

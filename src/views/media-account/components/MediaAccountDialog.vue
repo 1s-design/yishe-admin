@@ -11,7 +11,7 @@
       :model="formData"
       :rules="formRules"
       label-position="right"
-      label-width="96px"
+      label-width="92px"
       class="media-account-form"
       v-loading="formLoading"
     >
@@ -70,13 +70,13 @@
         />
       </el-form-item>
 
-      <el-divider content-position="left">运营方向（供智能体参考）</el-divider>
+      <el-divider content-position="left" class="strategy-divider">运营方向（供智能体参考）</el-divider>
 
       <el-form-item label="运营方向">
         <el-input
           v-model="formData.operationStrategy.direction"
           type="textarea"
-          :rows="4"
+          :rows="3"
           placeholder="例如：热门新闻资讯 + POD商品设计分享 + 免费为小企业和个人提供Logo/名片/POD设计"
         />
       </el-form-item>
@@ -85,7 +85,7 @@
         <el-input
           v-model="formData.operationStrategy.style"
           type="textarea"
-          :rows="4"
+          :rows="3"
           placeholder="例如：150字内简洁有观点，带1-2个#话题#，配1张图，不硬广不标题党"
         />
       </el-form-item>
@@ -393,9 +393,15 @@ defineExpose({ open })
 
 <style scoped>
 .media-account-form {
-  max-width: 920px;
-  margin: 0 auto;
-  padding: 12px 16px 8px;
+  width: 100%;
+  max-width: 960px;
+  margin: 0;
+  padding: 12px 20px 8px;
+  box-sizing: border-box;
+}
+
+.strategy-divider {
+  margin: 12px 0 18px;
 }
 
 .env-bar {

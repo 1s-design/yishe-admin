@@ -15,10 +15,10 @@
         </div>
       </div>
 
-      <div class="layout" v-loading="loading">
+      <div class="layout" v-loading="loading && !clients.length">
         <ExternalClientSidebar
           :items="clientNodeItems"
-          :loading="loading"
+          :loading="loading && !clients.length"
           :selected-client-id="selectedClientId"
           :section-title="t('browserAutomation.clientNodes')"
           :empty-text="t('browserAutomation.noAvailableClients')"
@@ -33,7 +33,9 @@
             </div>
             <div class="card item">
               <div class="label">{{ t('browserAutomation.browserInstance') }}</div>
-              <div class="value">{{ getBrowserAutomationBrowserText(selectedService) }}</div>
+              <div class="value">
+                {{ openProfileRows.length ? t('browserAutomation.openEnvironmentsCount', { open: openProfileRows.length, total: profileTableRows.length }) : getBrowserAutomationBrowserText(selectedService) }}
+              </div>
             </div>
             <div class="card item">
               <div class="label">{{ t('browserAutomation.pageCount') }}</div>
@@ -60,13 +62,26 @@
               </el-button>
             </div>
             <div class="row wrap browser-profile-banner-row">
-              <div v-if="activeProfile" class="active-profile-banner">
-                <span class="active-profile-banner__flag">{{ t('browserAutomation.currentEnvironment') }}</span>
-                <span class="active-profile-banner__name">
-                  {{ activeProfile.name || activeProfile.id }}
+              <template v-if="openProfileRows.length">
+                <span class="running-envs-count">
+                  {{ t('browserAutomation.openEnvironmentsCount', { open: openProfileRows.length, total: profileTableRows.length }) }}
                 </span>
-                <span class="active-profile-banner__id">{{ activeProfile.id }}</span>
-              </div>
+                <button
+                  v-for="item in openProfileRows"
+                  :key="item.id"
+                  type="button"
+                  class="running-env-chip"
+                  :class="`is-${getProfileEnvState(item.instance)}`"
+                  @click="openOperationPanelForProfile(item.id, item.port)"
+                >
+                  <span class="running-env-chip__dot"></span>
+                  <span class="running-env-chip__name">{{ item.name || item.id }}</span>
+                  <span v-if="item.port" class="running-env-chip__port">:{{ item.port }}</span>
+                </button>
+              </template>
+              <span v-else-if="profileTableRows.length" class="muted">
+                {{ t('browserAutomation.noOpenEnvironmentHint') }}
+              </span>
               <span v-else class="muted">{{ t('browserAutomation.noManagedEnvironmentHint') }}</span>
             </div>
             <div v-if="profileTableRows.length" class="env-list">
@@ -74,19 +89,22 @@
                 v-for="row in profileTableRows"
                 :key="row.id"
                 class="env-item"
-                :class="{ 'is-active': row.isActive }"
+                :class="{
+                  'is-open': row.instance?.connected || row.instance?.busy,
+                  'is-connecting': !row.instance?.connected && (row.instance?.connecting || isProfileActionLoading(row.id, 'connect')),
+                }"
                 @click="handleProfileOperationCommand('panel', row)"
               >
                 <span
                   class="env-item__dot"
-                  :class="`is-${getProfileEnvState(row.instance)}`"
+                  :class="`is-${getProfileEnvState(row.instance, isProfileActionLoading(row.id, 'connect'))}`"
                 ></span>
                 <div class="env-item__main">
                   <div class="env-item__headline">
                     <span class="env-item__name">{{ row.name || row.id }}</span>
                     <span class="env-item__id">#{{ row.id }}</span>
-                    <span v-if="row.isActive" class="env-item__current">
-                      {{ t("browserAutomation.currentEnvironment") }}
+                    <span v-if="row.isActive" class="env-item__default-tag">
+                      {{ t("browserAutomation.defaultEnvironment") }}
                     </span>
                     <span
                       v-if="row.protected || row.nonDeletable"
@@ -122,9 +140,9 @@
                       size="small"
                       effect="light"
                       round
-                      :type="getProfileInstanceTagType(row.instance)"
+                      :type="getProfileInstanceTagType(row.instance, isProfileActionLoading(row.id, 'connect'))"
                     >
-                      {{ getProfileInstanceText(row.instance) }}
+                      {{ getProfileInstanceText(row.instance, isProfileActionLoading(row.id, 'connect')) }}
                     </el-tag>
                     <el-tag
                       size="small"
@@ -135,9 +153,43 @@
                       {{ getProfileHeadlessText(row.instance) }}
                     </el-tag>
                   </div>
-                  <div class="env-item__hint">{{ getProfileInstanceHint(row.instance) }}</div>
+                  <div class="env-item__hint">
+                    {{ getProfileInstanceHint(row.instance, isProfileActionLoading(row.id, 'connect')) }}
+                  </div>
                 </div>
                 <div class="env-item__ops" @click.stop>
+                  <el-button
+                    v-if="!row.instance?.connected"
+                    size="small"
+                    plain
+                    type="primary"
+                    :disabled="!serviceEnabled"
+                    :loading="isProfileActionLoading(row.id, 'connect') || !!row.instance?.connecting"
+                    @click="handleProfileOperationCommand('connectNormal', row)"
+                  >
+                    {{ t('browserAutomation.openNormal') }}
+                  </el-button>
+                  <template v-else>
+                    <el-button
+                      size="small"
+                      text
+                      :disabled="!serviceEnabled"
+                      :loading="isProfileActionLoading(row.id, 'focus')"
+                      @click="handleProfileOperationCommand('focus', row)"
+                    >
+                      {{ t('browserAutomation.focusWindow') }}
+                    </el-button>
+                    <el-button
+                      size="small"
+                      text
+                      type="danger"
+                      :disabled="!serviceEnabled"
+                      :loading="isProfileActionLoading(row.id, 'close')"
+                      @click="handleProfileOperationCommand('close', row)"
+                    >
+                      {{ t('common.close') }}
+                    </el-button>
+                  </template>
                   <el-dropdown
                     class="operation-dropdown"
                     placement="bottom-end"
@@ -851,11 +903,15 @@ const selectedProfileCache = computed(
 );
 const profileItems = computed<BrowserAutomationProfileSummary[]>(() => {
   const profiles = selectedDetails.value?.profiles;
-  return Array.isArray(profiles) ? profiles : selectedProfileCache.value.profiles;
+  if (Array.isArray(profiles) && profiles.length > 0) return profiles;
+  if (selectedProfileCache.value.profiles.length > 0) return selectedProfileCache.value.profiles;
+  return Array.isArray(profiles) ? profiles : [];
 });
 const profileInstances = computed<BrowserAutomationProfileInstanceSummary[]>(() => {
   const instances = selectedDetails.value?.instances;
-  return Array.isArray(instances) ? instances : selectedProfileCache.value.instances;
+  if (Array.isArray(instances) && instances.length > 0) return instances;
+  if (selectedProfileCache.value.instances.length > 0) return selectedProfileCache.value.instances;
+  return Array.isArray(instances) ? instances : [];
 });
 const profileInstanceMap = computed(
   () =>
@@ -883,11 +939,10 @@ const activeProfileId = computed(
       selectedDetails.value?.activeProfileId || selectedDetails.value?.activeProfile?.id || "",
     ).trim() || "",
 );
-const activeProfile = computed(
-  () =>
-    profileItems.value.find(
-      (item) => item?.isActive === true || item?.id === activeProfileId.value,
-    ) || null,
+const openProfileRows = computed(() =>
+  profileTableRows.value.filter(
+    (row) => row.instance?.connected || row.instance?.busy || row.instance?.connecting || row.instance?.hasInstance,
+  ),
 );
 const currentProfileId = computed(
   () =>
@@ -1236,36 +1291,47 @@ const handlePageRowClick = (row: Record<string, any>) => {
 const getPageRowClassName = ({ row }: { row: Record<string, any> }) => {
   return row?.index === debugForm.pageIndex ? "page-row-is-active" : "";
 };
-const getProfileEnvState = (instance?: BrowserAutomationProfileInstanceSummary | null) => {
+const getProfileEnvState = (
+  instance?: BrowserAutomationProfileInstanceSummary | null,
+  connecting = false,
+) => {
   if (instance?.busy) return "running";
   if (instance?.connected) return "open";
-  if (instance?.hasInstance || instance?.connecting) return "connecting";
+  if (connecting || instance?.hasInstance || instance?.connecting) return "connecting";
   return "idle";
 };
-const getProfileInstanceText = (instance?: BrowserAutomationProfileInstanceSummary | null) => {
-  if (!instance) return t("browserAutomation.instanceNotOpened");
-  if (instance.busy) return t("browserAutomation.instanceRunning");
-  if (instance.connected) return t("browserAutomation.instanceOpened");
-  if (instance.hasInstance || instance.connecting) return t("browserAutomation.instanceConnecting");
+const getProfileInstanceText = (
+  instance?: BrowserAutomationProfileInstanceSummary | null,
+  connecting = false,
+) => {
+  if (instance?.busy) return t("browserAutomation.instanceRunning");
+  if (instance?.connected) return t("browserAutomation.instanceOpened");
+  if (connecting || instance?.hasInstance || instance?.connecting)
+    return t("browserAutomation.instanceConnecting");
   return t("browserAutomation.instanceNotOpened");
 };
-const getProfileInstanceTagType = (instance?: BrowserAutomationProfileInstanceSummary | null) => {
+const getProfileInstanceTagType = (
+  instance?: BrowserAutomationProfileInstanceSummary | null,
+  connecting = false,
+) => {
   if (instance?.busy) return "warning";
   if (instance?.connected) return "success";
-  if (instance?.hasInstance || instance?.connecting) return "info";
+  if (connecting || instance?.hasInstance || instance?.connecting) return "primary";
   return "info";
 };
-const getProfileInstanceHint = (instance?: BrowserAutomationProfileInstanceSummary | null) => {
-  if (!instance) return t("browserAutomation.windowNotOpenedHint");
-  if (instance.busy) {
+const getProfileInstanceHint = (
+  instance?: BrowserAutomationProfileInstanceSummary | null,
+  connecting = false,
+) => {
+  if (instance?.busy) {
     return instance.currentTaskId
       ? t("browserAutomation.taskRunning", { taskId: instance.currentTaskId })
       : t("browserAutomation.environmentExecutingTask");
   }
-  if (instance.connected) {
+  if (instance?.connected) {
     return t("browserAutomation.openedPageCount", { count: instance.pageCount ?? 0 });
   }
-  if (instance.hasInstance || instance.connecting) {
+  if (connecting || instance?.hasInstance || instance?.connecting) {
     return t("browserAutomation.browserConnecting");
   }
   return t("browserAutomation.windowNotOpenedHint");
@@ -1421,8 +1487,15 @@ const sendDeleteProfile = async (profileId: string) => {
   );
 };
 
+const makeProfileActionKey = (action: string, profileId: string) => `${action}:${profileId}`;
+const isProfileActionLoading = (profileId: string, action: string) =>
+  !!pendingConnectProfileIds[makeProfileActionKey(action, profileId)];
+
 const finish = (action?: string) => {
-  if (action && action in loadingMap) loadingMap[action] = false;
+  if (action && action in loadingMap) {
+    const stillPending = Object.values(pendingCommandMeta).some((meta) => meta.action === action);
+    loadingMap[action] = stillPending;
+  }
 };
 
 const clearPendingCommand = (commandId: string) => {
@@ -1441,48 +1514,47 @@ const dispatch = async (
   action: string,
   requestor: () => Promise<BrowserAutomationCommandResponse>,
   okText: string,
-  options: { profileId?: string; timeoutMs?: number } = {},
+  options: { profileId?: string; allowConcurrent?: boolean; timeoutMs?: number } = {},
 ) => {
-  if (loadingMap[action]) return;
-  loadingMap[action] = true;
-  if (options.profileId) {
-    pendingConnectProfileIds[options.profileId] = true;
+  const lockKey = options.profileId ? makeProfileActionKey(action, options.profileId) : "";
+  if (lockKey) {
+    if (pendingConnectProfileIds[lockKey]) return;
+    pendingConnectProfileIds[lockKey] = true;
+  } else if (!options.allowConcurrent && loadingMap[action]) {
+    return;
+  }
+  if (!options.allowConcurrent) {
+    loadingMap[action] = true;
   }
   try {
     const response = await requestor();
     if (!response?.success) {
+      if (lockKey) delete pendingConnectProfileIds[lockKey];
       finish(action);
-      if (options.profileId) {
-        delete pendingConnectProfileIds[options.profileId];
-      }
       ElMessage.error(response?.message || t("browserAutomation.commandSendFailed"));
       return;
     }
     const commandId = response.data?.commandId;
     if (!commandId) {
+      if (lockKey) delete pendingConnectProfileIds[lockKey];
       finish(action);
-      if (options.profileId) {
-        delete pendingConnectProfileIds[options.profileId];
-      }
       return;
     }
     pending[commandId] = action;
     pendingCommandMeta[commandId] = {
       action,
-      profileId: options.profileId,
+      profileId: lockKey || undefined,
       // 服务端事件偶发丢失时释放本地锁，避免按钮长期停在“连接中”。
       timer: window.setTimeout(() => {
-        finish(action);
         clearPendingCommand(commandId);
+        finish(action);
         void loadClients();
       }, options.timeoutMs || 90000),
     };
     ElMessage.success(okText);
   } catch (error: any) {
+    if (lockKey) delete pendingConnectProfileIds[lockKey];
     finish(action);
-    if (options.profileId) {
-      delete pendingConnectProfileIds[options.profileId];
-    }
     ElMessage.error(error?.message || t("browserAutomation.commandSendFailed"));
   }
 };
@@ -1529,7 +1601,7 @@ const sendConnect = async (
   if (!selectedClientId.value) return;
   const normalizedProfileId = String(profileId || browserForm.profileId || "").trim();
   const connectKey = normalizedProfileId || "__default__";
-  if (pendingConnectProfileIds[connectKey]) {
+  if (isProfileActionLoading(connectKey, "connect")) {
     ElMessage.info(t("browserAutomation.windowOpeningPleaseWait"));
     return;
   }
@@ -1559,6 +1631,7 @@ const sendConnect = async (
     t("browserAutomation.connectCommandSent"),
     {
       profileId: connectKey,
+      allowConcurrent: true,
       timeoutMs: 150000,
     },
   );
@@ -1573,6 +1646,10 @@ const sendCloseProfile = async (profileId?: string | null) => {
         ? closeBrowserAutomationProfile(selectedClientId.value, normalizedProfileId)
         : closeBrowserAutomation(selectedClientId.value),
     t("browserAutomation.closeCommandSent"),
+    {
+      profileId: normalizedProfileId || "__all__",
+      allowConcurrent: true,
+    },
   );
 };
 const sendFocusProfile = async (profileId?: string | null) => {
@@ -1582,6 +1659,10 @@ const sendFocusProfile = async (profileId?: string | null) => {
     "focus",
     () => focusBrowserAutomationProfile(selectedClientId.value, normalizedProfileId || undefined),
     t("browserAutomation.focusWindowCommandSent"),
+    {
+      profileId: normalizedProfileId || "__default__",
+      allowConcurrent: true,
+    },
   );
 };
 const sendForceClose = async () =>
@@ -1591,6 +1672,7 @@ const sendForceClose = async () =>
     () =>
       forceCloseBrowserAutomation(selectedClientId.value, {
         port: resolveProfilePort(currentProfileId.value, browserForm.port) || browserForm.port,
+        ...(currentProfileId.value ? { profileId: currentProfileId.value } : {}),
       }),
     t("browserAutomation.forceCloseCommandSent"),
   );
@@ -1690,10 +1772,10 @@ watch(
     const instances = details?.instances;
     const cache = stableProfileCache[clientId] || { profiles: [], instances: [] };
 
-    if (Array.isArray(profiles)) {
+    if (Array.isArray(profiles) && profiles.length > 0) {
       cache.profiles = [...profiles];
     }
-    if (Array.isArray(instances)) {
+    if (Array.isArray(instances) && instances.length > 0) {
       cache.instances = [...instances];
     }
     stableProfileCache[clientId] = cache;
@@ -1907,62 +1989,75 @@ onUnmounted(() => {
 }
 
 .browser-profile-banner-row {
-  align-items: stretch;
-}
-
-.active-profile-banner {
-  display: inline-flex;
-  min-width: 0;
-  min-height: 34px;
-  padding: 6px 12px;
-  color: var(--el-text-color-primary);
-  background: var(--el-color-success-light-9);
-  border-radius: 999px;
+  min-height: 28px;
   align-items: center;
   gap: 8px;
 }
 
-.active-profile-banner__flag {
-  display: inline-flex;
-  height: 22px;
-  padding: 0 8px;
-  font-size: 11px;
+.running-envs-count {
+  font-size: 12px;
   font-weight: 600;
-  line-height: 1;
-  color: var(--el-color-success);
-  white-space: nowrap;
-  background: var(--el-color-success-light-8);
-  border-radius: 999px;
-  align-items: center;
-  justify-content: center;
-}
-
-.active-profile-banner__name {
-  max-width: 320px;
-  min-width: 0;
-  overflow: hidden;
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.2;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.active-profile-banner__id {
-  display: inline-flex;
-  max-width: 220px;
-  min-height: 22px;
-  padding: 0 8px;
-  overflow: hidden;
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 1;
   color: var(--el-text-color-secondary);
+  white-space: nowrap;
+}
+
+.running-env-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+  color: var(--el-text-color-primary);
+  cursor: pointer;
+  background: var(--el-color-success-light-9);
+  border: 1px solid var(--el-color-success-light-7);
+  border-radius: 999px;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.running-env-chip:hover {
+  background: var(--el-color-success-light-8);
+}
+
+.running-env-chip__dot {
+  width: 6px;
+  height: 6px;
+  background: var(--el-color-success);
+  border-radius: 50%;
+  flex: none;
+}
+
+.running-env-chip.is-running {
+  background: var(--el-color-warning-light-9);
+  border-color: var(--el-color-warning-light-7);
+}
+
+.running-env-chip.is-running .running-env-chip__dot {
+  background: var(--el-color-warning);
+}
+
+.running-env-chip.is-connecting {
+  background: color-mix(in srgb, var(--el-color-primary) 12%, transparent);
+  border-color: color-mix(in srgb, var(--el-color-primary) 30%, transparent);
+}
+
+.running-env-chip.is-connecting .running-env-chip__dot {
+  background: var(--el-color-primary);
+}
+
+.running-env-chip__name {
+  max-width: 180px;
+  overflow: hidden;
+  font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
-  background: var(--el-bg-color);
-  border-radius: 999px;
-  align-items: center;
+}
+
+.running-env-chip__port {
+  font-family: Consolas, Monaco, "Courier New", monospace;
+  font-size: 11px;
+  color: var(--el-text-color-secondary);
 }
 
 .env-list {
@@ -1987,15 +2082,15 @@ onUnmounted(() => {
   background: var(--el-fill-color-light);
 }
 
-.env-item.is-active {
+.env-item.is-open {
   background: var(--el-color-success-light-9);
 }
 
-.env-item.is-active:hover {
+.env-item.is-open:hover {
   background: var(--el-color-success-light-8);
 }
 
-.env-item.is-active::before {
+.env-item.is-open::before {
   position: absolute;
   top: 12px;
   bottom: 12px;
@@ -2004,6 +2099,10 @@ onUnmounted(() => {
   content: "";
   background: var(--el-color-success);
   border-radius: 3px;
+}
+
+.env-item.is-connecting {
+  background: color-mix(in srgb, var(--el-color-primary) 10%, var(--el-fill-color-lighter));
 }
 
 .env-item__dot {
@@ -2070,15 +2169,15 @@ onUnmounted(() => {
   flex: none;
 }
 
-.env-item__current {
+.env-item__default-tag {
   display: inline-flex;
   height: 20px;
-  padding: 0 8px;
+  padding: 0 7px;
   font-size: 11px;
-  font-weight: 600;
-  color: var(--el-color-success);
+  font-weight: 500;
+  color: var(--el-text-color-secondary);
   white-space: nowrap;
-  background: var(--el-color-success-light-8);
+  background: var(--el-fill-color);
   border-radius: 999px;
   align-items: center;
   flex: none;
@@ -2129,6 +2228,7 @@ onUnmounted(() => {
 
 .env-item__status {
   display: flex;
+  min-width: 148px;
   align-items: flex-end;
   flex-direction: column;
   gap: 4px;
@@ -2151,9 +2251,26 @@ onUnmounted(() => {
 
 .env-item__ops {
   display: flex;
+  min-width: 172px;
   align-items: center;
-  gap: 2px;
+  justify-content: flex-end;
+  gap: 4px;
   flex: none;
+}
+
+.env-item__ops :deep(.el-button--primary) {
+  min-width: 92px;
+}
+
+.env-item__ops :deep(.el-button--primary.is-plain.is-loading),
+.env-item__ops :deep(.el-button--primary.is-plain.is-loading:hover) {
+  color: var(--el-color-primary);
+  background-color: color-mix(in srgb, var(--el-color-primary) 12%, transparent);
+  border-color: color-mix(in srgb, var(--el-color-primary) 30%, transparent);
+}
+
+.env-item__ops :deep(.el-button + .el-button) {
+  margin-left: 0;
 }
 
 .env-op-btn {
