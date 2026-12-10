@@ -1,6 +1,6 @@
 import request from "@/config/axios";
 
-export type AiSkillTarget = "design-agent" | "admin-agent" | "browser-use";
+export type AiSkillTarget = "design-agent" | "admin-agent" | "browser-use" | "mcp-agent";
 
 export interface AiSkillContent {
   entry: string;

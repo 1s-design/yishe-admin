@@ -14,6 +14,7 @@
           <el-tag size="small" effect="plain" type="success">{{ t('home.myConnections.extension') }} {{ extensionCount }}</el-tag>
           <el-tag size="small" effect="plain" type="primary">{{ t('home.myConnections.admin') }} {{ adminCount }}</el-tag>
           <el-tag size="small" effect="plain" type="warning">{{ t('home.myConnections.client') }} {{ clientCount }}</el-tag>
+          <el-tag size="small" effect="plain" type="success">{{ t('home.myConnections.mobileApp') }} {{ mobileAppCount }}</el-tag>
         </div>
 
         <div class="my-runtime-connections__actions">
@@ -108,6 +109,11 @@ const adminCount = computed(
 const clientCount = computed(
   () =>
     connections.value.filter((item) => resolveRuntimeConnectionSourceKey(item) === "client").length,
+);
+const mobileAppCount = computed(
+  () =>
+    connections.value.filter((item) => resolveRuntimeConnectionSourceKey(item) === "mobile-app")
+      .length,
 );
 
 const isCurrentAdminConnection = (item: WebsocketConnectionVO) =>

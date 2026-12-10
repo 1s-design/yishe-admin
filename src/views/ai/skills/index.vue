@@ -385,6 +385,7 @@ const targetOptions: { label: string; value: AiSkillTarget }[] = [
   { label: "设计工具 Agent", value: "design-agent" },
   { label: "Admin Agent", value: "admin-agent" },
   { label: "浏览器自动化", value: "browser-use" },
+  { label: "外部 MCP Agent", value: "mcp-agent" },
 ];
 const targetLabel = (target: AiSkillTarget) =>
   targetOptions.find((o) => o.value === target)?.label ?? target;

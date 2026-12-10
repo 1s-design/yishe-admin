@@ -2,7 +2,7 @@
   <teleport to="body">
     <div v-if="visible" class="qr">
       <!-- ================= 左侧：负责图片展示与舞台交互 ================= -->
-      <section class="qr__stage-wrap" :class="{ 'qr__stage-wrap--undo': canUndoDelete }">
+      <section class="qr__stage-wrap" :class="{ 'qr__stage-wrap--undo': canUndo }">
         <!-- 极简悬浮顶条：无多余实底头栏，浮动毛玻璃轻量控件 -->
         <header class="qr__floating-bar">
           <div class="qr__floating-left">
@@ -64,34 +64,50 @@
           </div>
         </header>
 
-        <!-- 撤销删除：贴 Dock 上方居中的单枚胶囊，拇指可达且不压顶栏与素材中心 -->
+        <!-- 撤销入库/删除：贴 Dock 上方居中的单枚胶囊，拇指可达且不压顶栏与素材中心 -->
         <transition name="qr-undo-rise">
-          <div v-if="canUndoDelete" class="qr__undo" role="status">
+          <div
+            v-if="canUndo"
+            class="qr__undo"
+            :class="`qr__undo--${undoTone}`"
+            role="status"
+          >
             <span class="qr__undo-dot" aria-hidden="true"></span>
-            <span class="qr__undo-text">待删 <b>{{ deleteQueue.length }}</b> 张</span>
-            <span class="qr__undo-sec">{{ deleteCountdown }}s</span>
+            <span class="qr__undo-text">
+              <template v-if="importQueue.length && deleteQueue.length">
+                待入库 <b class="qr__undo-num--import">{{ importQueue.length }}</b> · 待删
+                <b class="qr__undo-num--delete">{{ deleteQueue.length }}</b>
+              </template>
+              <template v-else-if="importQueue.length">
+                待入库 <b class="qr__undo-num--import">{{ importQueue.length }}</b> 张
+              </template>
+              <template v-else>
+                待删 <b class="qr__undo-num--delete">{{ deleteQueue.length }}</b> 张
+              </template>
+            </span>
+            <span class="qr__undo-sec">{{ undoCountdown }}s</span>
             <span class="qr__undo-split" aria-hidden="true"></span>
             <button
               type="button"
               class="qr__undo-act"
-              title="撤销最近一张误删素材（快捷键：Z 或 Ctrl+Z）"
-              @click="undoLastDelete"
+              title="撤销最近一次入库或删除（快捷键：Z 或 Ctrl+Z）"
+              @click="undoLastAction"
             >
               <span class="qr__undo-icon" aria-hidden="true">↺</span>撤回<kbd class="qr__undo-kbd">Z</kbd>
             </button>
             <button
-              v-if="deleteQueue.length > 1"
+              v-if="undoStack.length > 1"
               type="button"
               class="qr__undo-all"
               title="全部恢复回待审队列"
-              @click="undoAllDeletes"
+              @click="undoAllPending"
             >
               全部
             </button>
             <span
-              :key="deleteCountdownKey"
+              :key="undoCountdownKey"
               class="qr__undo-progress"
-              :style="{ animationDuration: `${DELETE_DEBOUNCE}ms` }"
+              :style="{ animationDuration: `${UNDO_DEBOUNCE}ms` }"
               aria-hidden="true"
             ></span>
           </div>
@@ -401,13 +417,12 @@ const PRELOAD_AHEAD = 12;
  * 批越大单次接口越慢（后台要处理几十条），返回前会一直占着连接，
  * 「审核手感」取决于单次提交的往返时间而不是请求数量。
  */
-/** 入库攒够多少条立刻提交 */
-const IMPORT_BATCH = 10;
+/** 入库攒够多少条立刻提交（调高阈值，避免连续误入库时被批次强行提交，留足撤销空间） */
+const IMPORT_BATCH = 50;
 /** 删除攒够多少条立刻提交（调高阈值，避免连续误删时直接被批次强行提交，留足撤销空间） */
 const DELETE_BATCH = 50;
-const IMPORT_DEBOUNCE = 800;
-/** 删除提交防抖倒计时：从 1 秒大幅延长至 8 秒，为用户提供充裕的安全反悔窗口 */
-const DELETE_DEBOUNCE = 8000;
+/** 入库/删除统一的缓冲反悔窗口（8 秒内按 Z 或 Ctrl+Z 可秒撤） */
+const UNDO_DEBOUNCE = 8000;
 /** 判定为滑动的位移阈值（px） */
 const SWIPE_THRESHOLD = 70;
 
@@ -453,9 +468,11 @@ const processedCount = computed(
 // ── 忽略（仅本次页面会话，不落库）──────────────────────────
 const skippedItems = ref<any[]>([]);
 
-// ── 待提交队列 ──────────────────────────────────────────────
+// ── 待提交队列与统一撤销栈 ──────────────────────────────────
+type PendingUndoAction = { type: "import" | "delete"; item: any };
 const importQueue = ref<any[]>([]);
 const deleteQueue = ref<any[]>([]);
+const undoStack = ref<PendingUndoAction[]>([]);
 
 // ── 层内轻提示 ──────────────────────────────────────────────
 const TOAST_DURATION = 1600;
@@ -533,32 +550,36 @@ const canReview = computed(() =>
   !!current.value && frame.value?.item === current.value,
 );
 const canSkip = computed(() => canReview.value || (props.visible && !!current.value && imageError.value));
-const canUndoDelete = computed(() => deleteQueue.value.length > 0);
+const canUndo = computed(() => undoStack.value.length > 0);
+const undoTone = computed<"import" | "delete" | "mixed">(() => {
+  if (importQueue.value.length && deleteQueue.value.length) return "mixed";
+  return importQueue.value.length ? "import" : "delete";
+});
 
-// ── 删除倒计时与进度管理 ────────────────────────────────────
-const deleteCountdown = ref(Math.round(DELETE_DEBOUNCE / 1000));
-const deleteCountdownKey = ref(0);
-let deleteInterval: ReturnType<typeof setInterval> | null = null;
-let deleteStartTime = 0;
+// ── 缓冲倒计时与进度管理（入库/删除共用 8 秒反悔窗口）────────
+const undoCountdown = ref(Math.round(UNDO_DEBOUNCE / 1000));
+const undoCountdownKey = ref(0);
+let undoInterval: ReturnType<typeof setInterval> | null = null;
+let undoStartTime = 0;
 
-function clearDeleteCountdown(): void {
-  if (deleteInterval) {
-    clearInterval(deleteInterval);
-    deleteInterval = null;
+function clearUndoCountdown(): void {
+  if (undoInterval) {
+    clearInterval(undoInterval);
+    undoInterval = null;
   }
-  deleteCountdown.value = Math.round(DELETE_DEBOUNCE / 1000);
+  undoCountdown.value = Math.round(UNDO_DEBOUNCE / 1000);
 }
 
-function startDeleteCountdown(): void {
-  clearDeleteCountdown();
-  deleteStartTime = Date.now();
-  deleteCountdownKey.value += 1;
+function startUndoCountdown(): void {
+  clearUndoCountdown();
+  undoStartTime = Date.now();
+  undoCountdownKey.value += 1;
 
-  deleteInterval = setInterval(() => {
-    const elapsed = Date.now() - deleteStartTime;
-    const remaining = Math.max(0, DELETE_DEBOUNCE - elapsed);
-    deleteCountdown.value = Math.max(1, Math.ceil(remaining / 1000));
-    if (remaining <= 0) clearDeleteCountdown();
+  undoInterval = setInterval(() => {
+    const elapsed = Date.now() - undoStartTime;
+    const remaining = Math.max(0, UNDO_DEBOUNCE - elapsed);
+    undoCountdown.value = Math.max(1, Math.ceil(remaining / 1000));
+    if (remaining <= 0) clearUndoCountdown();
   }, 1000);
 }
 
@@ -692,6 +713,7 @@ function formatFileSize(bytes: number): string {
 
 // ── 取数 ────────────────────────────────────────────────────
 let inflightFetch: Promise<void> | null = null;
+let inflightImport: Promise<void> | null = null;
 let inflightDelete: Promise<void> | null = null;
 let fetchEpoch = 0;
 let settledDeleteCount = 0;
@@ -912,9 +934,19 @@ function retry(): void {
   void fetchNext();
 }
 
-function reload(): void {
+async function reload(): Promise<void> {
   fetchEpoch += 1;
+  const currentEpoch = fetchEpoch;
   inflightFetch = null;
+  clearPendingFlushTimer();
+  clearUndoCountdown();
+
+  // 刷新前必须先冲刷本地 8 秒缓冲队列并等待在途入库/删除到达服务端，
+  // 否则数据库里尚未处理完的素材会被重新拉回列表。
+  loading.value = true;
+  await Promise.all([flushImports(), flushDeletes()]);
+  if (currentEpoch !== fetchEpoch) return;
+
   queue.value = [];
   seenIds.value = new Set();
   deckSeq += 1;
@@ -930,6 +962,8 @@ function reload(): void {
   // 重新加载是按新页取的回同一批素材，留着旧角度会在用户没察觉时改写文件
   pendingRotations.value = {};
   nextOffset.value = 0;
+  pendingDeleteOffset.value = 0;
+  settledDeleteCount = 0;
   total.value = 0;
   finished.value = false;
   loadError.value = "";
@@ -957,9 +991,9 @@ function actImport(): void {
   const item = queue.value.shift();
   if (!item) return;
   importQueue.value.push(item);
+  undoStack.value.push({ type: "import", item });
   importedCount.value += 1;
-  pushToast("已入库", "success");
-  scheduleImportFlush();
+  schedulePendingFlush("import");
   afterAdvance();
 }
 
@@ -968,8 +1002,9 @@ function actDelete(): void {
   const item = queue.value.shift();
   if (!item) return;
   deleteQueue.value.push(item);
+  undoStack.value.push({ type: "delete", item });
   deletedCount.value += 1;
-  scheduleDeleteFlush();
+  schedulePendingFlush("delete");
   afterAdvance();
 }
 
@@ -982,73 +1017,87 @@ function resetSkipped(): void {
   afterAdvance();
 }
 
-// ── 入库提交（攒批，避免每次入库都起一个后台任务）──────────
-let importTimer: ReturnType<typeof setTimeout> | null = null;
+// ── 统一缓冲提交（入库/删除共用 8 秒反悔窗口；单队列满批立即冲刷）──
+let pendingFlushTimer: ReturnType<typeof setTimeout> | null = null;
 
-function scheduleImportFlush(): void {
-  if (importTimer) clearTimeout(importTimer);
-  if (importQueue.value.length >= IMPORT_BATCH) {
+function clearPendingFlushTimer(): void {
+  if (pendingFlushTimer) {
+    clearTimeout(pendingFlushTimer);
+    pendingFlushTimer = null;
+  }
+}
+
+function schedulePendingFlush(trigger?: "import" | "delete"): void {
+  clearPendingFlushTimer();
+  if (trigger === "import" && importQueue.value.length >= IMPORT_BATCH) {
     void flushImports();
+    if (!undoStack.value.length) {
+      clearUndoCountdown();
+      return;
+    }
+  }
+  if (trigger === "delete" && deleteQueue.value.length >= DELETE_BATCH) {
+    void flushDeletes();
+    if (!undoStack.value.length) {
+      clearUndoCountdown();
+      return;
+    }
+  }
+  if (!undoStack.value.length) {
+    clearUndoCountdown();
     return;
   }
-  importTimer = setTimeout(() => {
-    importTimer = null;
-    void flushImports();
-  }, IMPORT_DEBOUNCE);
+  startUndoCountdown();
+  pendingFlushTimer = setTimeout(() => {
+    pendingFlushTimer = null;
+    clearUndoCountdown();
+    void Promise.all([flushImports(), flushDeletes()]);
+  }, UNDO_DEBOUNCE);
 }
 
 async function flushImports(): Promise<void> {
-  if (importTimer) {
-    clearTimeout(importTimer);
-    importTimer = null;
-  }
+  if (inflightImport) await inflightImport;
   if (!importQueue.value.length) return;
 
   const items = importQueue.value.splice(0, importQueue.value.length);
+  const flushedSet = new Set(items);
+  undoStack.value = undoStack.value.filter(
+    (entry) => !(entry.type === "import" && flushedSet.has(entry.item)),
+  );
   const rotations = items
     .map((item: any) => ({ id: String(item.id), degrees: pendingRotations.value[String(item.id)] || 0 }))
     .filter((item) => item.degrees > 0);
   dropRotations(items);
+
+  inflightImport = (async () => {
+    try {
+      await CrawlerMaterialApi.batchImportToSticker({
+        ids: items.map((item: any) => String(item.id)),
+        userId: String(userStore.user?.id ?? ""),
+        ...(rotations.length ? { rotations } : {}),
+      });
+    } catch (error: any) {
+      importedCount.value = Math.max(0, importedCount.value - items.length);
+      notify(`入库提交失败：${error?.message || "未知错误"}`, "error");
+    }
+  })();
+
   try {
-    await CrawlerMaterialApi.batchImportToSticker({
-      ids: items.map((item: any) => String(item.id)),
-      userId: String(userStore.user?.id ?? ""),
-      ...(rotations.length ? { rotations } : {}),
-    });
-  } catch (error: any) {
-    importedCount.value = Math.max(0, importedCount.value - items.length);
-    notify(`入库提交失败：${error?.message || "未知错误"}`, "error");
+    await inflightImport;
+  } finally {
+    inflightImport = null;
   }
-}
-
-// ── 删除提交（攒批；提交成功才回退偏移量）──────────────────
-let deleteTimer: ReturnType<typeof setTimeout> | null = null;
-
-function scheduleDeleteFlush(): void {
-  if (deleteTimer) clearTimeout(deleteTimer);
-  if (deleteQueue.value.length >= DELETE_BATCH) {
-    clearDeleteCountdown();
-    void flushDeletes();
-    return;
-  }
-  startDeleteCountdown();
-  deleteTimer = setTimeout(() => {
-    deleteTimer = null;
-    clearDeleteCountdown();
-    void flushDeletes();
-  }, DELETE_DEBOUNCE);
 }
 
 async function flushDeletes(): Promise<void> {
-  if (deleteTimer) {
-    clearTimeout(deleteTimer);
-    deleteTimer = null;
-  }
-  clearDeleteCountdown();
   if (inflightDelete) await inflightDelete;
   if (!deleteQueue.value.length) return;
 
   const items = deleteQueue.value.splice(0, deleteQueue.value.length);
+  const flushedSet = new Set(items);
+  undoStack.value = undoStack.value.filter(
+    (entry) => !(entry.type === "delete" && flushedSet.has(entry.item)),
+  );
   dropRotations(items);
   const count = items.length;
   // 乐观预判：这批删除一旦生效，库内数据会整体前移 count 位，
@@ -1078,40 +1127,59 @@ async function flushDeletes(): Promise<void> {
   }
 }
 
-/** 撤销单张删除（在 8 秒倒计时内随时放回待审队列首位） */
-function undoLastDelete(): void {
-  const item = deleteQueue.value.pop();
-  if (!item) return;
-  deletedCount.value = Math.max(0, deletedCount.value - 1);
-  queue.value.unshift(item);
-  pushToast("已撤销删除，素材已放回待审队列", "success");
+/** 撤销最近一次入库或删除（在 8 秒倒计时内随时放回待审队列首位） */
+function undoLastAction(): void {
+  const last = undoStack.value.pop();
+  if (!last) return;
 
-  if (!deleteQueue.value.length) {
-    if (deleteTimer) {
-      clearTimeout(deleteTimer);
-      deleteTimer = null;
-    }
-    clearDeleteCountdown();
+  if (last.type === "import") {
+    const idx = importQueue.value.lastIndexOf(last.item);
+    if (idx >= 0) importQueue.value.splice(idx, 1);
+    importedCount.value = Math.max(0, importedCount.value - 1);
+    queue.value.unshift(last.item);
+    pushToast("已撤销入库，素材已放回待审队列", "success");
   } else {
-    // 队列中还有其他待删除的素材，重新启动 8 秒倒计时，为用户继续撤回留足时间
-    scheduleDeleteFlush();
+    const idx = deleteQueue.value.lastIndexOf(last.item);
+    if (idx >= 0) deleteQueue.value.splice(idx, 1);
+    deletedCount.value = Math.max(0, deletedCount.value - 1);
+    queue.value.unshift(last.item);
+    pushToast("已撤销删除，素材已放回待审队列", "success");
+  }
+
+  if (!undoStack.value.length) {
+    clearPendingFlushTimer();
+    clearUndoCountdown();
+  } else {
+    // 队列中还有其他待提交素材，重新启动 8 秒倒计时，为用户继续撤回留足时间
+    schedulePendingFlush();
   }
 }
 
-/** 批量全部撤回当前所有待删除素材 */
-function undoAllDeletes(): void {
-  if (!deleteQueue.value.length) return;
-  const count = deleteQueue.value.length;
-  const items = deleteQueue.value.splice(0, count);
-  deletedCount.value = Math.max(0, deletedCount.value - count);
-  // 按原顺序放回队首
-  queue.value.unshift(...items.reverse());
-  if (deleteTimer) {
-    clearTimeout(deleteTimer);
-    deleteTimer = null;
+/** 批量全部撤回当前所有待提交（待入库/待删除）素材 */
+function undoAllPending(): void {
+  if (!undoStack.value.length) return;
+  const entries = undoStack.value.splice(0, undoStack.value.length);
+  let importCnt = 0;
+  let deleteCnt = 0;
+  for (const entry of entries) {
+    if (entry.type === "import") importCnt += 1;
+    else deleteCnt += 1;
   }
-  clearDeleteCountdown();
-  pushToast(`已全部撤回 ${count} 张待删除素材`, "success");
+  importQueue.value.splice(0, importQueue.value.length);
+  deleteQueue.value.splice(0, deleteQueue.value.length);
+  importedCount.value = Math.max(0, importedCount.value - importCnt);
+  deletedCount.value = Math.max(0, deletedCount.value - deleteCnt);
+  // 按原顺序放回队首
+  queue.value.unshift(...entries.map((entry) => entry.item).reverse());
+  clearPendingFlushTimer();
+  clearUndoCountdown();
+  if (importCnt && deleteCnt) {
+    pushToast(`已全部撤回 ${entries.length} 张待提交素材（入库 ${importCnt} · 删除 ${deleteCnt}）`, "success");
+  } else if (importCnt) {
+    pushToast(`已全部撤回 ${importCnt} 张待入库素材`, "success");
+  } else {
+    pushToast(`已全部撤回 ${deleteCnt} 张待删除素材`, "success");
+  }
 }
 
 // ── 滑动交互 ────────────────────────────────────────────────
@@ -1180,15 +1248,15 @@ function onKeydown(event: KeyboardEvent): void {
     return;
   }
 
-  // 快捷撤销：按 Z 或 Ctrl+Z / Cmd+Z（手滑秒级救回）
+  // 快捷撤销：按 Z 或 Ctrl+Z / Cmd+Z（入库/删除手滑均可秒级救回）
   if (
     event.key === "z" ||
     event.key === "Z" ||
     ((event.ctrlKey || event.metaKey) && (event.key === "z" || event.key === "Z"))
   ) {
-    if (canUndoDelete.value) {
+    if (canUndo.value) {
       event.preventDefault();
-      undoLastDelete();
+      undoLastAction();
       return;
     }
   }
@@ -1237,15 +1305,8 @@ async function teardown(): Promise<void> {
   framePainted.value = false;
   clearFallbackTimer();
   deck.reset();
-  clearDeleteCountdown();
-  if (importTimer) {
-    clearTimeout(importTimer);
-    importTimer = null;
-  }
-  if (deleteTimer) {
-    clearTimeout(deleteTimer);
-    deleteTimer = null;
-  }
+  clearUndoCountdown();
+  clearPendingFlushTimer();
   await Promise.all([flushImports(), flushDeletes()]);
   emit("reviewed");
 }
@@ -1282,12 +1343,11 @@ onBeforeUnmount(() => {
   cancelAnimationFrame(paintFrame);
   clearFallbackTimer();
   deck.reset();
-  if (importTimer) clearTimeout(importTimer);
-  if (deleteTimer) clearTimeout(deleteTimer);
+  clearPendingFlushTimer();
   if (autoRetryTimer) clearTimeout(autoRetryTimer);
   toastTimers.forEach((timer) => clearTimeout(timer));
   toastTimers.clear();
-  clearDeleteCountdown();
+  clearUndoCountdown();
   void flushImports();
   void flushDeletes();
 });
@@ -2143,6 +2203,14 @@ onBeforeUnmount(() => {
   height: 6px;
   background: var(--el-color-danger, #ef4444);
   border-radius: 50%;
+
+  .qr__undo--import & {
+    background: #10b981;
+  }
+
+  .qr__undo--mixed & {
+    background: var(--qr-primary-on-tint);
+  }
 }
 
 .qr__undo-text {
@@ -2150,9 +2218,16 @@ onBeforeUnmount(() => {
 
   b {
     font-weight: 700;
-    color: var(--el-color-danger, #ef4444);
     font-variant-numeric: tabular-nums;
   }
+}
+
+.qr__undo-num--import {
+  color: #10b981;
+}
+
+.qr__undo-num--delete {
+  color: var(--el-color-danger, #ef4444);
 }
 
 .qr__undo-sec {
@@ -2238,6 +2313,14 @@ onBeforeUnmount(() => {
   background: color-mix(in srgb, var(--el-color-danger, #ef4444) 65%, transparent);
   transform-origin: left center;
   animation: qr-undo-countdown linear forwards;
+
+  .qr__undo--import & {
+    background: color-mix(in srgb, #10b981 70%, transparent);
+  }
+
+  .qr__undo--mixed & {
+    background: color-mix(in srgb, var(--el-color-primary, #3b82f6) 65%, transparent);
+  }
 }
 
 /* 动效：从 Dock 上方轻浮起 */

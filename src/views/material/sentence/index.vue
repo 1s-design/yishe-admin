@@ -856,14 +856,16 @@ const gridOptions = ref({
     {
       title: "语言",
       field: "language",
-      width: 70,
+      width: 88,
+      showOverflow: false,
       align: "center",
       formatter: ({ row }) => languageOptions.find((o) => o.value === row?.language)?.label || "-",
     },
     {
       title: "审核",
       field: "reviewStatus",
-      width: 76,
+      width: 96,
+      showOverflow: false,
       align: "center",
       slots: { default: "reviewStatusSlot" },
     },

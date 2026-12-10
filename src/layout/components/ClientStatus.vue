@@ -64,6 +64,13 @@
               </div>
               <span class="header-connection-status__metric-value">{{ designToolCount }}</span>
             </div>
+            <div class="header-connection-status__metric">
+              <div class="header-connection-status__metric-head">
+                <span class="header-connection-status__metric-dot is-mobile-app" />
+                <span>{{ t("layout.connection.mobileApp") }}</span>
+              </div>
+              <span class="header-connection-status__metric-value">{{ mobileAppCount }}</span>
+            </div>
           </div>
         </section>
 
@@ -135,6 +142,21 @@
                 </div>
               </div>
             </div>
+
+            <div class="header-connection-status__status-line">
+              <div class="header-connection-status__status-main">
+                <span
+                  class="header-connection-status__status-dot"
+                  :class="mobileAppCount > 0 ? 'is-online' : 'is-offline'"
+                />
+                <div class="header-connection-status__status-copy">
+                  <div class="header-connection-status__status-title">{{ t("layout.connection.mobileApp") }}</div>
+                  <div class="header-connection-status__status-meta">
+                    {{ mobileAppStatusText }} · {{ mobileAppStatusMeta }}
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
         </section>
       </div>
@@ -187,7 +209,9 @@ const offlineClientCount = computed(
 const onlineRuntimeConnections = computed(() =>
   runtimeConnections.value.filter((connection) => connection.isOnline !== false),
 );
-const runtimeConnectionCountBySource = (source: "extension" | "admin" | "client" | "design-tool") =>
+const runtimeConnectionCountBySource = (
+  source: "extension" | "admin" | "client" | "design-tool" | "mobile-app",
+) =>
   onlineRuntimeConnections.value.filter(
     (connection) => resolveRuntimeConnectionSourceKey(connection) === source,
   ).length;
@@ -199,7 +223,10 @@ const clientRuntimeCount = computed(() =>
   Math.max(runtimeConnectionCountBySource("client"), onlineClientCount.value),
 );
 const designToolCount = computed(() => runtimeConnectionCountBySource("design-tool"));
-const runtimeTotalCount = computed(() => adminCount.value + clientRuntimeCount.value + designToolCount.value);
+const mobileAppCount = computed(() => runtimeConnectionCountBySource("mobile-app"));
+const runtimeTotalCount = computed(
+  () => adminCount.value + clientRuntimeCount.value + designToolCount.value + mobileAppCount.value,
+);
 const isRefreshing = computed(() => clientRefreshLoading.value || runtimeConnectionLoading.value);
 const triggerSummaryText = computed(() => {
   const nodeText = clientRecordCount.value
@@ -237,6 +264,10 @@ const extensionStatusMeta = computed(() =>
 const designToolStatusText = computed(() => t("layout.connection.connectionCount", { count: designToolCount.value }));
 const designToolStatusMeta = computed(() =>
   designToolCount.value > 0 ? t("layout.connection.currentAccountOnline") : t("layout.connection.noConnections"),
+);
+const mobileAppStatusText = computed(() => t("layout.connection.connectionCount", { count: mobileAppCount.value }));
+const mobileAppStatusMeta = computed(() =>
+  mobileAppCount.value > 0 ? t("layout.connection.currentAccountOnline") : t("layout.connection.noConnections"),
 );
 
 let timers: { localTimer: number; remoteTimer: number } | null = null;
@@ -476,6 +507,10 @@ onUnmounted(() => {
 
 .header-connection-status__metric-dot.is-design-tool {
   background: #13c2c2;
+}
+
+.header-connection-status__metric-dot.is-mobile-app {
+  background: #8b5cf6;
 }
 
 .header-connection-status__status-dot {

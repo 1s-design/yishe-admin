@@ -27,7 +27,8 @@
                 <span class="websocket-toolbar__meta-label">运行时连接</span>
                 <span class="websocket-toolbar__meta-value">
                   插件 {{ runtimeExtensionCount }} / 其他后台 {{ runtimeOtherAdminCount }} /
-                  当前后台 {{ runtimeCurrentAdminCount }} / 客户端 {{ runtimeClientCount }}
+                  当前后台 {{ runtimeCurrentAdminCount }} / 客户端 {{ runtimeClientCount }} /
+                  移动App {{ runtimeMobileAppCount }}
                 </span>
               </div>
 
@@ -176,7 +177,7 @@ import type {
   WebsocketClientInfo,
   WebsocketConnectionVO,
 } from "@/api/system/websocket";
-import { websocketClient } from "@/services/websocketClient";
+import { websocketClient, type RuntimeConnectionChangedEvent } from "@/services/websocketClient";
 
 defineOptions({ name: "SystemWebsocketConnections" });
 
@@ -221,12 +222,24 @@ const adminWsStatusTag = computed(() => {
 
 const resolveConnectionSourceKey = (row?: Partial<WebsocketConnectionRow> | null) => {
   const source = String(row?.clientSource || row?.clientInfo?.source || "").trim();
+  const appName = String(row?.clientInfo?.app?.name || "").trim();
+  const id = String(row?.id || "").trim();
   if (source === "yishe-extension") return "extension";
   if (source === "管理后台") return "admin";
   if (source === "客户端") return "client";
+  if (
+    source === "移动App" ||
+    source === "yishe-app" ||
+    source === "mobile-app" ||
+    source === "ios" ||
+    appName === "yishe-app" ||
+    id.startsWith("ios-")
+  ) {
+    return "mobile-app";
+  }
   if (source === "设计工具" || source === "设计端") return "design-tool";
-  if (String(row?.clientInfo?.app?.name || "").trim() === "yishe-tool") return "design-tool";
-  if (String(row?.id || "").trim().startsWith("designtool-")) return "design-tool";
+  if (appName === "yishe-tool") return "design-tool";
+  if (id.startsWith("designtool-")) return "design-tool";
   return "unknown";
 };
 
@@ -272,6 +285,12 @@ const runtimeClientCount = computed(
       (row) => row.isOnline && resolveConnectionSourceKey(row) === "client",
     ).length,
 );
+const runtimeMobileAppCount = computed(
+  () =>
+    connectionRows.value.filter(
+      (row) => row.isOnline && resolveConnectionSourceKey(row) === "mobile-app",
+    ).length,
+);
 const runtimeCurrentAdminCount = computed(
   () => connectionRows.value.filter((row) => row.isOnline && isCurrentAdminConnection(row)).length,
 );
@@ -303,6 +322,8 @@ const formatSourceLabel = (row?: Partial<WebsocketConnectionRow> | null) => {
       return "管理端";
     case "client":
       return "客户端";
+    case "mobile-app":
+      return "移动App";
     case "design-tool":
       return "设计端";
     default:
@@ -318,6 +339,8 @@ const getSourceTagType = (row?: Partial<WebsocketConnectionRow> | null) => {
       return "primary";
     case "client":
       return "warning";
+    case "mobile-app":
+      return "success";
     case "design-tool":
       return "info";
     default:
@@ -431,6 +454,11 @@ const formatClientInfo = (info?: WebsocketClientInfo) => {
     segments.push(`时区: ${info.timeZone}`);
   }
 
+  const deviceModel = (info.device as any)?.model;
+  if (deviceModel) {
+    segments.push(`设备: ${deviceModel}`);
+  }
+
   if (info.device?.hardwareConcurrency || info.device?.memory || info.device?.touchPoints) {
     const parts: string[] = [];
     if (info.device?.hardwareConcurrency) {
@@ -478,7 +506,8 @@ const getRuntimePriority = (row: WebsocketConnectionRow) => {
   if (isOtherAdminConnection(row)) return 1;
   if (isCurrentAdminConnection(row)) return 2;
   if (resolveConnectionSourceKey(row) === "client") return 3;
-  return 4;
+  if (resolveConnectionSourceKey(row) === "mobile-app") return 4;
+  return 5;
 };
 
 const compareRuntimeConnections = (a: WebsocketConnectionRow, b: WebsocketConnectionRow) => {
@@ -737,11 +766,58 @@ watch(autoRefresh, (value) => {
   }
 });
 
+const handleRuntimeConnectionChanged = (event: RuntimeConnectionChangedEvent) => {
+  const incoming = event?.connection;
+  if (!incoming?.id) {
+    return;
+  }
+  const index = connectionRows.value.findIndex((item) => item.id === incoming.id);
+
+  if (event.action === "removed") {
+    if (index === -1) return;
+    const existing = connectionRows.value[index];
+    if (resolveConnectionSourceKey(existing) === "client") {
+      const next = [...connectionRows.value];
+      next[index] = {
+        ...existing,
+        isOnline: false,
+        nodeStatus: "offline",
+        lastOfflineAt: event.reportedAt || new Date().toISOString(),
+      };
+      connectionRows.value = next.sort(compareRuntimeConnections);
+    } else {
+      connectionRows.value = connectionRows.value.filter((item) => item.id !== incoming.id);
+    }
+    return;
+  }
+
+  const existing = index >= 0 ? connectionRows.value[index] : null;
+  const merged: WebsocketConnectionRow = {
+    ...(existing || {}),
+    ...incoming,
+    clientInfo: {
+      ...(existing?.clientInfo || {}),
+      ...(incoming.clientInfo || {}),
+    },
+    isOnline: incoming.isOnline !== false,
+    nodeStatus: incoming.nodeStatus || "online",
+  };
+  const next = [...connectionRows.value];
+  if (index >= 0) {
+    next[index] = merged;
+  } else {
+    next.unshift(merged);
+  }
+  connectionRows.value = next.sort(compareRuntimeConnections);
+};
+
 onMounted(() => {
   void refreshConnectionData();
+  websocketClient.events.on("runtimeConnectionChanged", handleRuntimeConnectionChanged);
 });
 
 onBeforeUnmount(() => {
+  websocketClient.events.off("runtimeConnectionChanged", handleRuntimeConnectionChanged);
   if (refreshTimer.value !== null) {
     window.clearInterval(refreshTimer.value);
     refreshTimer.value = null;
