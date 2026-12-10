@@ -364,19 +364,30 @@
             />
             <div v-if="deckPending" class="pqr__deck-loading-dot" title="高清图解码中..."></div>
 
-            <!-- 配置裁剪预览 overlay：hover 右侧配置行时显示 -->
+            <!-- 配置裁剪预览：4 块遮罩覆盖被裁区域 + 中间裁剪框高亮 -->
             <div
               v-if="hoveredConfig"
-              class="pqr__crop-overlay"
-              :style="cropOverlayStyle"
+              class="pqr__crop-wrap"
+              :style="cropWrapStyle"
             >
-              <div class="pqr__crop-box">
-                <span class="pqr__crop-label">
-                  {{ hoveredConfig.aspectRatioLabel || `${hoveredConfig.targetAspectRatio}:1` }}
-                </span>
-                <span v-if="hoveredConfig.minWidth && hoveredConfig.minHeight" class="pqr__crop-sub">
-                  ≥{{ hoveredConfig.minWidth }}×{{ hoveredConfig.minHeight }}
-                </span>
+              <!-- 上遮罩 -->
+              <div class="pqr__crop-mask" :style="maskTopStyle"></div>
+              <!-- 下遮罩 -->
+              <div class="pqr__crop-mask" :style="maskBottomStyle"></div>
+              <!-- 左遮罩（夹在上下遮罩之间） -->
+              <div class="pqr__crop-mask" :style="maskLeftStyle"></div>
+              <!-- 右遮罩（夹在上下遮罩之间） -->
+              <div class="pqr__crop-mask" :style="maskRightStyle"></div>
+              <!-- 裁剪框边框 -->
+              <div class="pqr__crop-frame" :style="cropFrameStyle">
+                <div class="pqr__crop-box">
+                  <span class="pqr__crop-label">
+                    {{ hoveredConfig.aspectRatioLabel || `${hoveredConfig.targetAspectRatio}:1` }}
+                  </span>
+                  <span v-if="hoveredConfig.minWidth && hoveredConfig.minHeight" class="pqr__crop-sub">
+                    ≥{{ hoveredConfig.minWidth }}×{{ hoveredConfig.minHeight }}
+                  </span>
+                </div>
               </div>
             </div>
           </div>
@@ -1622,17 +1633,19 @@ const hoveredConfig = ref<MatchedPublishConfigItem | null>(null)
 const imageDisplayRect = ref({ width: 0, height: 0, offsetX: 0, offsetY: 0 })
 
 /**
- * 计算裁剪框在图片显示区域内的位置（相对于 .pqr__stage）
- * 逻辑：配置的 targetAspectRatio 是裁剪目标比例
- * 在原图上居中裁剪，取最大可用的目标比例矩形
+ * 裁剪预览：计算遮罩和裁剪框位置
+ * 4 块遮罩（上/下/左/右）覆盖被裁区域，中间裁剪框留空
+ * 所有坐标相对于 .pqr__stage
  */
-const cropOverlayStyle = computed(() => {
+
+// 图片区域坐标 + 裁剪框坐标
+const _cropRects = computed(() => {
   const cfg = hoveredConfig.value
   const rect = imageDisplayRect.value
-  if (!cfg || !rect.width || !rect.height) return { display: 'none' }
+  if (!cfg || !rect.width || !rect.height) return null
 
-  const targetRatio = cfg.targetAspectRatio // 宽/高，比如 1.333 = 4:3
-  if (!targetRatio || targetRatio <= 0) return { display: 'none' }
+  const targetRatio = cfg.targetAspectRatio
+  if (!targetRatio || targetRatio <= 0) return null
 
   const imgW = rect.width
   const imgH = rect.height
@@ -1640,27 +1653,53 @@ const cropOverlayStyle = computed(() => {
 
   let cropW: number
   let cropH: number
-
   if (imgRatio > targetRatio) {
-    // 原图更宽 → 按高度限制，两侧裁掉
     cropH = imgH
     cropW = imgH * targetRatio
   } else {
-    // 原图更高 → 按宽度限制，上下裁掉
     cropW = imgW
     cropH = imgW / targetRatio
   }
 
-  // 居中定位 + 相对于 .pqr__stage 的坐标
-  const left = rect.offsetX + (imgW - cropW) / 2
-  const top = rect.offsetY + (imgH - cropH) / 2
+  const imgLeft = rect.offsetX
+  const imgTop = rect.offsetY
+  const cropLeft = imgLeft + (imgW - cropW) / 2
+  const cropTop = imgTop + (imgH - cropH) / 2
 
-  return {
-    left: `${left}px`,
-    top: `${top}px`,
-    width: `${cropW}px`,
-    height: `${cropH}px`,
-  }
+  return { imgLeft, imgTop, imgW, imgH, cropLeft, cropTop, cropW, cropH }
+})
+
+/** 遮罩 wrap：覆盖整个 stage */
+const cropWrapStyle = computed(() => ({ position: 'absolute', inset: '0', zIndex: 20, pointerEvents: 'none' }))
+
+const maskTopStyle = computed(() => {
+  const r = _cropRects.value
+  if (!r) return { display: 'none' }
+  return { left: `${r.imgLeft}px`, top: `${r.imgTop}px`, width: `${r.imgW}px`, height: `${Math.max(0, r.cropTop - r.imgTop)}px` }
+})
+const maskBottomStyle = computed(() => {
+  const r = _cropRects.value
+  if (!r) return { display: 'none' }
+  const bottomTop = r.cropTop + r.cropH
+  return { left: `${r.imgLeft}px`, top: `${bottomTop}px`, width: `${r.imgW}px`, height: `${Math.max(0, r.imgTop + r.imgH - bottomTop)}px` }
+})
+const maskLeftStyle = computed(() => {
+  const r = _cropRects.value
+  if (!r) return { display: 'none' }
+  return { left: `${r.imgLeft}px`, top: `${r.cropTop}px`, width: `${Math.max(0, r.cropLeft - r.imgLeft)}px`, height: `${r.cropH}px` }
+})
+const maskRightStyle = computed(() => {
+  const r = _cropRects.value
+  if (!r) return { display: 'none' }
+  const rightLeft = r.cropLeft + r.cropW
+  return { left: `${rightLeft}px`, top: `${r.cropTop}px`, width: `${Math.max(0, r.imgLeft + r.imgW - rightLeft)}px`, height: `${r.cropH}px` }
+})
+
+/** 裁剪框（蓝色边框 + 左上角标签） */
+const cropFrameStyle = computed(() => {
+  const r = _cropRects.value
+  if (!r) return { display: 'none' }
+  return { left: `${r.cropLeft}px`, top: `${r.cropTop}px`, width: `${r.cropW}px`, height: `${r.cropH}px` }
 })
 
 /** 图片加载完成后测量显示区域 */
@@ -2975,13 +3014,26 @@ function platformPrefix(item: MatchedPublishConfigItem): string {
   z-index: 10;
 }
 
-/* ================= 配置裁剪预览 overlay ================= */
-.pqr__crop-overlay {
+/* ================= 配置裁剪预览 ================= */
+.pqr__crop-wrap {
   position: absolute;
-  pointer-events: none;
+  inset: 0;
   z-index: 20;
+  pointer-events: none;
+}
+
+/* 遮罩块：半透明黑色覆盖被裁掉的区域 */
+.pqr__crop-mask {
+  position: absolute;
+  background: rgba(0, 0, 0, 0.4);
+}
+
+/* 裁剪框：蓝色高亮边框 */
+.pqr__crop-frame {
+  position: absolute;
   border: 2px solid var(--el-color-primary);
   border-radius: 2px;
+  box-sizing: border-box;
   transition: left 0.12s ease, top 0.12s ease, width 0.12s ease, height 0.12s ease;
 }
 
