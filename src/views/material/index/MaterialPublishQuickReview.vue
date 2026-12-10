@@ -3025,7 +3025,7 @@ function platformPrefix(item: MatchedPublishConfigItem): string {
 /* 遮罩块：半透明黑色覆盖被裁掉的区域 */
 .pqr__crop-mask {
   position: absolute;
-  background: rgba(0, 0, 0, 0.55);
+  background: rgba(0, 0, 0, 0.75);
 }
 
 /* 裁剪框：蓝色高亮边框 */
