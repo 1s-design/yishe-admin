@@ -2981,9 +2981,6 @@ function platformPrefix(item: MatchedPublishConfigItem): string {
   pointer-events: none;
   z-index: 20;
   border: 2px solid var(--el-color-primary);
-  box-shadow:
-    0 0 0 9999px rgba(0, 0, 0, 0.45),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.6);
   border-radius: 2px;
   transition: left 0.12s ease, top 0.12s ease, width 0.12s ease, height 0.12s ease;
 }
