@@ -3025,13 +3025,13 @@ function platformPrefix(item: MatchedPublishConfigItem): string {
 /* 遮罩块：半透明黑色覆盖被裁掉的区域 */
 .pqr__crop-mask {
   position: absolute;
-  background: rgba(0, 0, 0, 0.75);
+  background: rgba(0, 0, 0, 0.85);
 }
 
 /* 裁剪框：蓝色高亮边框 */
 .pqr__crop-frame {
   position: absolute;
-  border: 2px solid var(--el-color-primary);
+  border: 1px solid var(--el-color-primary);
   border-radius: 2px;
   box-sizing: border-box;
   transition: left 0.12s ease, top 0.12s ease, width 0.12s ease, height 0.12s ease;
