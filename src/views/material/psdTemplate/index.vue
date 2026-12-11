@@ -600,7 +600,7 @@
                       :on-remove="handleFileRemove"
                       accept=".psd"
                     >
-                      <el-button type="primary">{{ t('psdTemplate.selectFile') }}</el-button>
+                      <el-button v-if="!isViewDetailMode" type="primary">{{ t('psdTemplate.selectFile') }}</el-button>
                       <el-button
                         v-if="form.file || form.url"
                         type="success"
@@ -664,7 +664,7 @@
                         @change="handleThumbnailFileSelect"
                       />
                       <div
-                        v-if="!(thumbnailPreviewUrl || form.thumbnail)"
+                        v-if="!(thumbnailPreviewUrl || form.thumbnail) && !isViewDetailMode"
                         class="thumbnail-upload-placeholder"
                         @click="triggerThumbnailSelect"
                       >
@@ -687,7 +687,7 @@
                           :lazy="true"
                           class="thumbnail-preview-image"
                         />
-                        <div class="thumbnail-action-buttons">
+                        <div v-if="!isViewDetailMode" class="thumbnail-action-buttons">
                           <el-button
                             type="primary"
                             size="small"
@@ -733,7 +733,7 @@
                       </div>
                     </div>
                     <div
-                      v-if="form.file || form.url"
+                      v-if="(form.file || form.url) && !isViewDetailMode"
                       class="thumbnail-gen-from-psd"
                       @click="openPreviewFromForm"
                     >
@@ -1746,6 +1746,7 @@ function handleAdd() {
   dialogVisible.value = true;
   dialogTitle.value = t('psdTemplate.createTemplate');
   originalPsdSize.value = 0;
+  originalPsdFileInfo.value = null;
   form.value = {
     id: "",
     file: null,
@@ -1770,6 +1771,7 @@ function handleAdd() {
 
 function applyRowToForm(row: any) {
   originalPsdSize.value = Number(row.size || 0);
+  originalPsdFileInfo.value = row.psdFileInfo ?? null;
 
   form.value = {
     ...row,
@@ -1786,6 +1788,9 @@ function applyRowToForm(row: any) {
         : [],
   };
   resetSelectedFileState();
+  // 详情/编辑场景没有重新选择本地文件，需用已落库数据还原「文件信息」展示，
+  // 否则文件名、文件大小、尺寸等区块（v-if="psdFileInfo"）不会渲染
+  psdFileInfo.value = buildPsdFileInfoFromRow(row);
 
   // 处理psdTemplateConfig：如果是对象，转换为JSON字符串显示
   form.value.psdFileInfoText = stringifyPsdInfo(form.value.psdFileInfo || createDefaultPsdFileInfo());
@@ -2083,6 +2088,8 @@ const fileList = ref([]);
 const thumbnailInputRef = ref();
 const thumbnailPreviewUrl = ref(""); // 新选择的文件预览URL
 const originalPsdSize = ref(0);
+/** 落库的原始 psdFileInfo，用于移除新选文件后回退展示 */
+const originalPsdFileInfo = ref<any>(null);
 const psdFileInfo = ref<PsdFileInfo | null>(null);
 const thumbnailFileInfo = ref<ImageFileInfo | null>(null);
 
@@ -2261,6 +2268,61 @@ function stringifyPsdInfo(info: any) {
   return JSON.stringify(info, null, 2);
 }
 
+/**
+ * 从已落库数据还原「文件信息」展示对象。
+ * 详情/编辑时用户没有重新选择本地文件，psdFileInfo 这个 ref 不会被 handleFileChange 赋值，
+ * 因此需要按 row.size + row.psdFileInfo(JSON) 组装，供模板里的文件信息区块展示。
+ */
+function buildPsdFileInfoFromRow(row: any): PsdFileInfo | null {
+  if (!row) return null;
+
+  let info: any = row.psdFileInfo ?? null;
+  if (typeof info === "string") {
+    try {
+      info = JSON.parse(info);
+    } catch {
+      info = null;
+    }
+  }
+
+  const size = Number(row.size || 0);
+  const fileName = info?.fileName || row.name || "";
+  // 文件名与大小都缺失时没有可展示的内容，保持区块隐藏
+  if (!fileName && !size) return null;
+
+  // canvas 形如 "1024x1024px"
+  const canvas = String(info?.canvas || "");
+  const dimMatch = canvas.match(/(\d+)\s*[x×]\s*(\d+)/i);
+  const width = dimMatch ? Number(dimMatch[1]) : undefined;
+  const height = dimMatch ? Number(dimMatch[2]) : undefined;
+
+  const url = String(row.url || "");
+  const formatLabel = /\.psb(\?|$)/i.test(url) ? "PSB" : "PSD";
+  const colorMode = String(info?.colorMode || "");
+
+  let modifiedAt: number | undefined;
+  if (row.updateTime) {
+    const ts = new Date(row.updateTime).getTime();
+    modifiedAt = Number.isNaN(ts) ? undefined : ts;
+  }
+
+  return {
+    name: fileName,
+    size,
+    width,
+    height,
+    format: formatLabel,
+    colorMode,
+    sizeLabel: formatBytes(size),
+    dimensionsLabel: width && height ? formatDimensions(width, height) : canvas || "—",
+    formatLabel,
+    colorModeLabel: colorMode || "—",
+    depthLabel: "—",
+    channelLabel: "—",
+    modifiedAtLabel: formatDateTime(modifiedAt),
+  };
+}
+
 const readImageDimensions = (src: string) =>
   new Promise<{ width: number; height: number }>((resolve, reject) => {
     const img = new Image();
@@ -2319,6 +2381,14 @@ const handleFileChange = async (file, files) => {
 // 文件移除时的回调
 const handleFileRemove = () => {
   resetSelectedFileState();
+  // 编辑场景移除新选文件后，回退展示已落库的原始文件信息
+  if (isEdit.value && originalPsdSize.value > 0) {
+    psdFileInfo.value = buildPsdFileInfoFromRow({
+      ...form.value,
+      size: originalPsdSize.value,
+      psdFileInfo: originalPsdFileInfo.value,
+    });
+  }
 };
 
 // 文件上传前的校验
@@ -3149,6 +3219,24 @@ function handleCutoutModesChange(values: string[]) {
 
   :deep(.el-form-item) {
     margin-bottom: 0;
+  }
+
+  /* 校验提示 .el-form-item__error 是绝对定位（相对 __content 的 top:100%）、不占据高度，
+     默认依赖 el-form-item 的 margin-bottom 留白。此处为紧凑把留白清零后，
+     提示会直接压到下一行元素上（表现为被遮挡/看不清）。出错时补出下方空间来承载提示。 */
+  :deep(.el-form-item.is-error) {
+    margin-bottom: 0;
+    padding-bottom: 20px;
+  }
+
+  /* 全局把提示字号压到 9px，此处表单内提回可读字号；12px/1.35 行高约 16px，可容于 20px 留白 */
+  :deep(.el-form-item__error) {
+    padding-top: 2px;
+    font-size: 12px;
+    line-height: 1.35;
+    white-space: normal;
+    word-break: break-word;
+    max-width: 100%;
   }
 
   :deep(.el-form-item__content) {
