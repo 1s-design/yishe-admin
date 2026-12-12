@@ -332,6 +332,32 @@ const submitLoading = ref(false);
 const templateBindingHydrating = ref(false);
 const TEMPLATE_PRESET_RANDOM_VALUE = "__random__";
 
+type ImageSuiteDraft = {
+  id: string;
+  name: string;
+  templateBinding?: any;
+  psdImageIndexes?: string;
+  appendImageUrls?: string[];
+};
+
+const imageSuites = ref<ImageSuiteDraft[]>([]);
+const activeImageSuiteId = ref("");
+const imageSuiteMode = ref<"fixed" | "random">("fixed");
+const activeImageSuite = computed(() =>
+  imageSuites.value.find((item) => item.id === activeImageSuiteId.value) || imageSuites.value[0] || null,
+);
+const platformPsdImageIndexesField = computed(() =>
+  (currentPlatformConfig.value?.fields || []).find((f: any) => f.key === "psdImageIndexes") || null,
+);
+const platformAppendImageUrlsField = computed(() =>
+  (currentPlatformConfig.value?.fields || []).find((f: any) => f.key === "appendImageUrls") || null,
+);
+const visiblePlatformFields = computed(() =>
+  (currentPlatformConfig.value?.fields || []).filter(
+    (f: any) => f.key !== "psdImageIndexes" && f.key !== "appendImageUrls",
+  ),
+);
+
 const selectedTemplateBinding = ref<any | null>(null);
 const templateBindingConfigText = ref("");
 const selectedTemplatePresetId = ref("");
@@ -1129,11 +1155,164 @@ const rules = {
   taskType: [{ required: true, message: t("publishConfig.selectTaskType"), trigger: "change" }],
 };
 
+function createEmptyImageSuite(index = 1): ImageSuiteDraft {
+  return {
+    id: `suite_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+    name: `方案 ${index}`,
+    templateBinding: undefined,
+    psdImageIndexes: "",
+    appendImageUrls: [],
+  };
+}
+
 function resetTemplateBindingState() {
   selectedTemplateBinding.value = null;
   templateBindingConfigText.value = "";
   selectedTemplatePresetId.value = "";
   templateBindingDialogVisible.value = false;
+  const initialSuite = createEmptyImageSuite(1);
+  imageSuites.value = [initialSuite];
+  activeImageSuiteId.value = initialSuite.id;
+  imageSuiteMode.value = "fixed";
+}
+
+function syncCurrentUiIntoActiveSuite() {
+  const suite = imageSuites.value.find((item) => item.id === activeImageSuiteId.value);
+  if (!suite) return;
+  suite.templateBinding = buildTemplateBindingForSubmit();
+  suite.psdImageIndexes =
+    typeof platformConfigData.value?.psdImageIndexes === "string"
+      ? platformConfigData.value.psdImageIndexes
+      : "";
+  suite.appendImageUrls = Array.isArray(platformConfigData.value?.appendImageUrls)
+    ? [...platformConfigData.value.appendImageUrls]
+    : [];
+}
+
+async function loadSuiteIntoUi(suite: ImageSuiteDraft) {
+  activeImageSuiteId.value = suite.id;
+  if (platformConfigData.value && typeof platformConfigData.value === "object") {
+    platformConfigData.value.psdImageIndexes = suite.psdImageIndexes || "";
+    platformConfigData.value.appendImageUrls = Array.isArray(suite.appendImageUrls)
+      ? [...suite.appendImageUrls]
+      : [];
+  }
+  selectedTemplateBinding.value = null;
+  templateBindingConfigText.value = "";
+  selectedTemplatePresetId.value = "";
+  if (suite.templateBinding?.psdTemplateId) {
+    await hydrateTemplateBinding(suite.templateBinding.psdTemplateId);
+    templateBindingConfigText.value = formatTemplateBindingConfig(
+      suite.templateBinding?.psdTemplateConfig ??
+        selectedTemplateBinding.value?.psdTemplateConfig,
+    );
+    hydrateTemplateBindingConfigs(suite.templateBinding);
+  }
+}
+
+async function switchImageSuite(suiteId: string) {
+  if (!suiteId || suiteId === activeImageSuiteId.value) return;
+  syncCurrentUiIntoActiveSuite();
+  const target = imageSuites.value.find((item) => item.id === suiteId);
+  if (target) {
+    await loadSuiteIntoUi(target);
+  }
+}
+
+async function addImageSuite(copyCurrent = false) {
+  syncCurrentUiIntoActiveSuite();
+  const current = activeImageSuite.value;
+  const nextIndex = imageSuites.value.length + 1;
+  const nextSuite: ImageSuiteDraft = copyCurrent && current
+    ? {
+        id: createEmptyImageSuite(nextIndex).id,
+        name: `方案 ${nextIndex}`,
+        templateBinding: current.templateBinding
+          ? JSON.parse(JSON.stringify(current.templateBinding))
+          : undefined,
+        psdImageIndexes: current.psdImageIndexes || "",
+        appendImageUrls: Array.isArray(current.appendImageUrls)
+          ? [...current.appendImageUrls]
+          : [],
+      }
+    : createEmptyImageSuite(nextIndex);
+  imageSuites.value = [...imageSuites.value, nextSuite];
+  await loadSuiteIntoUi(nextSuite);
+}
+
+async function removeImageSuite(suiteId: string) {
+  if (imageSuites.value.length <= 1) return;
+  syncCurrentUiIntoActiveSuite();
+  const nextSuites = imageSuites.value.filter((item) => item.id !== suiteId);
+  imageSuites.value = nextSuites;
+  if (nextSuites.length <= 1) {
+    imageSuiteMode.value = "fixed";
+  }
+  if (activeImageSuiteId.value === suiteId && nextSuites[0]) {
+    await loadSuiteIntoUi(nextSuites[0]);
+  }
+}
+
+async function initImageSuitesFromConfigData(configData?: any) {
+  if (Array.isArray(configData?.imageSuites) && configData.imageSuites.length > 0) {
+    imageSuites.value = configData.imageSuites.map((raw: any, idx: number) => ({
+      id: String(raw?.id || "").trim() || createEmptyImageSuite(idx + 1).id,
+      name: String(raw?.name || "").trim() || `方案 ${idx + 1}`,
+      templateBinding: raw?.templateBinding
+        ? JSON.parse(JSON.stringify(raw.templateBinding))
+        : undefined,
+      psdImageIndexes: typeof raw?.psdImageIndexes === "string" ? raw.psdImageIndexes : "",
+      appendImageUrls: Array.isArray(raw?.appendImageUrls)
+        ? raw.appendImageUrls.map((u: any) => String(u || "")).filter(Boolean)
+        : [],
+    }));
+    imageSuiteMode.value = configData.imageSuiteMode === "random" ? "random" : "fixed";
+    const target =
+      imageSuites.value.find((item) => item.id === configData.activeImageSuiteId) ||
+      imageSuites.value[0];
+    await loadSuiteIntoUi(target);
+    return;
+  }
+
+  const defaultSuite: ImageSuiteDraft = {
+    id: "suite_1",
+    name: "方案 1",
+    templateBinding: configData?.templateBinding
+      ? JSON.parse(JSON.stringify(configData.templateBinding))
+      : undefined,
+    psdImageIndexes:
+      typeof platformConfigData.value?.psdImageIndexes === "string"
+        ? platformConfigData.value.psdImageIndexes
+        : typeof configData?.psdImageIndexes === "string"
+          ? configData.psdImageIndexes
+          : "",
+    appendImageUrls: Array.isArray(platformConfigData.value?.appendImageUrls)
+      ? [...platformConfigData.value.appendImageUrls]
+      : Array.isArray(configData?.appendImageUrls)
+        ? [...configData.appendImageUrls]
+        : [],
+  };
+  imageSuites.value = [defaultSuite];
+  imageSuiteMode.value = "fixed";
+  await loadSuiteIntoUi(defaultSuite);
+}
+
+function buildImageSuitesPayloadForSubmit() {
+  syncCurrentUiIntoActiveSuite();
+  const cleaned = imageSuites.value.map((suite, idx) => ({
+    id: suite.id,
+    name: String(suite.name || "").trim() || `方案 ${idx + 1}`,
+    templateBinding: suite.templateBinding || undefined,
+    psdImageIndexes: String(suite.psdImageIndexes || "").trim() || undefined,
+    appendImageUrls: Array.isArray(suite.appendImageUrls)
+      ? suite.appendImageUrls.map((u) => String(u || "").trim()).filter(Boolean)
+      : [],
+  }));
+  return {
+    imageSuites: cleaned,
+    imageSuiteMode: cleaned.length > 1 ? imageSuiteMode.value : ("fixed" as const),
+    activeImageSuiteId: activeImageSuiteId.value || cleaned[0]?.id,
+  };
 }
 
 function formatTemplateBindingConfig(config: any): string {
@@ -1551,12 +1730,7 @@ const handleEdit = async (row: any) => {
   temuTemplateInspectorVisible.value = false;
   resetTemplateBindingState();
   hydrateImageSpecForm(configData.imageSpecConfig);
-  await hydrateTemplateBinding(configData?.templateBinding?.psdTemplateId);
-  templateBindingConfigText.value = formatTemplateBindingConfig(
-    configData?.templateBinding?.psdTemplateConfig ??
-      selectedTemplateBinding.value?.psdTemplateConfig,
-  );
-  hydrateTemplateBindingConfigs(configData?.templateBinding);
+  await initImageSuitesFromConfigData(configData);
   dialogVisible.value = true;
 };
 
@@ -1642,6 +1816,7 @@ const submitForm = async () => {
         titleTemplate: titleConfigForm.templateContent?.trim() || undefined,
         titleConfig: parsedTitleConfig,
         templateBinding: buildTemplateBindingForSubmit(),
+        ...buildImageSuitesPayloadForSubmit(),
         imageSpecConfig: getImageSpecConfigForSubmit(),
       },
     };
@@ -1701,12 +1876,7 @@ const handleCopy = async (row: any) => {
   temuTemplateInspectorVisible.value = false;
   resetTemplateBindingState();
   hydrateImageSpecForm(configData.imageSpecConfig);
-  await hydrateTemplateBinding(configData?.templateBinding?.psdTemplateId);
-  templateBindingConfigText.value = formatTemplateBindingConfig(
-    configData?.templateBinding?.psdTemplateConfig ??
-      selectedTemplateBinding.value?.psdTemplateConfig,
-  );
-  hydrateTemplateBindingConfigs(configData?.templateBinding);
+  await initImageSuitesFromConfigData(configData);
   dialogVisible.value = true;
 };
 
@@ -2080,7 +2250,59 @@ onMounted(() => {
             <section class="publish-config-panel publish-config-panel--template">
               <div class="publish-config-panel__header">
                 <div>
-                  <div class="publish-config-panel__title">{{ t('publishConfig.psdTemplate') }}</div>
+                  <div class="publish-config-panel__title">整体图片方案</div>
+                </div>
+                <div class="image-suite-header-actions">
+                  <el-select
+                    v-if="imageSuites.length > 1"
+                    v-model="imageSuiteMode"
+                    size="small"
+                    class="image-suite-mode-select"
+                  >
+                    <el-option label="固定使用当前方案" value="fixed" />
+                    <el-option label="随机抽取方案" value="random" />
+                  </el-select>
+                  <el-button size="small" type="primary" plain @click="addImageSuite(false)">
+                    + 新增一套
+                  </el-button>
+                  <el-button
+                    v-if="currentTemplateBindingId"
+                    size="small"
+                    plain
+                    @click="addImageSuite(true)"
+                  >
+                    复制当前
+                  </el-button>
+                </div>
+              </div>
+              <div class="image-suite-switcher">
+                <div class="image-suite-tabs">
+                  <div
+                    v-for="suite in imageSuites"
+                    :key="suite.id"
+                    class="image-suite-tab"
+                    :class="{ 'is-active': suite.id === activeImageSuiteId }"
+                    @click="switchImageSuite(suite.id)"
+                  >
+                    <span class="image-suite-tab__name">{{ suite.name }}</span>
+                    <span
+                      v-if="imageSuites.length > 1"
+                      class="image-suite-tab__close"
+                      title="删除该方案"
+                      @click.stop="removeImageSuite(suite.id)"
+                    >×</span>
+                  </div>
+                </div>
+                <div v-if="imageSuites.length > 1 && activeImageSuite" class="image-suite-meta-row">
+                  <el-input
+                    v-model="activeImageSuite.name"
+                    size="small"
+                    class="image-suite-name-input"
+                    placeholder="方案名称"
+                  />
+                  <span class="image-suite-hint">
+                    每套独立配置 PSD 模板、套图配置、套图图片序号与附加图片
+                  </span>
                 </div>
               </div>
               <el-form-item
@@ -2214,6 +2436,111 @@ onMounted(() => {
                     :placeholder="t('publishConfig.psdConfigPlaceholder')"
                     @input="handleTemplateConfigTextInput"
                   />
+                </div>
+              </el-form-item>
+              <el-form-item
+                v-if="platformPsdImageIndexesField"
+                :label="platformPsdImageIndexesField.label"
+                :required="platformPsdImageIndexesField.required"
+              >
+                <div class="publish-config-input-row">
+                  <el-input
+                    v-model="platformConfigData.psdImageIndexes"
+                    :placeholder="platformPsdImageIndexesField.placeholder"
+                  />
+                  <span
+                    v-if="platformPsdImageIndexesField.tooltip"
+                    class="publish-config-input-tip"
+                  >
+                    {{ platformPsdImageIndexesField.tooltip }}
+                  </span>
+                </div>
+                <div
+                  v-if="getPsdImageIndexesError('psdImageIndexes')"
+                  class="publish-config-field-error"
+                >
+                  {{ getPsdImageIndexesError('psdImageIndexes') }}
+                </div>
+              </el-form-item>
+              <el-form-item
+                v-if="platformAppendImageUrlsField"
+                :label="platformAppendImageUrlsField.label"
+                :required="platformAppendImageUrlsField.required"
+                class="publish-config-form-item--stacked"
+              >
+                <div>
+                  <div class="publish-config-url-list">
+                    <div
+                      v-for="(_, index) in Array.isArray(platformConfigData.appendImageUrls)
+                        ? platformConfigData.appendImageUrls
+                        : []"
+                      :key="`suite-appendImageUrls-${index}`"
+                      class="publish-config-url-list__item"
+                    >
+                      <div class="publish-config-url-list__input-wrap">
+                        <el-input
+                          v-model="platformConfigData.appendImageUrls[index]"
+                          type="textarea"
+                          :rows="3"
+                          :placeholder="platformAppendImageUrlsField.placeholder"
+                        />
+                        <div
+                          v-if="getUrlListItemError('appendImageUrls', Number(index))"
+                          class="publish-config-field-error"
+                        >
+                          {{ getUrlListItemError('appendImageUrls', Number(index)) }}
+                        </div>
+                      </div>
+                      <div
+                        v-if="splitUrlCandidates(String(platformConfigData.appendImageUrls[index] || '')).length > 1"
+                        class="publish-config-url-list__random-tag"
+                      >
+                        随机 {{ splitUrlCandidates(String(platformConfigData.appendImageUrls[index] || '')).length }} 选 1
+                      </div>
+                      <div class="publish-config-url-list__candidates">
+                        <div
+                          v-for="(url, ci) in splitUrlCandidates(String(platformConfigData.appendImageUrls[index] || ''))"
+                          :key="ci"
+                          class="publish-config-url-list__candidate"
+                        >
+                          <img
+                            :src="url"
+                            class="publish-config-url-list__candidate-img"
+                            @error="onImagePreviewError($event, 'appendImageUrls', Number(index))"
+                          />
+                          <span
+                            class="publish-config-url-list__candidate-remove"
+                            @click="removeUrlCandidate('appendImageUrls', Number(index), ci)"
+                          >×</span>
+                        </div>
+                      </div>
+                      <el-button
+                        text
+                        type="danger"
+                        @click="removeUrlListItem('appendImageUrls', Number(index))"
+                      >
+                        {{ t('common.delete') }}
+                      </el-button>
+                    </div>
+                  </div>
+                  <el-button
+                    text
+                    type="primary"
+                    :icon="Plus"
+                    :disabled="isAppendImageLimitReached('appendImageUrls')"
+                    @click="addUrlListItem('appendImageUrls')"
+                  >
+                    {{ platformAppendImageUrlsField.buttonText || '添加附加图片' }}
+                    <span
+                      v-if="isAppendImageLimitReached('appendImageUrls')"
+                      class="ml-1 text-xs opacity-75"
+                    >
+                      (已达上限 {{ getAppendImageMaxLimit('appendImageUrls') }} 张)
+                    </span>
+                  </el-button>
+                  <div v-if="platformAppendImageUrlsField.tooltip" class="publish-config-field-tip">
+                    {{ platformAppendImageUrlsField.tooltip }}
+                  </div>
                 </div>
               </el-form-item>
             </section>
@@ -2373,7 +2700,7 @@ onMounted(() => {
                     class="publish-config-fields-row"
                   >
                     <el-col
-                      v-for="field in currentPlatformConfig.fields"
+                      v-for="field in visiblePlatformFields"
                       :key="field.key"
                       :span="field.span || 24"
                       :class="[
@@ -4314,6 +4641,95 @@ onMounted(() => {
     border-color: color-mix(in srgb, var(--el-color-primary) 30%, transparent);
     color: var(--el-color-primary-light-3);
   }
+}
+
+.image-suite-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.image-suite-mode-select {
+  width: 148px;
+}
+
+.image-suite-switcher {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 6px;
+  background: var(--el-fill-color-lighter);
+
+  :global(html.dark) & {
+    background: rgba(255, 255, 255, 0.03);
+    border-color: rgba(255, 255, 255, 0.1);
+  }
+}
+
+.image-suite-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.image-suite-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid var(--el-border-color);
+  border-radius: 4px;
+  background: var(--el-bg-color);
+  font-size: 12px;
+  color: var(--el-text-color-regular);
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+
+  :global(html.dark) & {
+    background: rgba(255, 255, 255, 0.06);
+    border-color: rgba(255, 255, 255, 0.14);
+  }
+
+  &.is-active {
+    border-color: color-mix(in srgb, var(--el-color-primary) 55%, transparent);
+    color: var(--el-color-primary);
+    background: color-mix(in srgb, var(--el-color-primary) 12%, transparent);
+    font-weight: 500;
+
+    :global(html.dark) & {
+      background: color-mix(in srgb, var(--el-color-primary) 20%, transparent);
+      border-color: color-mix(in srgb, var(--el-color-primary) 50%, transparent);
+      color: var(--el-color-primary-light-3);
+    }
+  }
+
+  &__close {
+    font-size: 14px;
+    line-height: 1;
+    color: var(--el-text-color-placeholder);
+    &:hover {
+      color: var(--el-color-danger);
+    }
+  }
+}
+
+.image-suite-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.image-suite-name-input {
+  width: 180px;
+}
+
+.image-suite-hint {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
 }
 
 .template-config-minimal {
