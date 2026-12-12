@@ -4213,13 +4213,24 @@ async function handleBatchResetPublishTasksToPending() {
     return ElMessage.warning(t('queue.noPublishTaskSelected'));
   }
 
-  // 表头「全选」只覆盖当前页；当筛选总数大于当前页条数时，按筛选条件整体重置，
-  // 避免用户以为选了全部、实际每次只提交了一页（例如每页 100 条）。
+  // 表头「全选」只覆盖当前页；当筛选总数大于当前页条数且未启用额外局部筛选时，
+  // 按筛选条件整体重置，避免用户以为选了全部、实际每次只提交了一页，也避免忽略关键词/时间等筛选条件误重置。
   const filterStatus = queryParams.status;
   const filterTotal = Number(total.value) || 0;
   const pageRowCount = dataSource.value.length;
+  const hasExtraFilters = Boolean(
+    queryParams.id?.trim() ||
+      queryParams.keyword?.trim() ||
+      queryParams.errorKeyword?.trim() ||
+      queryParams.executionReadinessStatus ||
+      (Array.isArray(queryParams.createdDateRange) && queryParams.createdDateRange.length > 0),
+  );
   const resetWholeFilter =
-    !!filterStatus && pageRowCount > 0 && publishRows.length >= pageRowCount && filterTotal > pageRowCount;
+    !!filterStatus &&
+    !hasExtraFilters &&
+    pageRowCount > 0 &&
+    publishRows.length >= pageRowCount &&
+    filterTotal > pageRowCount;
   const targetCount = resetWholeFilter ? filterTotal : publishRows.length;
 
   try {
