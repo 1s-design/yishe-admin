@@ -35,6 +35,14 @@ export const psdTemplateApi = {
     return await request.post({ url: `/psd-template/update`, data });
   },
 
+  // 新增或更新模板预定义配置方案
+  upsertPsdTemplateConfigVariant: async (id: string, data: Record<string, any>) => {
+    return await request.post({
+      url: `/psd-template/${id}/config-variants`,
+      data,
+    });
+  },
+
   // 删除YiShe 模板
   deleteShopTemplate: async (data) => {
     return await request.post({ url: `/psd-template/delete`, data });

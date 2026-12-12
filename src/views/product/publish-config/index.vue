@@ -330,8 +330,11 @@ const dialogTitle = ref("");
 const formRef = ref();
 const submitLoading = ref(false);
 const templateBindingHydrating = ref(false);
+const TEMPLATE_PRESET_RANDOM_VALUE = "__random__";
+
 const selectedTemplateBinding = ref<any | null>(null);
 const templateBindingConfigText = ref("");
+const selectedTemplatePresetId = ref("");
 const templateBindingDialogVisible = ref(false);
 const templateBindingDialogLoading = ref(false);
 const templateBindingDialogSearchText = ref("");
@@ -485,6 +488,12 @@ const currentTemplateBindingId = computed(() =>
 
 const templateBindingDefaultConfigText = computed(() =>
   formatTemplateBindingConfig(selectedTemplateBinding.value?.psdTemplateConfig),
+);
+
+const templateBindingPresets = computed<any[]>(() =>
+  Array.isArray(selectedTemplateBinding.value?.configVariants)
+    ? selectedTemplateBinding.value.configVariants
+    : [],
 );
 
 // 检查器编辑的是模板原文，这里直接把树编辑结果回写到 platformConfigData.productTemplate。
@@ -1123,6 +1132,7 @@ const rules = {
 function resetTemplateBindingState() {
   selectedTemplateBinding.value = null;
   templateBindingConfigText.value = "";
+  selectedTemplatePresetId.value = "";
   templateBindingDialogVisible.value = false;
 }
 
@@ -1167,16 +1177,127 @@ function normalizeTemplateBindingTemplate(template: any) {
     return null;
   }
 
+  const rawVariants = Array.isArray(template?.configVariants)
+    ? template.configVariants
+    : Array.isArray(template?.meta?.configVariants)
+      ? template.meta.configVariants
+      : [];
+
   return {
     id: String(template.id),
     name: String(template.name || "").trim(),
     thumbnail: String(template.thumbnail || template.preview || template.image || "").trim(),
     description: String(template.description || "").trim(),
     psdTemplateConfig: template?.psdTemplateConfig ?? null,
+    configVariants: rawVariants,
     createTime:
       template?.createTime || template?.uploadTime || template?.createdAt || template?.updateTime,
     enabled: template.enabled !== false,
     missing: Boolean(template?.missing),
+  };
+}
+
+function hydrateTemplateBindingConfigs(binding?: any) {
+  const strategy = String(binding?.strategy || "fixed");
+  const rawConfigs = Array.isArray(binding?.configs) ? binding.configs : [];
+  const presetIds: string[] = Array.from(
+    new Set<string>(
+      rawConfigs
+        .filter((item: any) => item?.source === "preset" && item?.variantId)
+        .map((item: any) => String(item.variantId)),
+    ),
+  );
+
+  if (strategy === "random" || presetIds.length > 1) {
+    selectedTemplatePresetId.value = TEMPLATE_PRESET_RANDOM_VALUE;
+    return;
+  }
+
+  if (presetIds.length === 1) {
+    selectedTemplatePresetId.value = presetIds[0];
+    const matched = templateBindingPresets.value.find(
+      (v: any) => String(v?.variantId) === presetIds[0],
+    );
+    if (matched?.config) {
+      templateBindingConfigText.value = formatTemplateBindingConfig(matched.config);
+    }
+    return;
+  }
+
+  selectedTemplatePresetId.value = "";
+  if (!binding?.psdTemplateConfig) {
+    const legacyCustom = rawConfigs.find(
+      (item: any) => item?.source === "custom" && item?.config && typeof item.config === "object",
+    );
+    if (legacyCustom?.config) {
+      templateBindingConfigText.value = formatTemplateBindingConfig(legacyCustom.config);
+    }
+  }
+}
+
+function handleTemplatePresetChange(val: string) {
+  if (!val) {
+    if (!templateBindingConfigText.value.trim()) {
+      templateBindingConfigText.value = templateBindingDefaultConfigText.value;
+    }
+    return;
+  }
+  if (val === TEMPLATE_PRESET_RANDOM_VALUE) {
+    return;
+  }
+  const matched = templateBindingPresets.value.find(
+    (v: any) => String(v?.variantId) === val,
+  );
+  if (matched?.config) {
+    templateBindingConfigText.value = formatTemplateBindingConfig(matched.config);
+  }
+}
+
+function handleTemplateConfigTextInput() {
+  if (selectedTemplatePresetId.value) {
+    selectedTemplatePresetId.value = "";
+  }
+}
+
+function buildTemplateBindingForSubmit() {
+  if (!currentTemplateBindingId.value) return undefined;
+
+  if (selectedTemplatePresetId.value === TEMPLATE_PRESET_RANDOM_VALUE) {
+    return {
+      psdTemplateId: currentTemplateBindingId.value,
+      strategy: "random" as const,
+      configs: templateBindingPresets.value.map((v: any) => ({
+        source: "preset" as const,
+        variantId: String(v.variantId),
+        name: v?.name ? String(v.name) : undefined,
+      })),
+      psdTemplateConfig: undefined,
+    };
+  }
+
+  if (selectedTemplatePresetId.value) {
+    const matched = templateBindingPresets.value.find(
+      (v: any) => String(v?.variantId) === selectedTemplatePresetId.value,
+    );
+    return {
+      psdTemplateId: currentTemplateBindingId.value,
+      strategy: "fixed" as const,
+      configs: [
+        {
+          source: "preset" as const,
+          variantId: selectedTemplatePresetId.value,
+          name: matched?.name ? String(matched.name) : undefined,
+        },
+      ],
+      psdTemplateConfig: undefined,
+    };
+  }
+
+  return {
+    psdTemplateId: currentTemplateBindingId.value,
+    strategy: "fixed" as const,
+    configs: undefined,
+    psdTemplateConfig: parseTemplateBindingConfigText(templateBindingConfigText.value),
   };
 }
 
@@ -1279,20 +1400,21 @@ function selectTemplateBinding(template: any) {
     return;
   }
 
+  const isSameTemplate = selectedTemplateBinding.value?.id === normalized.id;
   selectedTemplateBinding.value = normalized;
   templateBindingConfigText.value = formatTemplateBindingConfig(normalized.psdTemplateConfig);
+  if (!isSameTemplate) {
+    selectedTemplatePresetId.value = "";
+  }
   templateBindingDialogVisible.value = false;
+  void hydrateTemplateBinding(normalized.id);
 }
 
 function clearTemplateBinding() {
   selectedTemplateBinding.value = null;
   templateBindingConfigText.value = "";
+  selectedTemplatePresetId.value = "";
 }
-
-function applyTemplateBindingDefaultConfig() {
-  templateBindingConfigText.value = templateBindingDefaultConfigText.value;
-}
-
 function resetImageSpecForm() {
   imageSpecForm.aspectRatio = undefined;
   imageSpecForm.aspectRatioTolerance = 0.08;
@@ -1434,6 +1556,7 @@ const handleEdit = async (row: any) => {
     configData?.templateBinding?.psdTemplateConfig ??
       selectedTemplateBinding.value?.psdTemplateConfig,
   );
+  hydrateTemplateBindingConfigs(configData?.templateBinding);
   dialogVisible.value = true;
 };
 
@@ -1518,12 +1641,7 @@ const submitForm = async () => {
         ...formattedConfigData,
         titleTemplate: titleConfigForm.templateContent?.trim() || undefined,
         titleConfig: parsedTitleConfig,
-        templateBinding: currentTemplateBindingId.value
-          ? {
-              psdTemplateId: currentTemplateBindingId.value,
-              psdTemplateConfig: parseTemplateBindingConfigText(templateBindingConfigText.value),
-            }
-          : undefined,
+        templateBinding: buildTemplateBindingForSubmit(),
         imageSpecConfig: getImageSpecConfigForSubmit(),
       },
     };
@@ -1588,6 +1706,7 @@ const handleCopy = async (row: any) => {
     configData?.templateBinding?.psdTemplateConfig ??
       selectedTemplateBinding.value?.psdTemplateConfig,
   );
+  hydrateTemplateBindingConfigs(configData?.templateBinding);
   dialogVisible.value = true;
 };
 
@@ -2059,24 +2178,42 @@ onMounted(() => {
               </el-form-item>
               <el-form-item
                 v-if="currentTemplateBindingId"
-                :label="t('publishConfig.psdConfig')"
+                label="套图配置方案"
                 class="publish-config-form-item--stacked"
               >
-                <el-input
-                  v-model="templateBindingConfigText"
-                  type="textarea"
-                  :autosize="{ minRows: 8, maxRows: 18 }"
-                  :placeholder="t('publishConfig.psdConfigPlaceholder')"
-                />
-                <div class="publish-config-template-config-toolbar">
-                  <el-button
-                    size="small"
-                    text
-                    type="primary"
-                    @click="applyTemplateBindingDefaultConfig"
+                <div class="template-config-minimal">
+                  <el-select
+                    v-model="selectedTemplatePresetId"
+                    clearable
+                    class="template-config-minimal__select"
+                    :placeholder="
+                      templateBindingPresets.length
+                        ? '选择预定义方案（不选则使用下方自定义 JSON）'
+                        : '当前模板暂无预定义方案，直接在下方填写 JSON'
+                    "
+                    @change="handleTemplatePresetChange"
                   >
-                    {{ t('publishConfig.restoreDefaultConfig') }}
-                  </el-button>
+                    <el-option
+                      v-if="templateBindingPresets.length > 1"
+                      label="随机（从模板全部预定义方案中随机选 1 个）"
+                      :value="TEMPLATE_PRESET_RANDOM_VALUE"
+                    />
+                    <el-option
+                      v-for="variant in templateBindingPresets"
+                      :key="variant.variantId"
+                      :label="variant.name || '未命名方案'"
+                      :value="String(variant.variantId)"
+                    />
+                  </el-select>
+                  <el-input
+                    v-if="selectedTemplatePresetId !== TEMPLATE_PRESET_RANDOM_VALUE"
+                    v-model="templateBindingConfigText"
+                    type="textarea"
+                    class="template-config-minimal__textarea"
+                    :autosize="{ minRows: 5, maxRows: 12 }"
+                    :placeholder="t('publishConfig.psdConfigPlaceholder')"
+                    @input="handleTemplateConfigTextInput"
+                  />
                 </div>
               </el-form-item>
             </section>
@@ -4179,10 +4316,20 @@ onMounted(() => {
   }
 }
 
-.publish-config-template-config-toolbar {
+.template-config-minimal {
   display: flex;
-  justify-content: flex-start;
-  margin-bottom: 8px;
+  flex-direction: column;
+  gap: 8px;
+  width: min(100%, 760px);
+
+  &__select {
+    width: 100%;
+  }
+
+  &__textarea :deep(textarea) {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 12px;
+  }
 }
 
 .publish-config-input-row {

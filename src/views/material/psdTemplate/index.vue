@@ -791,6 +791,49 @@
             </el-form>
           </div>
 
+          <div class="dialog-section dialog-section-variants">
+            <div class="dialog-section-variants__head">
+              <div class="dialog-section-title" style="margin-bottom: 0">
+                预定义配置方案
+                <span class="variant-count-badge">{{ (form.configVariants || []).length }}</span>
+              </div>
+              <el-button
+                v-if="!isViewDetailMode"
+                size="small"
+                type="primary"
+                plain
+                @click="openAddVariantDialog"
+              >
+                + 新增方案
+              </el-button>
+            </div>
+            <div v-if="!(form.configVariants && form.configVariants.length)" class="variant-empty-hint">
+              可为同一套图预设多套徽章/装饰图叠加配置，商品发布配置时可直接勾选或混用。
+            </div>
+            <div v-else class="variant-list">
+              <div
+                v-for="(variant, vIdx) in form.configVariants"
+                :key="variant.variantId || vIdx"
+                class="variant-row"
+              >
+                <div class="variant-row__main">
+                  <span class="variant-row__name">{{ variant.name || '未命名方案' }}</span>
+                  <span class="variant-row__meta">
+                    {{ getVariantOverlayCount(variant) }} 个装饰图
+                  </span>
+                  <span v-if="variant.description" class="variant-row__desc">
+                    {{ variant.description }}
+                  </span>
+                </div>
+                <div v-if="!isViewDetailMode" class="variant-row__actions">
+                  <el-button size="small" text type="primary" @click="openEditVariantDialog(Number(vIdx))">编辑</el-button>
+                  <el-button size="small" text @click="duplicateVariant(Number(vIdx))">复制</el-button>
+                  <el-button size="small" text type="danger" @click="removeVariant(Number(vIdx))">删除</el-button>
+                </div>
+              </div>
+            </div>
+          </div>
+
           <div class="dialog-section dialog-section-config">
             <div class="dialog-section-title">{{ t('psdTemplate.templateConfig') }}</div>
             <el-form :model="form" label-width="90px" class="psd-template-form">
@@ -1068,6 +1111,14 @@
       :can-set-thumbnail="psdPreviewCanSetThumbnail"
       @thumbnail="handlePsdPreviewThumbnail"
     />
+
+    <!-- 预定义配置方案编辑弹窗 -->
+    <PsdConfigVariantEditorDialog
+      v-model="variantEditorVisible"
+      :title="variantEditorTitle"
+      :initial-value="editingVariantDraft"
+      @confirm="handleVariantEditorConfirm"
+    />
   </ContentWrap>
 
   <el-dialog
@@ -1205,6 +1256,9 @@ import {
 } from "@/services/globalUploadTasks";
 import { useI18n } from "@/hooks/web/useI18n";
 import PsdPreviewDialog from "@/components/PsdPreview/PsdPreviewDialog.vue";
+import PsdConfigVariantEditorDialog, {
+  type PsdConfigVariantDraft,
+} from "@/components/PsdTemplateConfigEditor/PsdConfigVariantEditorDialog.vue";
 
 const { t } = useI18n();
 
@@ -1760,6 +1814,7 @@ function handleAdd() {
     psdFileInfoText: stringifyPsdInfo(createDefaultPsdFileInfo()),
     psdTemplateConfig: createDefaultPsdTemplateConfig(),
     psdTemplateConfigText: stringifyPsdTemplateConfig(createDefaultPsdTemplateConfig()),
+    configVariants: [],
     enabled: false, // 默认不可用
     size: 0,
     suitableSizesArray: [],
@@ -1772,9 +1827,15 @@ function handleAdd() {
 function applyRowToForm(row: any) {
   originalPsdSize.value = Number(row.size || 0);
   originalPsdFileInfo.value = row.psdFileInfo ?? null;
+  const rawVariants = Array.isArray(row.configVariants)
+    ? row.configVariants
+    : Array.isArray(row.meta?.configVariants)
+      ? row.meta.configVariants
+      : [];
 
   form.value = {
     ...row,
+    configVariants: JSON.parse(JSON.stringify(rawVariants)),
     enabled: row.enabled !== undefined ? row.enabled : false, // 确保enabled有默认值
     suitableSizesArray: Array.isArray(row.suitableSizes)
       ? row.suitableSizes
@@ -1842,10 +1903,96 @@ const form = ref<any>({
   psdFileInfoText: "",
   psdTemplateConfig: null,
   psdTemplateConfigText: "", // 用于表单编辑的文本字段
+  configVariants: [] as any[],
   enabled: false, // 是否可用，默认不可用
   size: 0,
   cutoutModesArray: [],
 });
+
+// 预定义配置方案（configVariants）编辑状态
+const variantEditorVisible = ref(false);
+const variantEditorTitle = ref("新增配置方案");
+const editingVariantIndex = ref<number>(-1);
+const editingVariantDraft = ref<PsdConfigVariantDraft | null>(null);
+
+function getVariantOverlayCount(variant: any): number {
+  const overlays = variant?.config?.overlays;
+  if (!Array.isArray(overlays)) return 0;
+  return overlays.reduce((sum: number, item: any) => {
+    if (item && typeof item === "object" && Array.isArray(item.images)) {
+      return sum + item.images.length;
+    }
+    return sum + 1;
+  }, 0);
+}
+
+function openAddVariantDialog() {
+  editingVariantIndex.value = -1;
+  variantEditorTitle.value = "新增预定义配置方案";
+  let baseConfig: Record<string, any> = {};
+  try {
+    const parsed = parsePsdInfoText(form.value.psdTemplateConfigText || "");
+    if (parsed && typeof parsed === "object") {
+      baseConfig = JSON.parse(JSON.stringify(parsed));
+    }
+  } catch {
+    baseConfig = {};
+  }
+  editingVariantDraft.value = {
+    name: "",
+    description: "",
+    config: baseConfig,
+  };
+  variantEditorVisible.value = true;
+}
+
+function openEditVariantDialog(index: number) {
+  const list = Array.isArray(form.value.configVariants) ? form.value.configVariants : [];
+  const target = list[index];
+  if (!target) return;
+  editingVariantIndex.value = index;
+  variantEditorTitle.value = "编辑预定义配置方案";
+  editingVariantDraft.value = {
+    variantId: target.variantId,
+    name: target.name || "",
+    description: target.description || "",
+    config: target.config ? JSON.parse(JSON.stringify(target.config)) : {},
+  };
+  variantEditorVisible.value = true;
+}
+
+function duplicateVariant(index: number) {
+  const list = Array.isArray(form.value.configVariants) ? form.value.configVariants : [];
+  const target = list[index];
+  if (!target) return;
+  const cloned = JSON.parse(JSON.stringify(target));
+  cloned.variantId = `var_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+  cloned.name = `${target.name || "方案"} - 副本`;
+  form.value.configVariants = [...list.slice(0, index + 1), cloned, ...list.slice(index + 1)];
+}
+
+function removeVariant(index: number) {
+  const list = Array.isArray(form.value.configVariants) ? form.value.configVariants : [];
+  form.value.configVariants = list.filter((_: any, i: number) => i !== index);
+}
+
+function handleVariantEditorConfirm(draft: PsdConfigVariantDraft) {
+  const list = Array.isArray(form.value.configVariants) ? [...form.value.configVariants] : [];
+  const item = {
+    variantId:
+      draft.variantId ||
+      `var_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+    name: draft.name,
+    description: draft.description,
+    config: draft.config,
+  };
+  if (editingVariantIndex.value >= 0 && editingVariantIndex.value < list.length) {
+    list.splice(editingVariantIndex.value, 1, item);
+  } else {
+    list.push(item);
+  }
+  form.value.configVariants = list;
+}
 
 // AI生成内容相关
 const aiGenDialogVisible = ref(false);
@@ -1937,6 +2084,9 @@ const buildPsdTemplateSubmitSnapshot = () => {
     thumbnail: form.value.thumbnail || "",
     psdFileInfo,
     psdTemplateConfig,
+    configVariants: Array.isArray(form.value.configVariants)
+      ? JSON.parse(JSON.stringify(form.value.configVariants))
+      : [],
     enabled: form.value.enabled !== undefined ? form.value.enabled : false,
     size: form.value.size,
     suitableSizes: form.value.suitableSizesArray ? form.value.suitableSizesArray.join(",") : "",
@@ -2001,6 +2151,7 @@ const runPsdTemplateSaveTask = async (
         thumbnail: thumbnail || "",
         psdFileInfo: snapshot.psdFileInfo,
         psdTemplateConfig: snapshot.psdTemplateConfig,
+        configVariants: snapshot.configVariants,
         enabled: snapshot.enabled,
         size: snapshot.size,
         suitableSizes: snapshot.suitableSizes,
@@ -2018,6 +2169,7 @@ const runPsdTemplateSaveTask = async (
         userId: snapshot.userId,
         psdFileInfo: snapshot.psdFileInfo,
         psdTemplateConfig: snapshot.psdTemplateConfig,
+        configVariants: snapshot.configVariants,
         enabled: snapshot.enabled,
         size: snapshot.size,
         suitableSizes: snapshot.suitableSizes,
@@ -3193,6 +3345,94 @@ function handleCutoutModesChange(values: string[]) {
         color: var(--el-color-primary);
       }
     }
+  }
+}
+
+.dialog-section-variants {
+  flex-shrink: 0;
+
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+  }
+}
+
+.variant-count-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  margin-left: 6px;
+  border-radius: 9px;
+  font-size: 11px;
+  font-weight: 500;
+  background: var(--el-fill-color);
+  color: var(--el-text-color-secondary);
+}
+
+.variant-empty-hint {
+  font-size: 12px;
+  color: var(--el-text-color-placeholder);
+  padding: 4px 0;
+}
+
+.variant-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.variant-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 10px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 6px;
+  background: var(--el-fill-color-blank);
+
+  &__main {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    flex: 1;
+  }
+
+  &__name {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--el-text-color-primary);
+    white-space: nowrap;
+  }
+
+  &__meta {
+    font-size: 11px;
+    color: var(--el-text-color-secondary);
+    background: var(--el-fill-color-light);
+    padding: 1px 6px;
+    border-radius: 4px;
+    white-space: nowrap;
+  }
+
+  &__desc {
+    font-size: 12px;
+    color: var(--el-text-color-secondary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__actions {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    flex-shrink: 0;
   }
 }
 

@@ -508,22 +508,6 @@
                       <span>{{ addToGroupButtonText }}</span>
                     </el-dropdown-item>
                   </el-dropdown-menu>
-                             <el-dropdown-item @click="() => openMaterialPublishQuickReview('recent')">
-                      <el-icon class="mr-1"><Shop /></el-icon>
-                      <span>商品快速审核 (最近优先)</span>
-                    </el-dropdown-item>
-                    <el-dropdown-item @click="() => openMaterialPublishQuickReview('oldest')">
-                      <el-icon class="mr-1"><Calendar /></el-icon>
-                      <span>商品快速审核 (最早优先)</span>
-                    </el-dropdown-item>
-                    <el-dropdown-item @click="() => openMaterialPublishQuickReview('random')">
-                      <el-icon class="mr-1"><MagicStick /></el-icon>
-                      <span>商品快速审核 (随机图片)</span>
-                    </el-dropdown-item>
-                    <el-dropdown-item divided @click="() => openMaterialPublishQuickReview('recent', true)">
-                      <el-icon class="mr-1"><Operation /></el-icon>
-                      <span>商品快速审核 (按当前筛选)</span>
-                    </el-dropdown-item>
                 </template>
               </el-dropdown>
               <span v-if="ids.length" class="selected-count">

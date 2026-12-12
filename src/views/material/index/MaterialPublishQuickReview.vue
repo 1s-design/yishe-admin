@@ -25,7 +25,7 @@
                 title="按创建时间从最新到最旧审核"
                 @click="switchMode('recent')"
               >
-                <span>最近图片</span>
+                <span>最近</span>
               </button>
               <button
                 type="button"
@@ -35,7 +35,7 @@
                 title="按创建时间从最早到最新审核"
                 @click="switchMode('oldest')"
               >
-                <span>最早图片</span>
+                <span>最早</span>
               </button>
               <button
                 type="button"
@@ -45,7 +45,7 @@
                 title="随机乱序抽检审核"
                 @click="switchMode('random')"
               >
-                <span>随机图片</span>
+                <span>随机</span>
               </button>
             </div>
 
@@ -278,23 +278,23 @@
 
           <div class="pqr__floating-right">
             <div class="pqr__stats">
-              <span class="pqr__stat-item">
+              <span class="pqr__stat-item" :title="`已为 ${createdMaterialCount} 张素材创建 ${createdTaskCount} 个任务`">
                 <i class="pqr__stat-dot pqr__stat-dot--create"></i>
-                <span class="pqr__stat-name">已创建</span>
-                <span class="pqr__stat-val">{{ createdMaterialCount }} 张</span>
-                <span v-if="createdTaskCount" class="pqr__stat-sub">({{ createdTaskCount }}任务)</span>
+                <span class="pqr__stat-name">创建</span>
+                <span class="pqr__stat-val">{{ createdMaterialCount }}</span>
+                <span v-if="createdTaskCount" class="pqr__stat-sub">({{ createdTaskCount }})</span>
               </span>
               <span class="pqr__stat-divider">/</span>
               <span class="pqr__stat-item">
                 <i class="pqr__stat-dot pqr__stat-dot--skip"></i>
-                <span class="pqr__stat-name">已忽略</span>
+                <span class="pqr__stat-name">忽略</span>
                 <span class="pqr__stat-val">{{ skippedCount }}</span>
               </span>
               <template v-if="deletedCount">
                 <span class="pqr__stat-divider">/</span>
                 <span class="pqr__stat-item">
                   <i class="pqr__stat-dot pqr__stat-dot--delete"></i>
-                  <span class="pqr__stat-name">已删除</span>
+                  <span class="pqr__stat-name">删除</span>
                   <span class="pqr__stat-val">{{ deletedCount }}</span>
                 </span>
               </template>
@@ -409,7 +409,6 @@
             <span v-if="current.folderName" class="pqr__info-pill pqr__info-pill--folder" :title="current.folderName">
               <span>{{ current.folderName }}</span>
             </span>
-            <span class="pqr__info-hint">双击查看原图</span>
           </div>
         </div>
 
@@ -459,8 +458,8 @@
               title="当前不处理，直接忽略并进入下一张（快捷键：空格 Space、→、D、S）"
               @click="actSkip"
             >
-              <span class="pqr__dock-text">忽略 / 下一张</span>
-              <kbd class="pqr__dock-kbd">空格 / →</kbd>
+              <span class="pqr__dock-text">忽略</span>
+              <kbd class="pqr__dock-kbd">Space</kbd>
             </button>
 
             <div class="pqr__dock-sep"></div>
@@ -472,8 +471,8 @@
               title="彻底删除当前素材（从素材库移除）。快捷键：Delete / X；确认框内 Enter = 确认删除、Esc = 取消；按住 Shift 跳过确认"
               @click="actDelete"
             >
-              <span class="pqr__dock-text">删除这张</span>
-              <kbd class="pqr__dock-kbd pqr__dock-kbd--danger">Del / X</kbd>
+              <span class="pqr__dock-text">删除</span>
+              <kbd class="pqr__dock-kbd pqr__dock-kbd--danger">Del</kbd>
             </button>
 
             <div class="pqr__dock-sep"></div>
@@ -486,10 +485,10 @@
               @click="actCreateAndNext"
             >
               <span class="pqr__dock-text">
-                一键创建
+                创建并下一张
                 <template v-if="selectedVisibleConfigIds.length">({{ selectedVisibleConfigIds.length }})</template>
               </span>
-              <kbd class="pqr__dock-kbd pqr__dock-kbd--primary">Enter ↵</kbd>
+              <kbd class="pqr__dock-kbd pqr__dock-kbd--primary">↵</kbd>
             </button>
           </div>
         </footer>
@@ -501,12 +500,12 @@
         v-loading="loadingBatch"
         element-loading-text="正在加载发布配置..."
       >
-        <!-- 顶栏：极简标题 + 选中计数 + 关闭 -->
+        <!-- 顶栏：极简标题 + 匹配/选中摘要 + 关闭 -->
         <div class="pqr__side-header">
           <div class="pqr__side-title-row">
-            <span class="pqr__side-title">发布配置</span>
-            <span v-if="current && selectedVisibleConfigIds.length" class="pqr__header-selected">
-              已选 {{ selectedVisibleConfigIds.length }}
+            <span class="pqr__side-title">匹配发布配置</span>
+            <span v-if="current" class="pqr__header-summary">
+              推荐 {{ totalMatchedInSearchCount }} · 已选 {{ selectedVisibleConfigIds.length }}
             </span>
           </div>
 
@@ -639,6 +638,13 @@
                   <div class="pqr__config-head">
                     <span class="pqr__config-name">{{ item.name }}</span>
                     <div class="pqr__row-right">
+                      <kbd
+                        v-if="shortcutIndexMap.has(item.id)"
+                        class="pqr__row-kbd"
+                        :title="`按数字键 ${shortcutIndexMap.get(item.id)} 快速切换勾选`"
+                      >
+                        {{ shortcutIndexMap.get(item.id) }}
+                      </kbd>
                       <span
                         class="pqr__ratio-text"
                         :class="`pqr__ratio-text--${getRatioBadgeKind(item)}`"
@@ -677,7 +683,6 @@
                     <span v-if="item.minWidth && item.minHeight" class="pqr__spec-text">
                       ≥{{ item.minWidth }}×{{ item.minHeight }}
                     </span>
-                    <span v-else class="pqr__spec-text">通用分辨率</span>
 
                     <span v-if="platformPrefix(item)" class="pqr__meta-platform">{{ platformPrefix(item) }}</span>
                   </div>
@@ -731,6 +736,13 @@
                     <div class="pqr__config-head">
                       <span class="pqr__config-name">{{ item.name }}</span>
                       <div class="pqr__row-right">
+                        <kbd
+                          v-if="shortcutIndexMap.has(item.id)"
+                          class="pqr__row-kbd"
+                          :title="`按数字键 ${shortcutIndexMap.get(item.id)} 快速切换勾选`"
+                        >
+                          {{ shortcutIndexMap.get(item.id) }}
+                        </kbd>
                         <span
                           class="pqr__ratio-text pqr__ratio-text--mismatch"
                           :class="`pqr__ratio-text--${getRatioBadgeKind(item)}`"
@@ -769,7 +781,6 @@
                       <span v-if="item.minWidth && item.minHeight" class="pqr__spec-text">
                         ≥{{ item.minWidth }}×{{ item.minHeight }}
                       </span>
-                      <span v-else class="pqr__spec-text">通用分辨率</span>
 
                       <span v-if="platformPrefix(item)" class="pqr__meta-platform">{{ platformPrefix(item) }}</span>
                     </div>
@@ -1622,7 +1633,7 @@ const configSearchInputRef = ref<HTMLInputElement | null>(null)
 const configScrollRef = ref<HTMLElement | null>(null)
 const configSearch = ref('')
 const configFilterTab = ref<ConfigFilterTab>('all')
-const showMismatchedConfigs = ref(true)
+const showMismatchedConfigs = ref(false)
 const configSearchKeyword = computed(() => configSearch.value.trim().toLowerCase())
 const selectedConfigIds = ref<string[]>([])
 let selectionTouched = false
@@ -1730,17 +1741,27 @@ function scheduleCropOverlayCalc() {
   })
 }
 
-// 窗口 resize / 当前素材切换时重新测量
+// 窗口 resize / 当前素材切换时重新测量，动态绑定 ResizeObserver 并在卸载时清理
+let stageResizeObserver: ResizeObserver | null = null
 watch(() => current.value?.id, () => {
   hoveredConfig.value = null
   scheduleCropOverlayCalc()
 })
+watch(stageImageRef, (el, prev) => {
+  if (!stageResizeObserver) return
+  if (prev) stageResizeObserver.unobserve(prev)
+  if (el) stageResizeObserver.observe(el)
+})
 onMounted(() => {
-  const ro = new ResizeObserver(() => scheduleCropOverlayCalc())
-  if (stageImageRef.value) ro.observe(stageImageRef.value)
+  if (typeof ResizeObserver !== 'undefined') {
+    stageResizeObserver = new ResizeObserver(() => scheduleCropOverlayCalc())
+    if (stageImageRef.value) stageResizeObserver.observe(stageImageRef.value)
+  }
   window.addEventListener('resize', scheduleCropOverlayCalc)
 })
 onBeforeUnmount(() => {
+  stageResizeObserver?.disconnect()
+  stageResizeObserver = null
   window.removeEventListener('resize', scheduleCropOverlayCalc)
 })
 const matchResult = ref<QuickPublishMatchResult>({
@@ -2152,37 +2173,47 @@ function actCreateAndNext() {
   }
 }
 
+let drainCreatePromise: Promise<void> | null = null
+const pendingDeletes = new Set<Promise<void>>()
+
 /** 串行消费创建队列：一次只压一个请求，失败只回滚这一单，不影响后续 */
-async function drainCreateQueue() {
-  if (createDraining) return
+function drainCreateQueue(): Promise<void> {
+  if (drainCreatePromise) return drainCreatePromise
   createDraining = true
-  while (createQueue.value.length) {
-    const job = createQueue.value[0]
+  drainCreatePromise = (async () => {
     try {
-      await stickerPsdSetApi.batchCreateByPublishConfig({
-        stickerIds: [job.stickerId],
-        publishConfigIds: job.configIds
-      })
-      invalidatePublishBindingsCache(job.stickerId)
-      invalidateMaterialRelations(job.stickerId)
-    } catch (err: any) {
-      const errMsg = String(err?.message || '')
-      // 该素材的全部配置都已制作过属于正常的幂等结果，按跳过提示，不当成失败回滚
-      if (errMsg.includes('制作过')) {
-        ElMessage.warning(errMsg)
-      } else {
-        job.configIds.forEach((cfgId) => {
-          optimisticRecordKeys.value.delete(`${job.stickerId}:${cfgId}`)
-        })
-        createdMaterialCount.value = Math.max(0, createdMaterialCount.value - 1)
-        createdTaskCount.value = Math.max(0, createdTaskCount.value - job.configIds.length)
-        ElMessage.error(errMsg || '发布任务创建失败，已回滚')
+      while (createQueue.value.length) {
+        const job = createQueue.value[0]
+        try {
+          await stickerPsdSetApi.batchCreateByPublishConfig({
+            stickerIds: [job.stickerId],
+            publishConfigIds: job.configIds
+          })
+          invalidatePublishBindingsCache(job.stickerId)
+          invalidateMaterialRelations(job.stickerId)
+        } catch (err: any) {
+          const errMsg = String(err?.message || '')
+          // 该素材的全部配置都已制作过属于正常的幂等结果，按跳过提示，不当成失败回滚
+          if (errMsg.includes('制作过')) {
+            ElMessage.warning(errMsg)
+          } else {
+            job.configIds.forEach((cfgId) => {
+              optimisticRecordKeys.value.delete(`${job.stickerId}:${cfgId}`)
+            })
+            createdMaterialCount.value = Math.max(0, createdMaterialCount.value - 1)
+            createdTaskCount.value = Math.max(0, createdTaskCount.value - job.configIds.length)
+            ElMessage.error(errMsg || '发布任务创建失败，已回滚')
+          }
+        } finally {
+          if (createQueue.value[0] === job) createQueue.value.shift()
+        }
       }
     } finally {
-      if (createQueue.value[0] === job) createQueue.value.shift()
+      createDraining = false
+      drainCreatePromise = null
     }
-  }
-  createDraining = false
+  })()
+  return drainCreatePromise
 }
 
 /** 图片内容键：剥掉域名后的 query/hash，用来识别「同一张图的多条记录」 */
@@ -2248,6 +2279,21 @@ async function actDelete(e?: MouseEvent | KeyboardEvent) {
     }
   }
 
+  // 0. 撤销 createQueue 中尚未发出请求的同素材任务，避免删图与建任务竞态
+  const targetIdSet = new Set(targetIds)
+  const startIdx = createDraining ? 1 : 0
+  for (let i = createQueue.value.length - 1; i >= startIdx; i--) {
+    const queued = createQueue.value[i]
+    if (targetIdSet.has(queued.stickerId)) {
+      createQueue.value.splice(i, 1)
+      queued.configIds.forEach((cfgId) => {
+        optimisticRecordKeys.value.delete(`${queued.stickerId}:${cfgId}`)
+      })
+      createdMaterialCount.value = Math.max(0, createdMaterialCount.value - 1)
+      createdTaskCount.value = Math.max(0, createdTaskCount.value - queued.configIds.length)
+    }
+  }
+
   // 1. 乐观推进：立刻切下一张，审核手感不受接口耗时影响（支持连删）
   deletedCount.value++
   // 分页补偿按「记录条数」记，而不是按图片张数（同图多记录会一起删）
@@ -2259,8 +2305,8 @@ async function actDelete(e?: MouseEvent | KeyboardEvent) {
     loadNextBatch()
   }
 
-  // 2. 后台派发删除请求（含同一张图的其他记录）
-  deleteAssetLibrary({ ids: targetIds })
+  // 2. 后台派发删除请求（含同一张图的其他记录），并登记到 pendingDeletes 供关闭时等待
+  const deleteTask = deleteAssetLibrary({ ids: targetIds })
     .then(() => {
       const extra = targetIds.length > 1 ? `（含同图 ${targetIds.length - 1} 条重复记录）` : ''
       ElMessage.success({
@@ -2280,6 +2326,10 @@ async function actDelete(e?: MouseEvent | KeyboardEvent) {
       queue.value.splice(pos, 0, item)
       ElMessage.error(err?.message || '删除失败，素材已放回队列')
     })
+    .finally(() => {
+      pendingDeletes.delete(deleteTask)
+    })
+  pendingDeletes.add(deleteTask)
 }
 
 function restoreSkipped() {
@@ -2293,8 +2343,14 @@ function reloadQueue() {
   initQueue()
 }
 
-function close() {
+async function close() {
   emit('update:visible', false)
+  const inflight: Promise<unknown>[] = []
+  if (drainCreatePromise) inflight.push(drainCreatePromise)
+  if (pendingDeletes.size > 0) inflight.push(...pendingDeletes)
+  if (inflight.length > 0) {
+    await Promise.allSettled(inflight)
+  }
   emit('reviewed')
 }
 
@@ -2570,6 +2626,12 @@ function platformPrefix(item: MatchedPublishConfigItem): string {
   display: inline-flex;
   align-items: center;
   gap: 12px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--el-bg-color) 84%, transparent);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--el-border-color-extra-light);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
 }
 
 .pqr__floating-left {
@@ -2989,7 +3051,7 @@ function platformPrefix(item: MatchedPublishConfigItem): string {
 }
 
 .pqr__image {
-  max-width: min(calc(100vw - 480px - 80px), 1100px);
+  max-width: min(calc(100vw - 440px - 80px), 1100px);
   max-height: calc(100vh - 160px);
   object-fit: contain;
   border: none;
@@ -3178,7 +3240,7 @@ function platformPrefix(item: MatchedPublishConfigItem): string {
 
 /* ================= 右侧面板（现代极简扁平设计） ================= */
 .pqr__side {
-  width: 480px;
+  width: 440px;
   flex-shrink: 0;
   height: 100%;
   display: flex;
@@ -3195,7 +3257,7 @@ function platformPrefix(item: MatchedPublishConfigItem): string {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 18px 20px 12px;
+  padding: 16px 20px 10px;
 }
 
 .pqr__side-title-row {
@@ -3212,10 +3274,10 @@ function platformPrefix(item: MatchedPublishConfigItem): string {
   color: var(--el-text-color-primary);
 }
 
-.pqr__header-selected {
+.pqr__header-summary {
   font-size: 12px;
-  font-weight: 600;
-  color: var(--pqr-primary-on-tint);
+  font-weight: 500;
+  color: var(--el-text-color-secondary);
   font-variant-numeric: tabular-nums;
 }
 
@@ -3602,6 +3664,22 @@ function platformPrefix(item: MatchedPublishConfigItem): string {
   padding-top: 1px;
 }
 
+.pqr__row-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 4px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--el-text-color-placeholder);
+  background: var(--el-fill-color-light);
+  line-height: 1;
+}
+
 /* 比例纯文字：等宽对齐，按形态配色 */
 .pqr__ratio-text {
   font-size: 11.5px;
@@ -3829,16 +3907,21 @@ function platformPrefix(item: MatchedPublishConfigItem): string {
   pointer-events: auto;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 0;
+  gap: 4px;
+  padding: 5px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--el-bg-color) 88%, transparent);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--el-border-color-lighter);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.08);
 }
 
 .pqr__dock-btn {
   background: none;
   border: none;
   height: 32px;
-  padding: 0 8px;
-  border-radius: 4px;
+  padding: 0 11px;
+  border-radius: 999px;
   color: var(--el-text-color-regular);
   font-size: 13px;
   font-weight: 500;
