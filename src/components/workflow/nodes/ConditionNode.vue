@@ -4,9 +4,47 @@ import { Handle, Position } from "@vue-flow/core";
 
 const props = defineProps<{ data: { label?: string; config?: any } }>();
 
+const OP_LABELS: Record<string, string> = {
+  "==": "=",
+  "!=": "≠",
+  ">": ">",
+  ">=": "≥",
+  "<": "<",
+  "<=": "≤",
+  contains: "包含",
+  empty: "为空",
+  not_empty: "非空",
+};
+
+const simplifyField = (raw: string) => {
+  const s = String(raw || "").trim().replace(/^\{\{\s*|\s*\}\}$/g, "");
+  const parts = s.split(".");
+  return parts.length > 1 ? parts[parts.length - 1] : s || "未配置";
+};
+
+// 规则摘要：在画布节点内展示最多 2 条简洁规则，方便一眼看懂分支逻辑
+const ruleSummaries = computed(() => {
+  const conditions = Array.isArray(props.data?.config?.conditions)
+    ? props.data.config.conditions
+    : [];
+  return conditions.slice(0, 2).map((c: any, i: number) => {
+    const field = simplifyField(c.field);
+    const op = OP_LABELS[c.operator] || c.operator || "=";
+    const isUnary = c.operator === "empty" || c.operator === "not_empty";
+    const expr = isUnary ? `${field} ${op}` : `${field} ${op} ${c.value ?? ""}`;
+    return {
+      id: c.handleId || `rule-${i}`,
+      label: c.label || `条件${i + 1}`,
+      expr,
+    };
+  });
+});
+
 // 输出端口：根据配置动态生成，默认 True/False
 const outputs = computed(() => {
-  const conditions = props.data?.config?.conditions || [];
+  const conditions = Array.isArray(props.data?.config?.conditions)
+    ? props.data.config.conditions
+    : [];
   if (conditions.length > 0) {
     return conditions.map((c: any, i: number) => ({
       id: c.handleId || `condition-${i}`,
@@ -27,6 +65,16 @@ const outputs = computed(() => {
     <div class="wf-node__header">
       <span class="wf-node__dot" style="background: #f59e0b" />
       <span class="wf-node__title">{{ data.label || "条件分支" }}</span>
+    </div>
+    <div v-if="ruleSummaries.length" class="wf-node__rules">
+      <div
+        v-for="rule in ruleSummaries"
+        :key="rule.id"
+        class="wf-node__rule"
+        :title="`${rule.label}：${rule.expr}`"
+      >
+        {{ rule.expr }}
+      </div>
     </div>
     <div class="wf-node__handles">
       <div
@@ -50,7 +98,8 @@ const outputs = computed(() => {
 <style scoped>
 .wf-node--condition {
   position: relative;
-  min-width: 130px;
+  min-width: 140px;
+  max-width: 220px;
   padding: 6px 10px;
   background: var(--app-content-surface-color);
   border: 1px solid color-mix(in srgb, #f59e0b 40%, var(--app-content-border-color));
@@ -81,6 +130,25 @@ const outputs = computed(() => {
   font-size: 12px;
   font-weight: 600;
   color: var(--el-text-color-primary);
+}
+
+.wf-node__rules {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 5px;
+}
+
+.wf-node__rule {
+  padding: 2px 5px;
+  font-size: 10px;
+  line-height: 1.3;
+  color: var(--el-text-color-secondary);
+  background: color-mix(in srgb, #f59e0b 8%, transparent);
+  border-radius: 3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .wf-node__handles {

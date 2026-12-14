@@ -1326,10 +1326,9 @@ async function callBatchApi(mode: QuickReviewMode, page: number, skipInPage = 0)
  * 删除补偿 + 墓碑过滤都在这里统一处理，翻页与后台静默补货共用同一条链路。
  */
 async function pullNext(mode: QuickReviewMode, target = REVIEW_PAGE_SIZE): Promise<any[]> {
-  // 随机模式与位次无关，取一页随机数据即可
+  // 随机模式由后端自动生成新的 randomSeed 全库真随机打散，固定取第 1 页即可（避免筛选总数偏小时随机页码落空）
   if (mode === 'random') {
-    const page = Math.floor(Math.random() * 20) + 1
-    const res = await callBatchApi(mode, page)
+    const res = await callBatchApi(mode, 1)
     return res.items
   }
   let cursor = Math.max(0, fetchCursor.value - deletedOffset.value)

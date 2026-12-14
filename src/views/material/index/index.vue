@@ -274,7 +274,7 @@
 
               <el-col class="list-page-search-form__col--narrow" :xs="24" :sm="12" :md="8" :lg="2" :xl="2">
                 <el-form-item :label="t('material.random')">
-                  <el-select v-model="queryParams.random" size="small" @change="getList">
+                  <el-select v-model="queryParams.random" size="small" @change="handleRandomChange">
                     <el-option :label="t('material.default')" :value="false" />
                     <el-option :label="t('material.random')" :value="true" />
                   </el-select>
@@ -336,7 +336,7 @@
               </el-col>
             </el-row>
             <div class="list-page-search-form__actions material-index-search-form__actions">
-              <el-button size="small" type="primary" :icon="Search" :loading="loading" @click="getList">
+              <el-button size="small" type="primary" :icon="Search" :loading="loading" @click="handleSearchClick">
                 {{ t('material.search') }}
               </el-button>
               <el-button size="small" :icon="RefreshLeft" :disabled="loading" @click="resetQuery">
@@ -367,6 +367,7 @@
                 按编码下载
               </el-button>
               <el-dropdown
+                ref="quickPublishDropdownRef"
                 trigger="click"
                 popper-class="material-tool-dropdown"
               >
@@ -374,49 +375,29 @@
                   size="small"
                   type="primary"
                   plain
-                  title="全屏逐张快速审核与创建商品发布任务（点击选择审核模式）"
+                  title="全屏逐张快速审核与创建商品发布任务"
                 >
-                  <el-icon class="mr-1"><Shop /></el-icon>
-                  <span>商品快速审核</span>
-                  <span v-if="ids.length" class="ml-0.5 font-bold">({{ ids.length }})</span>
-                  <el-icon class="el-icon--right"><ArrowDown /></el-icon>
+                  商品快速审核{{ ids.length ? ` (${ids.length})` : '' }}
                 </el-button>
-
                 <template #dropdown>
                   <el-dropdown-menu>
-                    <el-dropdown-item
-                      title="按创建时间从新到旧审核"
-                      @click="() => openMaterialPublishQuickReview('recent')"
-                    >
-                      <el-icon class="mr-1.5"><Timer /></el-icon>
-                      <span>最近优先</span>
+                    <el-dropdown-item @click="() => openMaterialPublishQuickReview('recent')">
+                      最近优先
                     </el-dropdown-item>
-                    <el-dropdown-item
-                      title="按创建时间从旧到新审核"
-                      @click="() => openMaterialPublishQuickReview('oldest')"
-                    >
-                      <el-icon class="mr-1.5"><Calendar /></el-icon>
-                      <span>最早优先</span>
+                    <el-dropdown-item @click="() => openMaterialPublishQuickReview('oldest')">
+                      最早优先
                     </el-dropdown-item>
-                    <el-dropdown-item
-                      title="随机乱序抽检审核"
-                      @click="() => openMaterialPublishQuickReview('random')"
-                    >
-                      <el-icon class="mr-1.5"><MagicStick /></el-icon>
-                      <span>随机抽检</span>
+                    <el-dropdown-item @click="() => openMaterialPublishQuickReview('random')">
+                      随机抽检
                     </el-dropdown-item>
-                    <el-dropdown-item
-                      divided
-                      title="同步当前列表的比例、抠图与格式条件进行审核"
-                      @click="() => openMaterialPublishQuickReview('recent', true)"
-                    >
-                      <el-icon class="mr-1.5"><Operation /></el-icon>
-                      <span>按当前筛选</span>
+                    <el-dropdown-item divided @click="() => openMaterialPublishQuickReview('recent', true)">
+                      按当前筛选
                     </el-dropdown-item>
                   </el-dropdown-menu>
                 </template>
               </el-dropdown>
               <el-dropdown
+                ref="cropReviewDropdownRef"
                 trigger="click"
                 popper-class="material-tool-dropdown"
               >
@@ -688,7 +669,7 @@
               </div>
             </el-form-item>
             <el-form-item :label="t('material.randomOrder')">
-              <el-select v-model="queryParams.random" size="small" style="width: 120px">
+              <el-select v-model="queryParams.random" size="small" style="width: 120px" @change="syncRandomSeedOnToggle">
                 <el-option :label="t('material.default')" :value="false" />
                 <el-option :label="t('material.random')" :value="true" />
               </el-select>
@@ -3590,11 +3571,7 @@ import {
   DArrowLeft,
   DArrowRight,
   Operation,
-  Shop,
   ArrowDown,
-  Calendar,
-  MagicStick,
-  Timer,
   Crop,
 } from "@element-plus/icons-vue";
 import tree from "./tree.vue";
@@ -3826,6 +3803,7 @@ const queryParams = reactive({
   targetAspectRatio: undefined as number | undefined,
   aspectRatioTolerance: undefined as number | undefined,
   random: false, // 是否随机
+  randomSeed: "", // 真随机种子（同一次随机浏览跨页稳定去重，重查/重开刷新）
   folderId: FOLDER_FILTER.ALL as string | null | undefined, // 文件夹ID
   publishUsageConfigId: [] as string[],
 });
@@ -4974,12 +4952,24 @@ const cropReviewVisible = ref(false);
 const cropReviewItems = ref<any[]>([]);
 const cropReviewInheritFilters = ref(false);
 const cropReviewInitialFilters = ref<Record<string, any>>({});
+const quickPublishDropdownRef = ref<any>(null);
+const cropReviewDropdownRef = ref<any>(null);
+
+/** 打开全屏审核前立即收起工具栏下拉并清除按钮焦点，避免下拉残留或快捷键误重新触发 */
+function closeReviewDropdowns() {
+  quickPublishDropdownRef.value?.handleClose?.();
+  cropReviewDropdownRef.value?.handleClose?.();
+  const activeEl = document.activeElement as HTMLElement | null;
+  activeEl?.blur?.();
+}
+
 /**
  * 打开裁剪审核。
  * @param inheritFilters true=继承列表页当前筛选条件，由组件按条件从服务端分页拉全量；
  *                       false=用勾选行，未勾选则用当前表格页已加载数据。
  */
 function openCropReview(inheritFilters = false) {
+  closeReviewDropdowns();
   cropReviewInheritFilters.value = inheritFilters;
   if (inheritFilters) {
     const suffixList = Array.isArray(queryParams.suffix)
@@ -5025,6 +5015,7 @@ function openMaterialPublishQuickReview(
   mode: 'recent' | 'oldest' | 'random' = 'recent',
   inheritFilters = false
 ) {
+  closeReviewDropdowns();
   // 按当前列表审核时，队列顺序要跟随列表的「随机 / 时间排序」，而不是固定最近优先
   if (inheritFilters) {
     mode = queryParams.random
@@ -5214,6 +5205,7 @@ async function getList() {
     maxAspectRatio: queryParams.maxAspectRatio,
     targetAspectRatio: queryParams.targetAspectRatio,
     aspectRatioTolerance: queryParams.aspectRatioTolerance,
+    randomSeed: queryParams.random ? queryParams.randomSeed || undefined : undefined,
     publishUsageConfigId: queryParams.publishUsageConfigId.length
       ? queryParams.publishUsageConfigId
       : undefined,
@@ -5223,6 +5215,9 @@ async function getList() {
   let res = await getMaterialList(params).finally(() => {
     loading.value = false;
   });
+  if (queryParams.random && res?.randomSeed) {
+    queryParams.randomSeed = String(res.randomSeed);
+  }
   // 将后端返回的宽高/比例信息映射到列表行数据，便于展示
   dataSource.value = normalizeMaterialListRows(res.list || []);
   total.value = res.total;
@@ -5812,6 +5807,28 @@ async function handleBatchMoveToFolder() {
 
 getList();
 
+function createMaterialRandomSeed() {
+  return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function syncRandomSeedOnToggle() {
+  queryParams.randomSeed = queryParams.random ? createMaterialRandomSeed() : "";
+}
+
+function handleRandomChange() {
+  syncRandomSeedOnToggle();
+  queryParams.currentPage = 1;
+  getList();
+}
+
+function handleSearchClick() {
+  if (queryParams.random) {
+    queryParams.randomSeed = createMaterialRandomSeed();
+    queryParams.currentPage = 1;
+  }
+  getList();
+}
+
 // 操作函数
 function handleQuery() {
   queryParams.currentPage = 1;
@@ -5840,6 +5857,7 @@ function resetQuery() {
     targetAspectRatio: undefined,
     aspectRatioTolerance: undefined,
     random: false,
+    randomSeed: "",
     publishUsageConfigId: [],
   });
   queryDateRange.value = [];
@@ -11022,6 +11040,13 @@ h1 {
   outline: none;
   transform: none;
   box-shadow: none;
+}
+
+/* 全屏审核面板（.pqr / .mcr）打开时，强制隐藏底层工具栏下拉，避免 Element Plus 动态 z-index 超过 2500 导致穿透 */
+body:has(.pqr) .material-tool-dropdown,
+body:has(.mcr) .material-tool-dropdown {
+  display: none !important;
+  pointer-events: none !important;
 }
 
 

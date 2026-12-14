@@ -34,9 +34,117 @@ const edgeCondition = ref("");
 const { byType, load: loadServerManifest } = useWorkflowNodeManifest();
 loadServerManifest();
 
-// 变量选择器
+// 变量选择器（支持普通字段与条件分支规则行）
 const variableSelectorVisible = ref(false);
 const activeFieldForVariable = ref("");
+const activeConditionTarget = ref<{ index: number; key: "field" | "value" } | null>(null);
+
+// 条件分支操作符定义（与后端 conditionExecutor 严格对齐）
+const CONDITION_OPERATORS = [
+  { value: "==", label: "等于 (==)", shortLabel: "等于" },
+  { value: "!=", label: "不等于 (!=)", shortLabel: "不等于" },
+  { value: ">", label: "大于 (>)", shortLabel: "大于" },
+  { value: ">=", label: "大于等于 (>=)", shortLabel: "大于等于" },
+  { value: "<", label: "小于 (<)", shortLabel: "小于" },
+  { value: "<=", label: "小于等于 (<=)", shortLabel: "小于等于" },
+  { value: "contains", label: "包含文本 (contains)", shortLabel: "包含" },
+  { value: "empty", label: "为空 (empty)", shortLabel: "为空" },
+  { value: "not_empty", label: "不为空 (not_empty)", shortLabel: "不为空" },
+];
+
+const CONDITION_BRANCH_COLORS = ["#22c55e", "#f59e0b", "#3b82f6", "#a855f7", "#ec4899"];
+
+const isUnaryConditionOperator = (op?: string) => op === "empty" || op === "not_empty";
+
+const normalizeConditionsArray = (raw: any): any[] => {
+  if (Array.isArray(raw)) {
+    return raw.map((item, idx) => ({
+      label: item?.label ?? `条件${idx + 1}`,
+      handleId: item?.handleId || `condition-${idx}`,
+      field: item?.field ?? "",
+      operator: item?.operator || "==",
+      value: item?.value ?? "",
+      color: item?.color || CONDITION_BRANCH_COLORS[idx % CONDITION_BRANCH_COLORS.length],
+    }));
+  }
+  if (typeof raw === "string" && raw.trim()) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return normalizeConditionsArray(parsed);
+    } catch {
+      // 历史误操作导致的非法字符串，保持空数组避免继续污染
+    }
+  }
+  return [];
+};
+
+const formatConditionPreview = (cond: any) => {
+  const fieldText = String(cond?.field || "").trim() || "未设置判断字段";
+  const opItem = CONDITION_OPERATORS.find((item) => item.value === cond?.operator);
+  const opText = opItem?.shortLabel || cond?.operator || "等于";
+  const branchText = String(cond?.label || "").trim() || "匹配分支";
+  if (isUnaryConditionOperator(cond?.operator)) {
+    return `当 ${fieldText} ${opText} → 走「${branchText}」`;
+  }
+  const valText = cond?.value === undefined || cond?.value === "" ? "空" : String(cond.value);
+  return `当 ${fieldText} ${opText} ${valText} → 走「${branchText}」`;
+};
+
+const addConditionItem = () => {
+  if (!Array.isArray(form.value.config.conditions)) {
+    form.value.config.conditions = [];
+  }
+  const idx = form.value.config.conditions.length;
+  form.value.config.conditions.push({
+    label: `条件${idx + 1}`,
+    handleId: `condition-${idx}`,
+    field: "",
+    operator: ">",
+    value: "0",
+    color: CONDITION_BRANCH_COLORS[idx % CONDITION_BRANCH_COLORS.length],
+  });
+  handleDataChange();
+};
+
+const removeConditionItem = (index: number) => {
+  if (!Array.isArray(form.value.config.conditions)) return;
+  form.value.config.conditions.splice(index, 1);
+  handleDataChange();
+};
+
+// 通用 JSON 字段文本缓冲（避免对象/数组直接绑定 el-input 变成 [object Object]）
+const jsonFieldDrafts = ref<Record<string, string>>({});
+const jsonFieldErrors = ref<Record<string, string>>({});
+
+const getJsonFieldDraft = (fieldName: string) => {
+  if (fieldName in jsonFieldDrafts.value) return jsonFieldDrafts.value[fieldName];
+  const raw = form.value.config[fieldName];
+  if (raw === undefined || raw === null || raw === "") return "";
+  if (typeof raw === "string") return raw;
+  try {
+    return JSON.stringify(raw, null, 2);
+  } catch {
+    return "";
+  }
+};
+
+const handleJsonFieldInput = (fieldName: string, text: string) => {
+  jsonFieldDrafts.value[fieldName] = text;
+  const trimmed = text.trim();
+  if (!trimmed) {
+    delete jsonFieldErrors.value[fieldName];
+    form.value.config[fieldName] = undefined;
+    handleDataChange();
+    return;
+  }
+  try {
+    form.value.config[fieldName] = JSON.parse(trimmed);
+    delete jsonFieldErrors.value[fieldName];
+    handleDataChange();
+  } catch {
+    jsonFieldErrors.value[fieldName] = "JSON 格式未完成或有误，暂未覆盖原配置";
+  }
+};
 
 // 代码字段不在窄侧栏中直接编辑：使用草稿缓冲，只有点击“保存代码”才写回工作流节点。
 const codeEditorVisible = ref(false);
@@ -74,12 +182,31 @@ const insertCodeIndent = (event: KeyboardEvent) => {
 };
 
 const openVariableSelector = (fieldName: string) => {
+  activeConditionTarget.value = null;
   activeFieldForVariable.value = fieldName;
+  variableSelectorVisible.value = true;
+};
+
+const openConditionVariableSelector = (index: number, key: "field" | "value") => {
+  activeFieldForVariable.value = "";
+  activeConditionTarget.value = { index, key };
   variableSelectorVisible.value = true;
 };
 
 const handleVariableSelect = (variablePath: string, _label: string) => {
   if (!props.node) return;
+  if (activeConditionTarget.value) {
+    const { index, key } = activeConditionTarget.value;
+    const list = form.value.config.conditions;
+    if (Array.isArray(list) && list[index]) {
+      const prev = String(list[index][key] ?? "");
+      list[index][key] = key === "field" && !prev ? `{{ ${variablePath} }}` : `${prev}{{ ${variablePath} }}`;
+      handleDataChange();
+    }
+    activeConditionTarget.value = null;
+    variableSelectorVisible.value = false;
+    return;
+  }
   const fieldName = activeFieldForVariable.value;
   if (!fieldName) return;
   const currentVal = form.value.config[fieldName] || "";
@@ -251,9 +378,10 @@ const resolvedInputSchema = computed<NodeIOSchemaField[]>(() => {
 });
 
 const isStartNode = computed(() => props.node?.type === "start");
+const isConditionNode = computed(() => props.node?.type === "condition");
 
-// 开始节点已有专属的触发器和输入变量设置，不能再由 Schema 重复渲染。
-const shouldRenderSchemaForm = computed(() => !isStartNode.value);
+// 开始节点与条件分支节点已有专属可视化配置表单，不能再由通用 Schema 重复渲染。
+const shouldRenderSchemaForm = computed(() => !isStartNode.value && !isConditionNode.value);
 const shouldShowOutputVariables = computed(
   () => !isStartNode.value && Boolean(currentCapability.value?.outputSchema?.length),
 );
@@ -262,10 +390,15 @@ watch(
   () => props.node,
   (n) => {
     codeEditorVisible.value = false;
+    jsonFieldDrafts.value = {};
+    jsonFieldErrors.value = {};
     if (n) {
       form.value.label = n.data?.label || (n.type === "start" ? "开始" : "");
       form.value.variableKey = n.data?.variableKey || getWorkflowVariableKey(n, props.allNodes || []);
       const cfg = { ...(n.data?.config || {}) };
+      if (n.type === "condition") {
+        cfg.conditions = normalizeConditionsArray(cfg.conditions);
+      }
       if (n.type === "start") {
         if (!Array.isArray(cfg.inputParams)) {
           cfg.inputParams = [];
@@ -685,6 +818,141 @@ const removeInputParam = (index: number) => {
             </el-form-item>
           </template>
 
+          <!-- 6. 条件分支节点专属可视化配置 -->
+          <template v-if="isConditionNode">
+            <div class="config-panel__section-title">分支规则配置</div>
+            <div class="config-panel__field-desc" style="margin: 0 0 8px">
+              按从上到下顺序判断，命中第一条规则走对应分支；都不满足时自动走默认分支（else）。
+            </div>
+            <div class="wf-condition-list">
+              <div
+                v-if="!(form.config.conditions && form.config.conditions.length)"
+                class="wf-condition-empty"
+              >
+                暂无分支条件，当前会默认直接放行。点击下方按钮添加第一条规则。
+              </div>
+              <div
+                v-for="(cond, idx) in form.config.conditions || []"
+                :key="cond.handleId || idx"
+                class="wf-condition-card"
+              >
+                <div class="wf-condition-card__header">
+                  <span
+                    class="wf-condition-card__badge"
+                    :style="{ background: cond.color || '#f59e0b' }"
+                  />
+                  <span class="wf-condition-card__index">分支 {{ Number(idx) + 1 }}</span>
+                  <el-input
+                    v-model="cond.label"
+                    size="small"
+                    placeholder="分支名称（如：有待审素材）"
+                    class="wf-condition-card__label-input"
+                    @input="handleDataChange"
+                  />
+                  <el-button
+                    type="danger"
+                    text
+                    circle
+                    size="small"
+                    title="删除该分支"
+                    @click="removeConditionItem(Number(idx))"
+                  >
+                    <svg
+                      class="config-panel__delete-icon config-panel__delete-icon--sm"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      xmlns="http://www.w3.org/2000/svg"
+                    >
+                      <path
+                        d="M4 7h16M10 11v6M14 11v6M5 7l1 13a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-13M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3"
+                        stroke="currentColor"
+                        stroke-width="1.75"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      />
+                    </svg>
+                  </el-button>
+                </div>
+
+                <div class="wf-condition-card__row">
+                  <span class="wf-condition-card__field-label">判断字段</span>
+                  <el-input
+                    v-model="cond.field"
+                    size="small"
+                    placeholder="选择或输入 {{ 上游节点.字段 }}"
+                    @input="handleDataChange"
+                  >
+                    <template #suffix>
+                      <button
+                        type="button"
+                        class="config-panel__insert-var-icon"
+                        title="选择上游节点变量"
+                        @click="openConditionVariableSelector(Number(idx), 'field')"
+                      >
+                        <el-icon :size="14"><Plus /></el-icon>
+                      </button>
+                    </template>
+                  </el-input>
+                </div>
+
+                <div class="wf-condition-card__row">
+                  <span class="wf-condition-card__field-label">比较方式</span>
+                  <el-select
+                    v-model="cond.operator"
+                    size="small"
+                    style="width: 100%"
+                    @change="() => handleDataChange()"
+                  >
+                    <el-option
+                      v-for="op in CONDITION_OPERATORS"
+                      :key="op.value"
+                      :label="op.label"
+                      :value="op.value"
+                    />
+                  </el-select>
+                </div>
+
+                <div
+                  v-if="!isUnaryConditionOperator(cond.operator)"
+                  class="wf-condition-card__row"
+                >
+                  <span class="wf-condition-card__field-label">比较值</span>
+                  <el-input
+                    v-model="cond.value"
+                    size="small"
+                    placeholder="输入目标值（数字或文本）"
+                    @input="handleDataChange"
+                  >
+                    <template #suffix>
+                      <button
+                        type="button"
+                        class="config-panel__insert-var-icon"
+                        title="插入变量"
+                        @click="openConditionVariableSelector(Number(idx), 'value')"
+                      >
+                        <el-icon :size="14"><Plus /></el-icon>
+                      </button>
+                    </template>
+                  </el-input>
+                </div>
+
+                <div class="wf-condition-card__preview" :title="formatConditionPreview(cond)">
+                  {{ formatConditionPreview(cond) }}
+                </div>
+              </div>
+
+              <el-button
+                size="small"
+                type="primary"
+                plain
+                style="width: 100%"
+                @click="addConditionItem"
+              >
+                + 添加条件分支
+              </el-button>
+            </div>
+          </template>
+
           <!-- 2. 基于 Schema 动态渲染输入表单 -->
           <template v-if="shouldRenderSchemaForm && resolvedInputSchema.length">
             <div class="config-panel__section-title">节点入参配置</div>
@@ -777,6 +1045,20 @@ const removeInputParam = (index: number) => {
                     v-model="form.config[field.field]"
                     @change="() => handleDataChange()"
                   />
+                </template>
+
+                <template v-else-if="field.type === 'json'">
+                  <el-input
+                    :model-value="getJsonFieldDraft(field.field)"
+                    type="textarea"
+                    :rows="4"
+                    :placeholder="field.placeholder || '请输入合法 JSON'"
+                    class="config-panel__json-textarea"
+                    @update:model-value="(val) => handleJsonFieldInput(field.field, String(val ?? ''))"
+                  />
+                  <div v-if="jsonFieldErrors[field.field]" class="config-panel__json-error">
+                    {{ jsonFieldErrors[field.field] }}
+                  </div>
                 </template>
 
                 <template v-else>
@@ -1399,5 +1681,90 @@ const removeInputParam = (index: number) => {
   font-size: 12px;
   line-height: 1.5;
   color: var(--el-text-color-secondary);
+}
+
+.wf-condition-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.wf-condition-empty {
+  padding: 10px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--el-text-color-secondary);
+  background: var(--el-fill-color-lighter);
+  border: 1px dashed var(--app-content-border-color, rgb(255 255 255 / 12%));
+  border-radius: 6px;
+}
+
+.wf-condition-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  background: var(--el-fill-color-blank);
+  border: 1px solid var(--app-content-border-color, rgb(255 255 255 / 10%));
+  border-radius: 6px;
+}
+
+.wf-condition-card__header {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.wf-condition-card__badge {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.wf-condition-card__index {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--el-text-color-secondary);
+  flex-shrink: 0;
+}
+
+.wf-condition-card__label-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.wf-condition-card__row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.wf-condition-card__field-label {
+  font-size: 10px;
+  color: var(--el-text-color-secondary);
+}
+
+.wf-condition-card__preview {
+  padding: 4px 6px;
+  font-size: 10px;
+  line-height: 1.4;
+  color: var(--el-text-color-secondary);
+  background: color-mix(in srgb, #f59e0b 8%, transparent);
+  border-radius: 4px;
+  word-break: break-all;
+}
+
+.config-panel__json-textarea :deep(textarea) {
+  font-family: "SF Mono", "Fira Code", "Consolas", monospace;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.config-panel__json-error {
+  margin-top: 3px;
+  font-size: 10px;
+  color: var(--el-color-warning);
 }
 </style>

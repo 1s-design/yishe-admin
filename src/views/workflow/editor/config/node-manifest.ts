@@ -110,6 +110,7 @@ export type NodeType =
   | 'llm'
   | 'message_push_feishu'
   | 'message_push_wecom'
+  | 'notify_message_send'
   | 'hotsearch_weibo'
   | 'hotsearch_hackernews'
   | 'hotsearch_github'
@@ -1538,7 +1539,60 @@ export const NODE_MANIFEST_REGISTRY: NodeManifest[] = [
       { field: 'channelName', label: '推送渠道名称', type: 'string' },
       { field: 'sentAt', label: '发送时间', type: 'string' },
     ],
-  },  // ─── Google Art 高清素材采集 ────────────────────────────
+  },
+  {
+    type: 'notify_message_send',
+    name: '站内消息',
+    category: 'notify',
+    icon: 'ep:bell',
+    color: '#0ea5e9',
+    badge: '站内',
+    description: '向系统站内消息中心（Web 个人消息中心与 App 消息列表）发送通知，支持 {{ 变量 }} 模板插值；接收人留空时默认发给工作流创建者/触发人。',
+    defaultData: {
+      name: '站内消息',
+      config: {
+        title: '工作流通知',
+        content: '',
+        receiverUserIds: '',
+      },
+    },
+    inputSchema: [
+      {
+        field: 'title',
+        label: '消息标题',
+        type: 'string',
+        required: true,
+        defaultValue: '工作流通知',
+        placeholder: '例如：AI 素材审核完成通知',
+        description: '支持 {{ nodeId.field }} 模板变量引用',
+      },
+      {
+        field: 'content',
+        label: '消息正文',
+        type: 'textarea',
+        required: true,
+        placeholder: '支持 {{ nodeId.field }} 引用上游节点输出，如 {{ audit_1.summary }}',
+        description: '站内消息正文内容，将在 Web 端和 iOS App 端完整展示',
+      },
+      {
+        field: 'receiverUserIds',
+        label: '接收人用户 ID',
+        type: 'string',
+        required: false,
+        placeholder: '留空默认发给工作流触发人/创建者；多个 ID 用英文逗号分隔，如 5,8',
+        description: '可选；支持填单个或多个用户 ID（逗号分隔）或变量引用',
+      },
+    ],
+    outputSchema: [
+      { field: 'sent', label: '是否成功', type: 'boolean' },
+      { field: 'sentCount', label: '发送条数', type: 'number' },
+      { field: 'receiverCount', label: '接收人数', type: 'number' },
+      { field: 'messageIds', label: '消息ID列表', type: 'array' },
+      { field: 'title', label: '消息标题', type: 'string' },
+      { field: 'sentAt', label: '发送时间', type: 'string' },
+    ],
+  },
+  // ─── Google Art 高清素材采集 ────────────────────────────
   {
     type: 'google_arts_culture',
     name: 'Google Art 素材采集',

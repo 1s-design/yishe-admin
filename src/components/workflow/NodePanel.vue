@@ -22,6 +22,7 @@ const NODE_GROUPS: Array<{ title: string; items: Array<{ type: string; label: st
     title: 'AI & 智能',
     items: [
       { type: 'ai_call', label: 'AI 调用', color: '#6366f1' },
+      { type: 'crawler_material_ai_audit', label: 'AI 素材审核', color: '#8b5cf6' },
     ],
   },
   {
@@ -38,6 +39,13 @@ const NODE_GROUPS: Array<{ title: string; items: Array<{ type: string; label: st
     items: [
       { type: 'http', label: 'HTTP 请求', color: '#06b6d4' },
       { type: 'js_code', label: 'JS 代码', color: '#f97316' },
+    ],
+  },
+  {
+    title: '消息通知',
+    items: [
+      { type: 'notify_message_send', label: '站内消息', color: '#0ea5e9' },
+      { type: 'message_push_feishu', label: '飞书推送', color: '#3b82f6' },
     ],
   },
 ]

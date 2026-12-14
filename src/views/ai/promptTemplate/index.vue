@@ -111,82 +111,138 @@
     </ListPageLayout>
 
     <!-- 新建 / 编辑 -->
-    <el-dialog v-model="editVisible" fullscreen destroy-on-close class="prompt-editor-dialog">
+    <el-dialog
+      v-model="editVisible"
+      width="680px"
+      align-center
+      destroy-on-close
+      :close-on-click-modal="false"
+      class="prompt-editor-dialog"
+    >
       <template #header>
         <div class="prompt-dialog-header">
-          <div class="prompt-dialog-header__title">
-            <span>{{ editingId ? '编辑提示词模板' : '新建提示词模板' }}</span>
-            <span v-if="form.title" class="prompt-dialog-header__code">{{ form.title }}</span>
+          <div class="prompt-dialog-header__left">
+            <span class="prompt-dialog-header__title">
+              {{ editingId ? '编辑提示词模板' : '新建提示词模板' }}
+            </span>
+            <span class="prompt-dialog-header__badge">{{ kindLabel(form.kind) }}</span>
           </div>
+          <span class="prompt-dialog-header__sub">支持快捷复用与分类管理</span>
         </div>
       </template>
 
-      <div class="prompt-editor">
-        <div class="prompt-section-label">基础信息</div>
-        <div class="prompt-grid">
-          <div class="prompt-field">
+      <div class="prompt-editor" @keydown.meta.enter.prevent="submit" @keydown.ctrl.enter.prevent="submit">
+        <!-- 标题 -->
+        <div class="prompt-field">
+          <div class="prompt-field__head">
             <label>标题 <em>*</em></label>
-            <el-input v-model="form.title" placeholder="如：英文催款邮件" maxlength="80" />
+            <span class="prompt-field__meta">{{ form.title.length }}/80</span>
           </div>
-          <div class="prompt-field">
+          <el-input
+            v-model="form.title"
+            placeholder="例如：英文催款邮件、商品卖点提炼"
+            maxlength="80"
+          />
+        </div>
+
+        <!-- 类型（分段选择） + 分类 -->
+        <div class="prompt-meta-row">
+          <div class="prompt-field prompt-field--kind">
             <label>类型</label>
-            <el-select v-model="form.kind" style="width: 100%">
-              <el-option label="常用片段" value="snippet" />
-              <el-option label="界面示例" value="example" />
-              <el-option label="测试用例" value="test" />
-            </el-select>
+            <div class="prompt-segmented" role="radiogroup">
+              <button
+                v-for="opt in kindOptions"
+                :key="opt.value"
+                type="button"
+                class="prompt-segmented__item"
+                :class="{ 'is-active': form.kind === opt.value }"
+                @click="form.kind = opt.value"
+              >
+                {{ opt.label }}
+              </button>
+            </div>
           </div>
-          <div class="prompt-field">
+          <div class="prompt-field prompt-field--category">
             <label>分类</label>
-            <el-input v-model="form.category" placeholder="创作 / 办公 / 开发…" />
-          </div>
-          <div class="prompt-field">
-            <label>界面示例</label>
-            <el-switch v-model="form.isExample" active-text="展示" inactive-text="隐藏" />
-          </div>
-          <div class="prompt-field prompt-field--wide">
-            <label>提示词内容 <em>*</em></label>
-            <el-input
-              v-model="form.content"
-              type="textarea"
-              :rows="10"
-              placeholder="用户可一键复用的提示词内容…"
-            />
-          </div>
-          <div class="prompt-field prompt-field--wide">
-            <label>说明</label>
-            <el-input v-model="form.description" type="textarea" :rows="2" placeholder="使用场景 / 备注" />
-          </div>
-          <div class="prompt-field prompt-field--wide">
-            <label>标签（逗号分隔）</label>
-            <el-input v-model="form.tagsText" placeholder="总结, 效率" />
+            <el-input v-model="form.category" placeholder="如：创作 / 办公 / 开发" clearable />
           </div>
         </div>
 
-        <template v-if="form.kind === 'test'">
-          <div class="prompt-section-label">
-            测试期望
-            <span class="prompt-section-hint">kind=test 时用于 Agent 自动化验证（可选）</span>
+        <!-- 提示词内容（主编辑区） -->
+        <div class="prompt-field">
+          <div class="prompt-field__head">
+            <label>提示词内容 <em>*</em></label>
+            <span class="prompt-field__meta">{{ form.content.trim().length }} 字</span>
           </div>
-          <div class="prompt-grid">
-            <div class="prompt-field prompt-field--wide">
-              <label>期望调用的工具（逗号分隔）</label>
+          <el-input
+            v-model="form.content"
+            type="textarea"
+            :autosize="{ minRows: 7, maxRows: 14 }"
+            placeholder="输入可一键复用的提示词正文…"
+            class="prompt-content-textarea"
+          />
+        </div>
+
+        <!-- 标签 -->
+        <div class="prompt-field">
+          <div class="prompt-field__head">
+            <label>标签</label>
+            <span class="prompt-field__meta">中英文逗号分隔</span>
+          </div>
+          <el-input v-model="form.tagsText" placeholder="如：总结, 效率, 电商" clearable />
+          <div v-if="parsedTags.length" class="prompt-tag-preview">
+            <span v-for="t in parsedTags" :key="t" class="prompt-tag-chip">{{ t }}</span>
+          </div>
+        </div>
+
+        <!-- 使用说明 -->
+        <div class="prompt-field">
+          <label>使用说明</label>
+          <el-input
+            v-model="form.description"
+            type="textarea"
+            :autosize="{ minRows: 2, maxRows: 4 }"
+            placeholder="可选，补充适用场景或填写备注"
+          />
+        </div>
+
+        <!-- 界面示例开关行 -->
+        <div class="prompt-toggle-row">
+          <div class="prompt-toggle-row__info">
+            <span class="prompt-toggle-row__label">展示为界面示例</span>
+            <span class="prompt-toggle-row__desc">开启后将在快捷提示词示例中优先推荐展示</span>
+          </div>
+          <el-switch v-model="form.isExample" size="small" />
+        </div>
+
+        <!-- 测试期望（仅 kind=test 显示） -->
+        <div v-if="form.kind === 'test'" class="prompt-test-card">
+          <div class="prompt-test-card__header">
+            <span>测试期望</span>
+            <span class="prompt-test-card__hint">用于 Agent 自动化验证（可选）</span>
+          </div>
+          <div class="prompt-test-card__grid">
+            <div class="prompt-field">
+              <label>期望调用的工具</label>
               <el-input v-model="form.expectToolsText" placeholder="task.create, prompt_template.list" />
             </div>
-            <div class="prompt-field prompt-field--wide">
+            <div class="prompt-field">
               <label>期望输出包含</label>
               <el-input v-model="form.expectContainsText" placeholder="已创建, 定时任务" />
             </div>
           </div>
-        </template>
+        </div>
       </div>
 
       <template #footer>
         <div class="prompt-dialog-footer">
-          <el-button @click="editVisible = false">取消</el-button>
-          <el-button type="primary" :loading="saving" @click="submit">
-            {{ editingId ? '保存修改' : '创建模板' }}
-          </el-button>
+          <span class="prompt-dialog-footer__hint">⌘ + Enter 快速保存</span>
+          <div class="prompt-dialog-footer__actions">
+            <el-button size="small" @click="editVisible = false">取消</el-button>
+            <el-button size="small" type="primary" :loading="saving" @click="submit">
+              {{ editingId ? '保存修改' : '创建模板' }}
+            </el-button>
+          </div>
         </div>
       </template>
     </el-dialog>
@@ -270,6 +326,12 @@ async function load(p = 1) {
 }
 
 // ── 编辑 ────────────────────────────────────────────────────
+const kindOptions: Array<{ label: string; value: 'snippet' | 'example' | 'test' }> = [
+  { label: '常用片段', value: 'snippet' },
+  { label: '界面示例', value: 'example' },
+  { label: '测试用例', value: 'test' },
+];
+
 const editVisible = ref(false);
 const saving = ref(false);
 const editingId = ref('');
@@ -284,6 +346,8 @@ const form = reactive({
   expectToolsText: '',
   expectContainsText: '',
 });
+
+const parsedTags = computed(() => splitList(form.tagsText));
 
 function openCreate() {
   editingId.value = '';
@@ -320,7 +384,7 @@ async function openEdit(row: AiPromptTemplateItem) {
 
 function splitList(s: string) {
   return s
-    .split(',')
+    .split(/[,，]/)
     .map((x) => x.trim())
     .filter(Boolean);
 }
@@ -450,96 +514,130 @@ onMounted(() => load(1));
 </style>
 
 <style lang="scss">
-.prompt-editor-dialog.el-dialog.is-fullscreen {
+.prompt-editor-dialog.el-dialog {
+  max-width: calc(100vw - 32px);
+  max-height: 88vh;
   display: flex !important;
   flex-direction: column !important;
   padding: 0 !important;
+  border-radius: 10px !important;
+  border: 1px solid var(--el-border-color-lighter);
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.08) !important;
   overflow: hidden !important;
   background: var(--el-bg-color-overlay) !important;
 
   .el-dialog__header {
-    padding: 14px 24px;
+    padding: 14px 20px;
     border-bottom: 1px solid var(--el-border-color-lighter);
     margin-right: 0;
   }
+
+  .el-dialog__headerbtn {
+    top: 14px;
+    right: 14px;
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    transition: background-color 0.15s ease;
+
+    &:hover {
+      background: var(--el-fill-color-light);
+    }
+  }
+
   .el-dialog__body {
     flex: 1 1 auto;
     min-height: 0;
-    overflow: hidden;
+    overflow-y: auto;
     padding: 0;
   }
+
   .el-dialog__footer {
-    padding: 12px 24px;
+    padding: 12px 20px;
     border-top: 1px solid var(--el-border-color-lighter);
+    background: var(--el-bg-color-overlay);
   }
 }
 
 .prompt-dialog-header {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  flex-direction: column;
+  gap: 2px;
+  padding-right: 28px;
 
-  &__title {
+  &__left {
     display: flex;
     align-items: center;
-    gap: 10px;
-    font-size: 16px;
+    gap: 8px;
+  }
+
+  &__title {
+    font-size: 14px;
     font-weight: 600;
+    line-height: 1.4;
     color: var(--el-text-color-primary);
   }
-  &__code {
-    font-size: 12px;
-    font-weight: 400;
-    color: var(--el-text-color-secondary);
-    padding: 2px 8px;
+
+  &__badge {
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1;
+    padding: 3px 7px;
     border-radius: 4px;
-    background: var(--el-fill-color);
+    color: var(--el-text-color-secondary);
+    background: var(--el-fill-color-light);
+    border: 1px solid var(--el-border-color-lighter);
+  }
+
+  &__sub {
+    font-size: 12px;
+    color: var(--el-text-color-secondary);
   }
 }
 
 .prompt-editor {
-  height: 100%;
-  overflow-y: auto;
-  padding: 8px 24px 24px;
-}
-
-.prompt-section-label {
   display: flex;
-  align-items: baseline;
-  gap: 10px;
-  margin: 18px 0 12px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--el-border-color-lighter);
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--el-text-color-primary);
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 20px 20px;
 
-  &:first-child {
-    margin-top: 4px;
+  .el-input__wrapper {
+    border-radius: 6px;
+    box-shadow: 0 0 0 1px var(--el-border-color) inset;
+  }
+
+  .el-textarea__inner {
+    border-radius: 6px;
+    font-size: 13px;
+    line-height: 1.6;
+    padding: 8px 11px;
   }
 }
 
-.prompt-section-hint {
-  font-size: 12px;
-  font-weight: 400;
-  color: var(--el-text-color-secondary);
-}
-
-.prompt-grid {
+.prompt-meta-row {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px 16px;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
 }
 
 .prompt-field {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 6px;
   min-width: 0;
 
-  > label {
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  label {
     font-size: 12px;
-    color: var(--el-text-color-secondary);
+    font-weight: 500;
+    color: var(--el-text-color-regular);
 
     em {
       color: var(--el-color-danger);
@@ -547,14 +645,154 @@ onMounted(() => load(1));
     }
   }
 
-  &--wide {
-    grid-column: 1 / -1;
+  &__meta {
+    font-size: 11px;
+    color: var(--el-text-color-placeholder);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.prompt-segmented {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+  padding: 3px;
+  border-radius: 7px;
+  background: var(--el-fill-color-light);
+  border: 1px solid var(--el-border-color-lighter);
+
+  &__item {
+    height: 26px;
+    border: 1px solid transparent;
+    border-radius: 5px;
+    background: transparent;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--el-text-color-secondary);
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+
+    &:hover {
+      color: var(--el-text-color-primary);
+    }
+
+    &.is-active {
+      background: var(--el-bg-color);
+      color: var(--el-text-color-primary);
+      border-color: var(--el-border-color-lighter);
+    }
+  }
+}
+
+.prompt-content-textarea {
+  .el-textarea__inner {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "PingFang SC", sans-serif;
+    background: var(--el-fill-color-blank);
+  }
+}
+
+.prompt-tag-preview {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 2px;
+}
+
+.prompt-tag-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 4px;
+  font-size: 11px;
+  color: var(--el-text-color-secondary);
+  background: var(--el-fill-color-light);
+  border: 1px solid var(--el-border-color-lighter);
+}
+
+.prompt-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--el-border-color-lighter);
+  background: var(--el-fill-color-extra-light);
+
+  &__info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  &__label {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--el-text-color-primary);
+  }
+
+  &__desc {
+    font-size: 11px;
+    color: var(--el-text-color-secondary);
+  }
+}
+
+.prompt-test-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 8px;
+  border: 1px solid var(--el-border-color-lighter);
+  background: var(--el-fill-color-extra-light);
+
+  &__header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--el-text-color-primary);
+  }
+
+  &__hint {
+    font-size: 11px;
+    font-weight: 400;
+    color: var(--el-text-color-secondary);
+  }
+
+  &__grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
   }
 }
 
 .prompt-dialog-footer {
   display: flex;
-  justify-content: flex-end;
-  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+
+  &__hint {
+    font-size: 11px;
+    color: var(--el-text-color-placeholder);
+  }
+
+  &__actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+}
+
+@media (max-width: 640px) {
+  .prompt-meta-row,
+  .prompt-test-card__grid {
+    grid-template-columns: 1fr;
+  }
 }
 </style>
