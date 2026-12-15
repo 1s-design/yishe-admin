@@ -284,9 +284,13 @@ export function updateCropReviewConfig(data: { plans: any[] }) {
 /**
  * 图片裁剪审核：批量创建裁剪任务
  */
+export type CropPlanMode = 'rect' | 'circle' | 'rotate'
+
 export interface CropConfigPlan {
   key: string
   label?: string
+  mode?: CropPlanMode
+  rotate?: 0 | 90 | 180 | 270
   aspectRatio: number
   width?: number
   height?: number
@@ -311,6 +315,8 @@ export function createCropTasks(data: {
  */
 export interface OccupiedCropEntry {
   aspectRatio: number
+  mode?: CropPlanMode
+  rotate?: number
   source: 'related' | 'pending'
   materialId?: string
   materialName?: string

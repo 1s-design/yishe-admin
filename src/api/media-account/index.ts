@@ -84,3 +84,54 @@ export const getMediaAccountExecutionEnvironments = (platform?: string) => {
     params: platform ? { platform } : undefined,
   })
 }
+
+export interface MediaAccountProfileHealth {
+  profileId: string
+  profileName: string
+  clientId: string | null
+  machineCode: string | null
+  online: boolean
+  isLoggedIn: boolean | null
+  status: 'healthy' | 'login_expired' | 'login_unknown' | 'client_offline'
+  message: string
+}
+
+export interface MediaAccountHealthItem {
+  accountId: number
+  accountName: string
+  platform: string
+  platformLabel: string
+  enabled: boolean
+  healthStatus: 'healthy' | 'warning' | 'unhealthy'
+  summaryMessage: string
+  profiles: MediaAccountProfileHealth[]
+}
+
+export interface MediaAccountHealthReport {
+  checkedAt: string
+  total: number
+  healthyCount: number
+  warningCount: number
+  unhealthyCount: number
+  notified: boolean
+  alerts: Array<{
+    accountId: number
+    accountName: string
+    platform: string
+    platformLabel: string
+    severity: 'error' | 'warning'
+    reason: string
+  }>
+  items: MediaAccountHealthItem[]
+}
+
+export const checkMediaAccountsHealth = (data?: {
+  platform?: string
+  accountIds?: number[]
+  notifyOnAlert?: boolean
+}): Promise<MediaAccountHealthReport> => {
+  return request.post({
+    url: '/media-account/health-check',
+    data: data || {},
+  })
+}

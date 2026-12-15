@@ -22,7 +22,23 @@
                   />
                 </el-select>
                 <el-button size="small" type="primary" @click="openDialog()">新增媒体账号</el-button>
+                <el-button size="small" :loading="healthLoading" @click="handleCheckHealth(false)">健康巡检</el-button>
+                <el-button
+                  v-if="healthReport && healthReport.alerts.length > 0"
+                  size="small"
+                  type="warning"
+                  plain
+                  :loading="healthLoading"
+                  @click="handleCheckHealth(true)"
+                >
+                  推送异常告警 ({{ healthReport.alerts.length }})
+                </el-button>
                 <el-button size="small" @click="getList">刷新</el-button>
+                <div v-if="healthReport" class="health-summary-strip">
+                  <span class="health-pill health-pill--ok">健康 {{ healthReport.healthyCount }}</span>
+                  <span v-if="healthReport.warningCount" class="health-pill health-pill--warn">需关注 {{ healthReport.warningCount }}</span>
+                  <span v-if="healthReport.unhealthyCount" class="health-pill health-pill--err">异常 {{ healthReport.unhealthyCount }}</span>
+                </div>
                 <el-button
                   size="small"
                   type="danger"
@@ -64,6 +80,35 @@
                   >
                     {{ row.enabled ? '启用' : '停用' }}
                   </el-tag>
+                </template>
+
+                <template #healthSlot="{ row }">
+                  <el-tooltip
+                    v-if="healthMap[row.id]"
+                    :content="healthMap[row.id].summaryMessage"
+                    placement="top"
+                  >
+                    <el-tag
+                      size="small"
+                      effect="plain"
+                      :type="
+                        healthMap[row.id].healthStatus === 'healthy'
+                          ? 'success'
+                          : healthMap[row.id].healthStatus === 'warning'
+                            ? 'warning'
+                            : 'danger'
+                      "
+                    >
+                      {{
+                        healthMap[row.id].healthStatus === 'healthy'
+                          ? '已登录'
+                          : healthMap[row.id].healthStatus === 'warning'
+                            ? '待确认'
+                            : '异常/离线'
+                      }}
+                    </el-tag>
+                  </el-tooltip>
+                  <span v-else class="text-xs text-[var(--el-text-color-secondary)]">未巡检</span>
                 </template>
 
                 <template #executionSlot="{ row }">
@@ -138,9 +183,12 @@ import { buildOperationColumn, buildTimeColumn, commonGridOptions } from '@/comm
 import {
   MEDIA_PLATFORM_OPTIONS,
   batchDeleteMediaAccount,
+  checkMediaAccountsHealth,
   deleteMediaAccount,
   getMediaAccountList,
   updateMediaAccount,
+  type MediaAccountHealthItem,
+  type MediaAccountHealthReport,
   type MediaAccountItem,
 } from '@/api/media-account'
 import MediaAccountDialog from './components/MediaAccountDialog.vue'
@@ -149,6 +197,9 @@ import ListPageLayout from '@/components/ListPageLayout/index.vue'
 import { useWindowSize } from '@vueuse/core'
 
 const loading = ref(false)
+const healthLoading = ref(false)
+const healthReport = ref<MediaAccountHealthReport | null>(null)
+const healthMap = ref<Record<number, MediaAccountHealthItem>>({})
 const list = ref<MediaAccountItem[]>([])
 const platformFilter = ref<string>('')
 const dialogRef = ref()
@@ -174,6 +225,7 @@ const gridOptions = ref({
     { title: '平台', field: 'platform', width: 100, slots: { default: 'platformSlot' } },
     { title: '平台标识', field: 'platformAccountId', minWidth: 130, showOverflow: 'tooltip' },
     { title: '状态', field: 'enabled', width: 84, slots: { default: 'enabledSlot' } },
+    { title: '登录态健康', field: 'healthStatus', width: 104, slots: { default: 'healthSlot' } },
     { title: '绑定执行环境', field: 'executionProfiles', minWidth: 260, slots: { default: 'executionSlot' } },
     { title: '定位备注', field: 'remark', minWidth: 200, showOverflow: 'tooltip' },
     { ...buildTimeColumn('创建时间', 'createTime', 170), slots: { default: 'createTimeSlot' } },
@@ -195,6 +247,33 @@ const getList = async () => {
     selectedIds.value = []
   } finally {
     loading.value = false
+  }
+}
+
+const handleCheckHealth = async (notifyOnAlert = false) => {
+  healthLoading.value = true
+  try {
+    const report = await checkMediaAccountsHealth({
+      platform: platformFilter.value || undefined,
+      notifyOnAlert,
+    })
+    healthReport.value = report
+    const nextMap: Record<number, MediaAccountHealthItem> = {}
+    for (const item of report?.items || []) {
+      nextMap[item.accountId] = item
+    }
+    healthMap.value = nextMap
+    if (notifyOnAlert && report.notified) {
+      ElMessage.success('已推送账号异常告警通知')
+    } else if (report.unhealthyCount > 0 || report.warningCount > 0) {
+      ElMessage.warning(
+        `巡检完成：健康 ${report.healthyCount}，需关注 ${report.warningCount}，异常 ${report.unhealthyCount}`,
+      )
+    } else {
+      ElMessage.success(`巡检完成：全部 ${report.healthyCount} 个启用账号状态正常`)
+    }
+  } finally {
+    healthLoading.value = false
   }
 }
 
@@ -285,5 +364,40 @@ onMounted(() => {
   font-size: 12px;
   color: var(--el-text-color-secondary);
   cursor: default;
+}
+
+.health-summary-strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 4px;
+}
+
+.health-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  border: 1px solid var(--el-border-color-lighter);
+}
+
+.health-pill--ok {
+  color: var(--el-color-success);
+  background: var(--el-color-success-light-9);
+  border-color: var(--el-color-success-light-7);
+}
+
+.health-pill--warn {
+  color: var(--el-color-warning);
+  background: var(--el-color-warning-light-9);
+  border-color: var(--el-color-warning-light-7);
+}
+
+.health-pill--err {
+  color: var(--el-color-danger);
+  background: var(--el-color-danger-light-9);
+  border-color: var(--el-color-danger-light-7);
 }
 </style>

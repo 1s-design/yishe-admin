@@ -1313,6 +1313,15 @@ const remainingRouter: AppRouteRecordRaw[] = [
         },
       },
       {
+        path: "media-content",
+        component: () => import("@/views/media-content/index.vue"),
+        name: "MediaContentIndex",
+        meta: {
+          title: "内容生产工单",
+          order: 4.9,
+        },
+      },
+      {
         path: "queue",
         component: () => import("@/views/system/queue/index.vue"),
         name: "SystemQueue",

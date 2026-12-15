@@ -397,6 +397,15 @@
             <span class="pqr__info-name" :title="current.name || ''">
               {{ current.name || `素材 #${current.id}` }}
             </span>
+            <button
+              v-if="current.id"
+              type="button"
+              class="pqr__info-pill pqr__info-pill--copyable"
+              :title="`点击复制素材 ID：${current.id}`"
+              @click="copyMaterialId(current.id, $event)"
+            >
+              <span>ID: {{ current.id }}</span>
+            </button>
             <span class="pqr__info-pill pqr__info-pill--highlight">
               <span>{{ dimensionText }}</span>
             </span>
@@ -2052,6 +2061,29 @@ async function copyConfigName(item: MatchedPublishConfigItem) {
   }
 }
 
+async function copyMaterialId(id: string | number | null | undefined, event?: MouseEvent) {
+  ;(event?.currentTarget as HTMLElement | null)?.blur?.()
+  const text = String(id ?? '').trim()
+  if (!text) return
+  try {
+    if (navigator?.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text)
+    } else {
+      const ta = document.createElement('textarea')
+      ta.value = text
+      ta.style.position = 'fixed'
+      ta.style.opacity = '0'
+      document.body.appendChild(ta)
+      ta.select()
+      document.execCommand('copy')
+      document.body.removeChild(ta)
+    }
+    ElMessage.success({ message: `已复制素材 ID：${text}`, duration: 1200, grouping: true })
+  } catch {
+    ElMessage.error('复制失败，请手动划选复制')
+  }
+}
+
 function toggleConfig(id: string) {
   selectionTouched = true
   const idx = selectedConfigIds.value.indexOf(id)
@@ -3176,6 +3208,21 @@ function platformPrefix(item: MatchedPublishConfigItem): string {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  &--copyable {
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    max-width: 240px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition: color 0.15s ease;
+
+    &:hover {
+      color: var(--el-color-primary);
+    }
   }
 }
 

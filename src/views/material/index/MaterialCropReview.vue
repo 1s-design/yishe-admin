@@ -8,13 +8,25 @@
             <el-icon class="mr-1"><Crop /></el-icon>
             图片裁剪审核
           </span>
+          <div class="mcr__mode-tabs" role="tablist">
+            <button
+              v-for="tab in REVIEW_MODE_TABS"
+              :key="tab.value"
+              type="button"
+              class="mcr__mode-tab"
+              :class="{ 'is-active': reviewMode === tab.value }"
+              @click="switchReviewMode(tab.value)"
+            >
+              {{ tab.label }}
+            </button>
+          </div>
           <span v-if="queue.length" class="mcr__progress">
             {{ currentIndex + 1 }} / {{ queue.length }}
           </span>
-          <span class="mcr__tip">选择满意的裁剪方案，确认后交由客户端裁切入库</span>
+          <span class="mcr__tip">{{ reviewModeTip }}</span>
         </div>
         <div class="mcr__top-right">
-          <el-button size="small" @click="openConfigDrawer">
+          <el-button v-if="reviewMode === 'rect'" size="small" @click="openConfigDrawer">
             <el-icon class="mr-1"><Setting /></el-icon>
             裁剪配置
           </el-button>
@@ -64,18 +76,18 @@
           <section class="mcr__plans">
             <div class="mcr__section-label mcr__section-label--plans">
               <span>
-                裁剪预览 · 已选 {{ selectedKeys.size }} / {{ selectablePlans.length }} 个可选方案
+                {{ reviewModeHeading }} · 已选 {{ selectedKeys.size }} / {{ selectablePlans.length }} 个可选方案
               </span>
               <span v-if="occupiedCount > 0" class="mcr__occupied-summary">
-                已有/裁剪中 {{ occupiedCount }} 个
+                已有/处理中 {{ occupiedCount }} 个
               </span>
             </div>
-            <div v-if="!enabledPlans.length" class="mcr__empty-plans">
+            <div v-if="!activePlans.length" class="mcr__empty-plans">
               {{ plans.length ? '所有裁剪方案都已停用，请在「裁剪配置」中启用' : '还没有裁剪方案，点击右上角「裁剪配置」添加宽高比' }}
             </div>
             <div class="mcr__plan-grid">
               <div
-                v-for="plan in enabledPlans"
+                v-for="plan in activePlans"
                 :key="plan.key"
                 class="mcr__plan-card"
                 :class="{
@@ -88,7 +100,7 @@
                 @click="togglePlan(plan.key)"
               >
                 <span
-                  v-if="getCropMetrics(plan)"
+                  v-if="(plan.mode || 'rect') !== 'rotate' && getCropMetrics(plan)"
                   class="mcr__crop-ratio"
                   :class="`mcr__crop-ratio--${getCropMetrics(plan)!.level}`"
                   :title="getCropMetrics(plan)!.tooltip"
@@ -104,19 +116,26 @@
                       : 'mcr__plan-badge--pending'
                   "
                 >
-                  {{ getOccupiedInfo(plan)?.source === 'related' ? '已有此尺寸' : '裁剪中' }}
+                  {{ getOccupiedInfo(plan)?.source === 'related' ? '已有此变体' : '处理中' }}
                 </span>
                 <div v-else class="mcr__plan-check">
                   <el-icon v-if="selectedKeys.has(plan.key)"><Check /></el-icon>
                 </div>
                 <div class="mcr__plan-preview-wrap">
-                  <!-- 按目标比例精确算出预览框像素尺寸，图片 object-fit:cover 居中；
-                       与客户端 sharp cover 裁剪逻辑一致，所见即所得 -->
+                  <!-- 按模式精确渲染预览框（比例裁剪 / 旋转 90°180°270° / 圆形透明 PNG），与客户端 sharp 产出一致 -->
                   <div
                     class="mcr__plan-preview"
-                    :style="previewBoxStyle(plan.aspectRatio)"
+                    :class="{
+                      'is-circle': plan.mode === 'circle',
+                      'is-rotate': plan.mode === 'rotate',
+                    }"
+                    :style="planPreviewBoxStyle(plan)"
                   >
-                    <img :src="sourceUrl" class="mcr__plan-preview-img" />
+                    <img
+                      :src="sourceUrl"
+                      class="mcr__plan-preview-img"
+                      :style="planPreviewImgStyle(plan)"
+                    />
                   </div>
                 </div>
                 <div class="mcr__plan-label">{{ plan.label || ratioLabel(plan.aspectRatio) }}</div>
@@ -125,10 +144,13 @@
                     <span v-if="getOccupiedInfo(plan)?.width && getOccupiedInfo(plan)?.height">
                       已有 {{ getOccupiedInfo(plan)?.width }}×{{ getOccupiedInfo(plan)?.height }}
                     </span>
-                    <span v-else>已有同比例关联图</span>
+                    <span v-else>已有同类关联图</span>
                   </template>
                   <template v-else-if="getOccupiedInfo(plan)?.source === 'pending'">
                     队列处理中，不可重复选
+                  </template>
+                  <template v-else-if="plan.mode === 'rotate' || plan.mode === 'circle'">
+                    {{ planModeMetaText(plan) }}
                   </template>
                   <template v-else>
                     比例 {{ ratioLabel(plan.aspectRatio) }}
@@ -499,6 +521,42 @@ const activeFilterCount = computed(() => {
   return n
 })
 
+// 审核模式：比例裁剪（现有） / 旋转审核（90°/180°/270° 生成关联图） / 圆形裁剪（透明 PNG 生成关联图）
+const REVIEW_MODE_TABS: Array<{ value: 'rect' | 'rotate' | 'circle'; label: string }> = [
+  { value: 'rect', label: '比例裁剪' },
+  { value: 'rotate', label: '旋转审核' },
+  { value: 'circle', label: '圆形裁剪' },
+]
+const reviewMode = ref<'rect' | 'rotate' | 'circle'>('rect')
+
+const ROTATE_PLANS: CropConfigPlan[] = [
+  { key: 'rotate_90', label: '旋转 90°', mode: 'rotate', rotate: 90, aspectRatio: 1, enabled: true },
+  { key: 'rotate_180', label: '旋转 180°', mode: 'rotate', rotate: 180, aspectRatio: 1, enabled: true },
+  { key: 'rotate_270', label: '旋转 270°', mode: 'rotate', rotate: 270, aspectRatio: 1, enabled: true },
+]
+
+const CIRCLE_PLANS: CropConfigPlan[] = [
+  { key: 'circle_0', label: '正圆 1:1', mode: 'circle', rotate: 0, aspectRatio: 1, enabled: true },
+]
+
+const reviewModeHeading = computed(() => {
+  if (reviewMode.value === 'rotate') return '旋转预览'
+  if (reviewMode.value === 'circle') return '圆形裁剪预览'
+  return '裁剪预览'
+})
+
+const reviewModeTip = computed(() => {
+  if (reviewMode.value === 'rotate') return '勾选 90°/180°/270° 旋转方向，确认后由客户端生成新关联图'
+  if (reviewMode.value === 'circle') return '勾选圆形裁剪方案，确认后由客户端裁切透明 PNG 关联图'
+  return '选择满意的裁剪方案，确认后交由客户端裁切入库'
+})
+
+function switchReviewMode(mode: 'rect' | 'rotate' | 'circle') {
+  if (reviewMode.value === mode) return
+  reviewMode.value = mode
+  syncSelectableSelection()
+}
+
 // 裁剪方案
 const plans = ref<CropConfigPlan[]>([])
 const selectedKeys = ref<Set<string>>(new Set())
@@ -510,6 +568,12 @@ function isPlanEnabled(plan: CropConfigPlan): boolean {
 }
 
 const enabledPlans = computed(() => plans.value.filter(isPlanEnabled))
+
+const activePlans = computed<CropConfigPlan[]>(() => {
+  if (reviewMode.value === 'rotate') return ROTATE_PLANS
+  if (reviewMode.value === 'circle') return CIRCLE_PLANS
+  return enabledPlans.value
+})
 
 // ==================== 防重复裁剪：已存在关联图 / 进行中裁剪任务 ====================
 const RATIO_MATCH_TOLERANCE = 0.02
@@ -523,6 +587,31 @@ function isRatioMatched(a: number, b: number): boolean {
   return Math.abs(ra - rb) / Math.max(ra, rb) <= RATIO_MATCH_TOLERANCE
 }
 
+function normalizePlanMode(raw: any): 'rect' | 'circle' | 'rotate' {
+  const m = String(raw || '').trim().toLowerCase()
+  if (m === 'circle' || m === 'rotate') return m
+  return 'rect'
+}
+
+function normalizePlanRotate(raw: any): 0 | 90 | 180 | 270 {
+  const n = ((Math.round(Number(raw) || 0) % 360) + 360) % 360
+  if (n === 90 || n === 180 || n === 270) return n
+  return 0
+}
+
+function isEntrySameVariant(
+  entry: { mode?: string; rotate?: number; aspectRatio?: number },
+  plan: { mode?: string; rotate?: number; aspectRatio?: number }
+): boolean {
+  const modeA = normalizePlanMode(entry?.mode)
+  const modeB = normalizePlanMode(plan?.mode)
+  if (modeA !== modeB) return false
+  const rotA = normalizePlanRotate(entry?.rotate)
+  const rotB = normalizePlanRotate(plan?.rotate)
+  if (modeA === 'rotate' || modeA === 'circle') return rotA === rotB
+  return rotA === rotB && isRatioMatched(Number(entry?.aspectRatio || 0), Number(plan?.aspectRatio || 0))
+}
+
 const currentOccupiedList = computed<OccupiedCropEntry[]>(() => {
   const id = String(current.value?.id || '')
   return id ? occupiedMap.value[id] || [] : []
@@ -531,16 +620,15 @@ const currentOccupiedList = computed<OccupiedCropEntry[]>(() => {
 function getOccupiedInfo(plan: CropConfigPlan): OccupiedCropEntry | null {
   const list = currentOccupiedList.value
   if (!list.length) return null
-  const ratio = Number(plan?.aspectRatio || 0)
   const key = String(plan?.key || '')
   const relatedHit = list.find(
-    (e) => e.source === 'related' && isRatioMatched(e.aspectRatio, ratio)
+    (e) => e.source === 'related' && isEntrySameVariant(e, plan)
   )
   if (relatedHit) return relatedHit
   const pendingHit = list.find(
     (e) =>
       e.source === 'pending' &&
-      ((key && e.configKey === key) || isRatioMatched(e.aspectRatio, ratio))
+      ((key && e.configKey === key) || isEntrySameVariant(e, plan))
   )
   return pendingHit || null
 }
@@ -552,21 +640,32 @@ function occupiedTooltip(plan: CropConfigPlan): string {
     const dim = info.width && info.height ? ` (${info.width}×${info.height})` : ''
     const name = info.materialName ? `：${info.materialName}` : ''
     const idText = info.materialId ? ` [ID: ${info.materialId}]` : ''
-    return `已有同比例关联图${name}${dim}${idText}，不可重复裁剪`
+    return `已有同类关联图${name}${dim}${idText}，不可重复生成`
   }
-  return '该尺寸已在裁剪队列中处理，不可重复选择'
+  return '该方案已在客户端队列中处理，不可重复选择'
 }
 
 const selectablePlans = computed(() =>
-  enabledPlans.value.filter((plan) => !getOccupiedInfo(plan))
+  activePlans.value.filter((plan) => !getOccupiedInfo(plan))
 )
 
 const occupiedCount = computed(() =>
-  enabledPlans.value.length - selectablePlans.value.length
+  activePlans.value.length - selectablePlans.value.length
 )
 
-/** 根据当前图的可选方案同步默认勾选（只勾未占用的方案） */
+/** 根据当前模式与可选方案同步默认勾选 */
 function syncSelectableSelection() {
+  if (reviewMode.value === 'rotate') {
+    // 旋转通常只挑 1~2 个合适方向，默认不勾选，按 1/2/3 或点击秒选
+    selectedKeys.value = new Set()
+    return
+  }
+  if (reviewMode.value === 'circle') {
+    // 圆形裁剪默认只预选 0° 正圆（若未占用）
+    const normalCircle = selectablePlans.value.find((p) => p.key === 'circle_0')
+    selectedKeys.value = normalCircle ? new Set([normalCircle.key]) : new Set()
+    return
+  }
   selectedKeys.value = new Set(selectablePlans.value.map((p) => p.key))
 }
 
@@ -614,7 +713,7 @@ const taskStats = ref<{ total: number; completed: number; processing: number; fa
 
 // 选中态用普通对象驱动响应式（Set 需触发视图更新）
 function togglePlan(key: string) {
-  const plan = plans.value.find((p) => p.key === key)
+  const plan = activePlans.value.find((p) => p.key === key)
   if (!plan || !isPlanEnabled(plan) || getOccupiedInfo(plan)) return
   const next = new Set(selectedKeys.value)
   if (next.has(key)) next.delete(key)
@@ -650,6 +749,85 @@ function previewBoxStyle(ratio: number, stageW = PREVIEW_STAGE_W, stageH = PREVI
     width: `${Math.round(w)}px`,
     height: `${Math.round(h)}px`,
   };
+}
+
+function getSourceDims(): { width: number; height: number } | null {
+  if (loadedSourceDims.value?.width && loadedSourceDims.value?.height) {
+    return loadedSourceDims.value
+  }
+  const w = Number(current.value?.width || 0)
+  const h = Number(current.value?.height || 0)
+  return w > 0 && h > 0 ? { width: w, height: h } : null
+}
+
+function calcPreviewBoxDims(plan: CropConfigPlan): { w: number; h: number } {
+  if (plan.mode === 'circle') {
+    const side = Math.min(PREVIEW_STAGE_W, PREVIEW_STAGE_H)
+    return { w: side, h: side }
+  }
+  let ratio = Number(plan.aspectRatio) > 0 ? Number(plan.aspectRatio) : 1
+  if (plan.mode === 'rotate') {
+    const dims = getSourceDims()
+    if (dims) {
+      const deg = normalizePlanRotate(plan.rotate)
+      ratio = deg === 90 || deg === 270 ? dims.height / dims.width : dims.width / dims.height
+    }
+  }
+  let w = PREVIEW_STAGE_W
+  let h = w / ratio
+  if (h > PREVIEW_STAGE_H) {
+    h = PREVIEW_STAGE_H
+    w = h * ratio
+  }
+  return { w: Math.round(w), h: Math.round(h) }
+}
+
+function planPreviewBoxStyle(plan: CropConfigPlan): Record<string, string> {
+  const { w, h } = calcPreviewBoxDims(plan)
+  return {
+    width: `${w}px`,
+    height: `${h}px`,
+    borderRadius: plan.mode === 'circle' ? '50%' : '2px',
+  }
+}
+
+function planPreviewImgStyle(plan: CropConfigPlan): Record<string, string> {
+  const deg = normalizePlanRotate(plan.rotate)
+  if (!deg) return {}
+  if (plan.mode === 'rotate' && (deg === 90 || deg === 270)) {
+    const { w, h } = calcPreviewBoxDims(plan)
+    return {
+      position: 'absolute',
+      top: '50%',
+      left: '50%',
+      width: `${h}px`,
+      height: `${w}px`,
+      transform: `translate(-50%, -50%) rotate(${deg}deg)`,
+      objectFit: 'contain',
+    }
+  }
+  return {
+    transform: `rotate(${deg}deg)`,
+  }
+}
+
+function planModeMetaText(plan: CropConfigPlan): string {
+  const dims = getSourceDims()
+  const deg = normalizePlanRotate(plan.rotate)
+  if (plan.mode === 'rotate') {
+    if (dims) {
+      const outW = deg === 90 || deg === 270 ? dims.height : dims.width
+      const outH = deg === 90 || deg === 270 ? dims.width : dims.height
+      return `${outW} × ${outH} · 顺时针 ${deg}°`
+    }
+    return `顺时针旋转 ${deg}° · 生成关联图`
+  }
+  if (plan.mode === 'circle') {
+    const side = dims ? Math.min(dims.width, dims.height) : 0
+    const dimStr = side > 0 ? `${side} × ${side}` : '1:1'
+    return deg > 0 ? `${dimStr} · 旋转${deg}° 透明PNG` : `${dimStr} · 透明 PNG`
+  }
+  return ''
 }
 
 const loadedSourceDims = ref<{ width: number; height: number } | null>(null)
@@ -956,10 +1134,12 @@ async function confirmCrop() {
     const createdCount = Number(data?.count ?? selectedPlans.length)
     const skippedCount = Number(data?.skippedCount || 0)
 
-    // 乐观标记本次提交的方案为「裁剪中」，切回上一张时立即禁止重复选
+    // 乐观标记本次提交的方案为「处理中」，切回上一张时立即禁止重复选
     const prevOccupied = occupiedMap.value[origId] || []
     const addedPending: OccupiedCropEntry[] = selectedPlans.map((p) => ({
-      aspectRatio: Number(p.aspectRatio),
+      aspectRatio: Number(p.aspectRatio) || 1,
+      mode: normalizePlanMode(p.mode),
+      rotate: normalizePlanRotate(p.rotate),
       source: 'pending',
       configKey: p.key,
       label: p.label || '',
@@ -1016,7 +1196,7 @@ function handleKeydown(e: KeyboardEvent) {
     void confirmCrop()
   } else if (/^[1-9]$/.test(e.key)) {
     const idx = Number(e.key) - 1
-    const plan = enabledPlans.value[idx]
+    const plan = activePlans.value[idx]
     if (plan && !getOccupiedInfo(plan)) {
       e.preventDefault()
       togglePlan(plan.key)
@@ -1150,6 +1330,41 @@ onBeforeUnmount(() => {
       display: flex;
       align-items: center;
       gap: 14px;
+
+      .mcr__mode-tabs {
+        display: inline-flex;
+        align-items: center;
+        padding: 2px;
+        border-radius: 7px;
+        background: color-mix(in srgb, var(--mcr-border) 55%, transparent);
+        border: 1px solid var(--mcr-border);
+        gap: 2px;
+      }
+
+      .mcr__mode-tab {
+        appearance: none;
+        border: none;
+        background: transparent;
+        color: var(--mcr-muted);
+        font-size: 12px;
+        font-weight: 500;
+        padding: 4px 10px;
+        border-radius: 5px;
+        cursor: pointer;
+        line-height: 1.3;
+        transition: background-color 0.14s ease, color 0.14s ease;
+
+        &:hover {
+          color: var(--mcr-fg);
+        }
+
+        &.is-active {
+          background: var(--mcr-card-bg);
+          color: var(--el-color-primary);
+          font-weight: 600;
+          box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+        }
+      }
     }
     .mcr__title {
       font-size: 16px;
@@ -1393,9 +1608,13 @@ onBeforeUnmount(() => {
       background: repeating-conic-gradient(var(--mcr-checker-1) 0% 25%, var(--mcr-checker-2) 0% 50%) 50% / 16px 16px;
     }
     .mcr__plan-preview {
+      position: relative;
       flex: none;
       overflow: hidden;
       border-radius: 2px;
+      &.is-circle {
+        box-shadow: 0 0 0 1px color-mix(in srgb, var(--mcr-border) 90%, transparent);
+      }
     }
     .mcr__plan-preview-img {
       display: block;

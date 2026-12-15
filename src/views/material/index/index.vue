@@ -2277,42 +2277,48 @@
                         :loading="operationCommandLoadingId === String(row.id)">{{ t('material.operation') }}</el-button>
                       <template #dropdown>
                         <div class="op-menu" @click.stop>
-                          <!-- 内容相关（仅管理员） -->
+                          <!-- 高频直出 -->
+                          <div class="op-menu-item" @click.stop="handleOperationCommand('crop-rotate', row)">
+                            <span class="op-menu-label">快速裁剪 / 旋转</span>
+                          </div>
+                          <div v-if="!visualSimilarSearchDisabled" class="op-menu-item"
+                            @click.stop="handleOperationCommand('find-similar', row)">
+                            <span class="op-menu-label">{{ t('material.findSimilarImages') }}</span>
+                          </div>
+                          <div class="op-menu-item" @click.stop="handleOperationCommand('ai-generate', row)">
+                            <span class="op-menu-label">{{ t('material.aiAutoGenerateContent') }}</span>
+                          </div>
+
+                          <div class="op-divider"></div>
+
+                          <!-- 下载 -->
                           <div class="op-menu-item has-submenu" @mouseenter="handleSubmenuEnter"
                             @mouseleave="handleSubmenuLeave">
+                            <span class="op-menu-label">{{ t('material.download') }}</span>
                             <el-icon class="op-menu-arrow">
-                              <ArrowLeft />
+                              <ArrowRight />
                             </el-icon>
-                            <span class="op-menu-label">{{ t('material.contentRelated') }}</span>
-                            <div class="op-submenu" data-submenu="content" @mouseenter="handleSubmenuKeepVisible"
+                            <div class="op-submenu" data-submenu="download" @mouseenter="handleSubmenuKeepVisible"
                               @mouseleave="handleSubmenuHide">
-                              <div class="op-submenu-item" @click.stop="handleOperationCommand('ai-generate', row)">
-                                {{ t('material.aiAutoGenerateContent') }}
+                              <div class="op-submenu-item" @click.stop="handleOperationCommand('download', row)">
+                                原名下载
                               </div>
-                              <div class="op-submenu-item"
-                                @click.stop="handleOperationCommand('generate-image-info', row)">
-                                {{ t('material.generateImageInfo') }}
+                              <div class="op-submenu-item" @click.stop="handleOperationCommand('download-by-code', row)">
+                                按编码下载
                               </div>
-                              <div class="op-submenu-item" @click.stop="handleOperationCommand('story-script', row)">
-                                {{ t('material.generateStoryScript') }}
-                              </div>
-                              <div class="op-submenu-item" @click.stop="handleOperationCommand('view-meta', row)">
-                                {{ t('material.viewMetaData') }}
-                              </div>
-                              <div class="op-submenu-item"
-                                @click.stop="handleOperationCommand('manage-related-images', row)">
-                                {{ t('material.manageRelatedImages') }}
+                              <div class="op-submenu-item" @click.stop="handleOperationCommand('download-custom', row)">
+                                自定义名称下载
                               </div>
                             </div>
                           </div>
 
-                          <!-- 制作操作 -->
+                          <!-- 套图与处理 -->
                           <div class="op-menu-item has-submenu" @mouseenter="handleSubmenuEnter"
                             @mouseleave="handleSubmenuLeave">
+                            <span class="op-menu-label">套图与处理</span>
                             <el-icon class="op-menu-arrow">
-                              <ArrowLeft />
+                              <ArrowRight />
                             </el-icon>
-                            <span class="op-menu-label">{{ t('material.make') }}</span>
                             <div class="op-submenu" data-submenu="design" @mouseenter="handleSubmenuKeepVisible"
                               @mouseleave="handleSubmenuHide">
                               <div class="op-submenu-item" @click.stop="handleOperationCommand('create-ps-set', row)">
@@ -2321,115 +2327,25 @@
                               <div class="op-submenu-item" @click.stop="handleOperationCommand('view-ps-sets', row)">
                                 {{ t('material.viewMaterialPsSets') }}
                               </div>
-                            </div>
-                          </div>
-
-                          <!-- 图片操作 -->
-                          <div class="op-menu-item has-submenu" @mouseenter="handleSubmenuEnter"
-                            @mouseleave="handleSubmenuLeave">
-                            <el-icon class="op-menu-arrow">
-                              <ArrowLeft />
-                            </el-icon>
-                            <span class="op-menu-label">{{ t('material.imageOperations') }}</span>
-                            <div class="op-submenu" data-submenu="image" @mouseenter="handleSubmenuKeepVisible"
-                              @mouseleave="handleSubmenuHide">
-                              <div class="op-submenu-item" @click.stop="handleOperationCommand('download', row)">
-                                {{ t('material.download') }}
-                              </div>
-                              <div class="op-submenu-item" @click.stop="handleOperationCommand('download-by-code', row)">
-                                按编码下载
-                              </div>
-                              <div class="op-submenu-item" @click.stop="handleOperationCommand('download-custom', row)">
-                                自定义名称下载
-                              </div>
-                              <div class="op-submenu-item"
-                                @click.stop="handleOperationCommand('download-rotated-90', row)">
-                                {{ t('material.downloadRotated90') }}
-                              </div>
                               <div v-if="isAdmin" class="op-submenu-item"
-                                @click.stop="handleOperationCommand('copy', row)">
-                                {{ t('material.copy') }}
-                              </div>
-                              <div class="op-submenu-item" @click.stop="handleOperationCommand('copy-origin-url', row)">
-                                {{ t('material.copyOriginUrl') }}
-                              </div>
-                              <div v-if="!visualSimilarSearchDisabled" class="op-submenu-item"
-                                @click.stop="handleOperationCommand('find-similar', row)">
-                                {{ t('material.findSimilarImages') }}
-                              </div>
-                              <div class="op-submenu-item"
-                                @click.stop="handleOperationCommand('view-publish-usage', row)">
-                                {{ t('material.viewPublishBinding') }}
-                              </div>
-                              <div v-if="isAdmin && (row.suffix || '').toLowerCase() === 'png'" class="op-submenu-item"
-                                @click.stop="handleOperationCommand('trim-png', row)">
-                                {{ t('material.generateNoBlankPng') }}
-                              </div>
-                              <div v-if="isAdmin && (row.suffix || '').toLowerCase() === 'svg'" class="op-submenu-item"
-                                @click.stop="handleOperationCommand('svg-to-png', row)">
-                                {{ t('material.svgToPng') }}
-                              </div>
-                            </div>
-                          </div>
-
-                          <div class="op-menu-item has-submenu" @mouseenter="handleSubmenuEnter"
-                            @mouseleave="handleSubmenuLeave">
-                            <el-icon class="op-menu-arrow">
-                              <ArrowLeft />
-                            </el-icon>
-                            <span class="op-menu-label">{{ t('material.ownershipOperations') }}</span>
-                            <div class="op-submenu" data-submenu="ownership" @mouseenter="handleSubmenuKeepVisible"
-                              @mouseleave="handleSubmenuHide">
-                              <div class="op-submenu-item" @click.stop="handleOperationCommand('share-to-user', row)">
-                                {{ t('material.share') }}
-                              </div>
-                              <div class="op-submenu-item" @click.stop="handleOperationCommand('copy-to-user', row)">
-                                {{ t('material.copyCopy') }}
-                              </div>
-                              <div class="op-submenu-item" @click.stop="handleOperationCommand('move-to-user', row)">
-                                {{ t('material.transferAll') }}
-                              </div>
-                              <div class="op-submenu-item" @click.stop="handleOperationCommand('view-shared', row)">
-                                {{ t('material.viewShare') }}
-                              </div>
-                            </div>
-                          </div>
-
-                          <!-- 图片裂变和视频制作 -->
-                          <div class="op-menu-item has-submenu" @mouseenter="handleSubmenuEnter"
-                            @mouseleave="handleSubmenuLeave">
-                            <el-icon class="op-menu-arrow">
-                              <ArrowLeft />
-                            </el-icon>
-                            <span class="op-menu-label">{{ t('material.makeTools') }}</span>
-                            <div class="op-submenu" data-submenu="production" @mouseenter="handleSubmenuKeepVisible"
-                              @mouseleave="handleSubmenuHide">
-                              <div class="op-submenu-item" @click.stop="handleOperationCommand('image-process', row)">
+                                @click.stop="handleOperationCommand('image-process', row)">
                                 {{ t('material.imageProcess') }}
                               </div>
-                              <div class="op-submenu-item" @click.stop="handleOperationCommand('image-split', row)">
-                                {{ t('material.imageSplit') }}
-                              </div>
-                              <div class="op-submenu-item"
-                                @click.stop="handleOperationCommand('video-production', row)">
-                                {{ t('material.videoProduction') }}
+                              <div v-if="isAdmin" class="op-submenu-item"
+                                @click.stop="handleOperationCommand('image-split', row)">
+                                图片裂变
                               </div>
                             </div>
                           </div>
 
                           <div class="op-divider"></div>
                           <div class="op-menu-item" @click.stop="handleOperationCommand('view-detail', row)">
-                            <span class="op-menu-arrow-placeholder"></span>
                             <span class="op-menu-label">{{ t('material.viewDetail') }}</span>
                           </div>
-
-                          <div class="op-divider"></div>
                           <div class="op-menu-item" @click.stop="handleOperationCommand('edit', row)">
-                            <span class="op-menu-arrow-placeholder"></span>
                             <span class="op-menu-label">{{ t('material.edit') }}</span>
                           </div>
                           <div class="op-menu-item danger" @click.stop="handleOperationCommand('delete', row)">
-                            <span class="op-menu-arrow-placeholder"></span>
                             <span class="op-menu-label">{{ t('material.delete') }}</span>
                           </div>
                         </div>
@@ -3556,7 +3472,6 @@ import {
   Close,
   More,
   ArrowRight,
-  ArrowLeft,
   Edit,
   Picture,
   UploadFilled,
@@ -5007,6 +4922,16 @@ function openCropReview(inheritFilters = false) {
     return;
   }
   cropReviewItems.value = list;
+  cropReviewVisible.value = true;
+}
+
+/** 从列表操作列对单张图片直接打开快速裁剪/旋转弹窗 */
+function openSingleRowCropReview(row: any) {
+  if (!row?.id) return;
+  closeReviewDropdowns();
+  cropReviewInheritFilters.value = false;
+  cropReviewInitialFilters.value = {};
+  cropReviewItems.value = [row];
   cropReviewVisible.value = true;
 }
 
@@ -8560,6 +8485,9 @@ async function handleOperationCommand(command: string, row: any) {
       case "manage-related-images":
         relatedImageDialogRef.value?.open(row);
         break;
+      case "crop-rotate":
+        openSingleRowCropReview(row);
+        break;
       case "image-process":
         openImageProcessingWorkbench(row, "process");
         break;
@@ -8778,6 +8706,13 @@ function closeOperationDropdown(rowId?: string) {
 }
 
 // 处理子菜单显示和定位
+function hideSubmenuEl(sm: HTMLElement) {
+  sm.classList.remove("is-open");
+  sm.style.opacity = "0";
+  sm.style.visibility = "hidden";
+  sm.style.pointerEvents = "none";
+}
+
 function handleSubmenuEnter(event: MouseEvent) {
   const menuItem = event.currentTarget as HTMLElement;
   if (!menuItem) return;
@@ -8789,9 +8724,7 @@ function handleSubmenuEnter(event: MouseEvent) {
   const allSubmenus = document.querySelectorAll(".op-submenu") as NodeListOf<HTMLElement>;
   allSubmenus.forEach((sm) => {
     if (sm !== submenu) {
-      sm.style.opacity = "0";
-      sm.style.visibility = "hidden";
-      sm.style.pointerEvents = "none";
+      hideSubmenuEl(sm);
     }
   });
 
@@ -8801,65 +8734,55 @@ function handleSubmenuEnter(event: MouseEvent) {
     submenuHideTimer = null;
   }
 
-  // 获取菜单项的位置（使用 getBoundingClientRect 获取相对于视口的位置）
+  // 获取菜单项相对视口的位置
   const menuItemRect = menuItem.getBoundingClientRect();
 
-  // 临时显示子菜单到屏幕外以获取其真实尺寸
-  submenu.style.position = "fixed";
-  submenu.style.left = "-9999px";
-  submenu.style.top = "0";
-  submenu.style.right = "auto"; // 清除可能存在的 right 属性
-  submenu.style.opacity = "1";
-  submenu.style.visibility = "visible";
-  submenu.style.transform = "none";
+  // 先探测 position: fixed 的真实包含块原点（祖先 .el-popper 若带 transform 会成为包含块）
+  submenu.style.setProperty("position", "fixed", "important");
+  submenu.style.setProperty("right", "auto", "important");
+  submenu.style.setProperty("left", "0px", "important");
+  submenu.style.setProperty("top", "0px", "important");
+  submenu.style.setProperty("transform", "none", "important");
+  submenu.style.opacity = "0";
+  submenu.style.visibility = "hidden";
   submenu.style.pointerEvents = "none";
 
-  // 强制重排以获取真实尺寸
   void submenu.offsetWidth;
-
-  // 获取子菜单的尺寸
-  const submenuWidth = submenu.offsetWidth || 160; // 如果没有获取到，使用默认值 160px
-  const submenuHeight = submenu.offsetHeight;
+  const probeRect = submenu.getBoundingClientRect();
+  const originLeft = probeRect.left;
+  const originTop = probeRect.top;
+  const submenuWidth = submenu.offsetWidth || 140;
+  const submenuHeight = submenu.offsetHeight || 120;
 
   const viewportWidth = window.innerWidth;
   const viewportHeight = window.innerHeight;
+  const gap = 4;
 
-  // 计算子菜单的位置（优先右侧，空间不足则左侧）
-  let left = menuItemRect.right + 4;
-  let top = menuItemRect.top;
+  // 计算子菜单的目标视口坐标（优先右侧，空间不足则左侧）
+  let targetLeft = menuItemRect.right + gap;
+  let targetTop = menuItemRect.top - 5;
 
-  // 检查右侧是否有足够空间
-  if (left + submenuWidth > viewportWidth - 10) {
-    // 如果右侧空间不足，显示在左侧
-    left = menuItemRect.left - submenuWidth - 4;
-    // 确保不会超出屏幕左边界
-    if (left < 10) {
-      left = 10;
+  if (targetLeft + submenuWidth > viewportWidth - 10) {
+    targetLeft = menuItemRect.left - submenuWidth - gap;
+    if (targetLeft < 10) {
+      targetLeft = 10;
     }
   }
 
-  // 检查底部是否有足够空间，如果不够则向上调整
-  if (top + submenuHeight > viewportHeight - 10) {
-    top = Math.max(10, viewportHeight - submenuHeight - 10);
+  if (targetTop + submenuHeight > viewportHeight - 10) {
+    targetTop = Math.max(10, viewportHeight - submenuHeight - 10);
+  }
+  if (targetTop < 10) {
+    targetTop = 10;
   }
 
-  // 确保顶部不会超出屏幕
-  if (top < 10) {
-    top = 10;
-  }
-
-  // 设置子菜单的最终位置和样式
-  // 使用 setProperty 并设置 important 标志，确保位置不被 CSS 覆盖
-  submenu.style.setProperty("right", "auto", "important");
-  submenu.style.setProperty("left", `${left}px`, "important");
-  submenu.style.setProperty("top", `${top}px`, "important");
+  // 扣除包含块偏移，确保在带 transform 的 el-popper 内也能精准贴合
+  submenu.style.setProperty("left", `${targetLeft - originLeft}px`, "important");
+  submenu.style.setProperty("top", `${targetTop - originTop}px`, "important");
+  submenu.classList.add("is-open");
   submenu.style.opacity = "1";
   submenu.style.visibility = "visible";
-  submenu.style.transform = "translateX(0)";
   submenu.style.pointerEvents = "auto";
-
-  // 确保位置设置生效，强制重排
-  void submenu.offsetWidth;
 }
 
 function handleSubmenuLeave(event: MouseEvent) {
@@ -8869,25 +8792,16 @@ function handleSubmenuLeave(event: MouseEvent) {
   const submenu = menuItem.querySelector(".op-submenu") as HTMLElement;
   if (!submenu) return;
 
-  // 清除之前的定时器
   if (submenuHideTimer) {
     clearTimeout(submenuHideTimer);
   }
 
-  // 延迟隐藏，允许鼠标移动到子菜单
   submenuHideTimer = setTimeout(() => {
-    // 检查鼠标是否仍在子菜单上
-    const elementUnderMouse = document.elementFromPoint(event.clientX, event.clientY);
-    const isHovering =
-      elementUnderMouse?.closest(".op-submenu") === submenu ||
-      elementUnderMouse?.closest(".has-submenu") === menuItem;
-
+    const isHovering = submenu.matches(":hover") || menuItem.matches(":hover");
     if (!isHovering) {
-      submenu.style.opacity = "0";
-      submenu.style.visibility = "hidden";
-      submenu.style.pointerEvents = "none";
+      hideSubmenuEl(submenu);
     }
-  }, 200);
+  }, 160);
 }
 
 // 保持子菜单可见
@@ -8895,23 +8809,19 @@ function handleSubmenuKeepVisible(event: MouseEvent) {
   const submenu = event.currentTarget as HTMLElement;
   if (!submenu) return;
 
-  // 先隐藏所有其他子菜单
   const allSubmenus = document.querySelectorAll(".op-submenu") as NodeListOf<HTMLElement>;
   allSubmenus.forEach((sm) => {
     if (sm !== submenu) {
-      sm.style.opacity = "0";
-      sm.style.visibility = "hidden";
-      sm.style.pointerEvents = "none";
+      hideSubmenuEl(sm);
     }
   });
 
-  // 清除隐藏定时器
   if (submenuHideTimer) {
     clearTimeout(submenuHideTimer);
     submenuHideTimer = null;
   }
 
-  // 确保子菜单可见
+  submenu.classList.add("is-open");
   submenu.style.opacity = "1";
   submenu.style.visibility = "visible";
   submenu.style.pointerEvents = "auto";
@@ -8921,13 +8831,18 @@ function handleSubmenuKeepVisible(event: MouseEvent) {
 function handleSubmenuHide(event: MouseEvent) {
   const submenu = event.currentTarget as HTMLElement;
   if (!submenu) return;
+  const menuItem = submenu.closest(".has-submenu") as HTMLElement | null;
 
-  // 延迟隐藏
+  if (submenuHideTimer) {
+    clearTimeout(submenuHideTimer);
+  }
+
   submenuHideTimer = setTimeout(() => {
-    submenu.style.opacity = "0";
-    submenu.style.visibility = "hidden";
-    submenu.style.pointerEvents = "none";
-  }, 200);
+    const isHovering = submenu.matches(":hover") || Boolean(menuItem?.matches(":hover"));
+    if (!isHovering) {
+      hideSubmenuEl(submenu);
+    }
+  }, 160);
 }
 
 // 复制文本到剪贴板
@@ -11217,6 +11132,7 @@ body:has(.mcr) .material-tool-dropdown {
 .op-menu {
   min-width: 136px;
   padding: 5px;
+  overflow: visible !important;
   background: var(--el-bg-color-overlay);
   border-radius: 8px;
 }
@@ -11239,7 +11155,8 @@ body:has(.mcr) .material-tool-dropdown {
 
 .op-menu-item {
   position: relative;
-  gap: 8px;
+  justify-content: space-between;
+  gap: 10px;
   padding: 7px 10px;
   font-size: 13px;
   line-height: 1.45;
@@ -11265,13 +11182,11 @@ body:has(.mcr) .material-tool-dropdown {
   background: color-mix(in srgb, var(--el-color-danger) 8%, transparent);
 }
 
-.op-menu-arrow,
-.op-menu-arrow-placeholder {
-  width: 14px;
-  flex: 0 0 14px;
-}
-
 .op-menu-arrow {
+  width: 14px;
+  margin-left: auto;
+  flex: 0 0 14px;
+  font-size: 12px;
   color: var(--el-text-color-placeholder);
   transition:
     color 0.14s ease,
@@ -11280,7 +11195,7 @@ body:has(.mcr) .material-tool-dropdown {
 
 .op-menu-item.has-submenu:hover .op-menu-arrow {
   color: var(--el-color-primary);
-  transform: translateX(-2px);
+  transform: translateX(2px);
 }
 
 .op-menu-label {
@@ -11294,6 +11209,12 @@ body:has(.mcr) .material-tool-dropdown {
   height: 1px;
   margin: 5px 4px;
   background: var(--el-border-color-lighter);
+}
+
+.op-menu-item.has-submenu:hover .op-submenu:not(.is-open) {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
 }
 
 .op-submenu {
@@ -11312,6 +11233,7 @@ body:has(.mcr) .material-tool-dropdown {
   opacity: 0;
   visibility: hidden;
   box-shadow: var(--el-box-shadow-light);
+  transition: opacity 0.14s ease;
 }
 
 .op-submenu-item {
