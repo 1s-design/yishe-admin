@@ -3286,7 +3286,7 @@ export default {
     skuVendorProductPlaceholder: 'Bind Vendor Product',
     skuPddGroupPrice: 'Group Price',
     skuPddGroupPricePlaceholder: 'Group Price',
-    psdImageIndexesInvalid: 'Invalid image index format, use e.g. 1, 1,3, 2-5 or random(1,3,5)',
+    psdImageIndexesInvalid: 'Invalid image index format, use e.g. 1, 1,3, 2-5, random(1,3,5) or shuffle(1-3)',
     appendImageTip: 'Allows appending custom images to existing product main images',
     auxiliaryTemplateParse: 'Auxiliary Template Parse',
     avoidWords: 'Forbidden / Avoid Words',

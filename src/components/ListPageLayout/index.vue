@@ -51,8 +51,8 @@ const hasSidebar = computed(() => Boolean(slots.sidebar));
   display: flex;
   min-height: 0;
   flex-direction: column;
-  gap: 18px;
-  padding: 20px;
+  gap: 10px;
+  padding: 12px;
   box-sizing: border-box;
 }
 
@@ -66,7 +66,7 @@ const hasSidebar = computed(() => Boolean(slots.sidebar));
 .list-page-layout__body {
   display: flex;
   min-height: 0;
-  gap: 18px;
+  gap: 12px;
   align-items: stretch;
 }
 
@@ -83,7 +83,7 @@ const hasSidebar = computed(() => Boolean(slots.sidebar));
   min-height: 0;
   flex: 1;
   flex-direction: column;
-  gap: 16px;
+  gap: 10px;
 }
 
 .list-page-layout__table {
@@ -98,8 +98,8 @@ const hasSidebar = computed(() => Boolean(slots.sidebar));
 
 @media (width <= 1024px) {
   .list-page-layout {
-    padding: 16px;
-    gap: 16px;
+    padding: 10px;
+    gap: 10px;
   }
 
   .list-page-layout.has-sidebar .list-page-layout__body {
@@ -114,12 +114,12 @@ const hasSidebar = computed(() => Boolean(slots.sidebar));
 
 @media (width <= 768px) {
   .list-page-layout {
-    padding: 12px;
-    gap: 12px;
+    padding: 8px;
+    gap: 8px;
   }
 
   .list-page-layout__main {
-    gap: 12px;
+    gap: 8px;
   }
 
   .list-page-layout__pagination {
@@ -129,8 +129,8 @@ const hasSidebar = computed(() => Boolean(slots.sidebar));
 
 @media (width <= 480px) {
   .list-page-layout {
-    padding: 10px;
-    gap: 10px;
+    padding: 6px;
+    gap: 8px;
   }
 }
 </style>

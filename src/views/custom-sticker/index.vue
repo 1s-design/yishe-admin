@@ -277,7 +277,7 @@
                   <el-dropdown trigger="click" @command="(command) => handleOperation(command, row)">
                     <el-button type="primary" link size="small">操作</el-button>
                     <template #dropdown>
-                      <el-dropdown-menu>
+                      <el-dropdown-menu class="operation-menu-compact">
                         <el-dropdown-item command="toggleTemplate">
                           <el-icon><Star /></el-icon>{{ row.isTemplate ? '取消模板标记' : '标记为模板' }}
                         </el-dropdown-item>

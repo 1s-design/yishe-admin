@@ -36,9 +36,9 @@ export const taobaoPlatformConfig: PlatformConfig = {
       key: 'psdImageIndexes',
       label: '套图图片序号',
       type: 'input',
-      placeholder: '留空使用全部，例如：1, 1,3, 2-5, random(1,3,5)',
+      placeholder: '留空使用全部，例如：1, 1-3, shuffle(1-3), random(1,3,5)',
       span: 24,
-      tooltip: '支持：序号 1、多选 1,3、范围 2-5、随机 random(1,3,5)，逗号组合'
+      tooltip: '支持点选快捷配置，或手填：单张 1、范围 2-5、打乱 shuffle(1-3)、抽1张 random(1,3,5)'
     },
     {
       key: 'appendImageUrls',

@@ -106,7 +106,7 @@
                     >
                       <el-button type="primary" link size="small">操作</el-button>
                       <template #dropdown>
-                        <el-dropdown-menu>
+                        <el-dropdown-menu class="operation-menu-compact">
                           <el-dropdown-item command="detail">
                             <el-icon><View /></el-icon>
                             <span>查看详情</span>

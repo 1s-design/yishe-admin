@@ -28,7 +28,181 @@ export function normalizePsdImageIndexes(input: unknown): string {
   return String(input || '')
     .trim()
     .replace(/，/g, ',')
+    .replace(/（/g, '(')
+    .replace(/）/g, ')')
     .replace(/\s+/g, '')
+}
+
+export function splitPsdImageIndexSegments(normalized: string): string[] | null {
+  if (!normalized) {
+    return []
+  }
+
+  const segments: string[] = []
+  let current = ''
+  let depth = 0
+
+  for (let i = 0; i < normalized.length; i += 1) {
+    const ch = normalized[i]
+    if (ch === '(') {
+      depth += 1
+      current += ch
+    } else if (ch === ')') {
+      depth -= 1
+      if (depth < 0) {
+        return null
+      }
+      current += ch
+    } else if (ch === ',' && depth === 0) {
+      if (!current) {
+        return null
+      }
+      segments.push(current)
+      current = ''
+    } else {
+      current += ch
+    }
+  }
+
+  if (depth !== 0 || !current) {
+    return null
+  }
+  segments.push(current)
+  return segments
+}
+
+export function expandPsdImageIndexPool(poolRaw: string): number[] | null {
+  const tokens = poolRaw.split(',')
+  if (!tokens.length) {
+    return null
+  }
+
+  const pool: number[] = []
+  for (const token of tokens) {
+    if (!token) {
+      return null
+    }
+    if (/^\d+$/.test(token)) {
+      const value = Number(token)
+      if (value <= 0) {
+        return null
+      }
+      pool.push(value)
+      continue
+    }
+    const rangeMatch = token.match(/^(\d+)-(\d+)$/)
+    if (rangeMatch) {
+      const start = Number(rangeMatch[1])
+      const end = Number(rangeMatch[2])
+      if (start <= 0 || end < start || end - start > 100) {
+        return null
+      }
+      for (let idx = start; idx <= end; idx += 1) {
+        pool.push(idx)
+      }
+      continue
+    }
+    return null
+  }
+
+  return pool.length > 0 ? pool : null
+}
+
+/** 将有序或无序正整数列表压缩为紧凑表达式，例如 [1,2,3] -> "1-3"，[1,3,5] -> "1,3,5" */
+export function compactPsdImageIndexNumbers(numbers: number[]): string {
+  const uniqueSorted = Array.from(
+    new Set(numbers.filter((n) => Number.isInteger(n) && n > 0))
+  ).sort((a, b) => a - b)
+
+  if (!uniqueSorted.length) return ''
+
+  const parts: string[] = []
+  let start = uniqueSorted[0]
+  let prev = uniqueSorted[0]
+
+  for (let i = 1; i <= uniqueSorted.length; i += 1) {
+    const curr = uniqueSorted[i]
+    if (curr === prev + 1) {
+      prev = curr
+      continue
+    }
+    if (prev - start >= 2) {
+      parts.push(`${start}-${prev}`)
+    } else if (prev === start + 1) {
+      parts.push(`${start},${prev}`)
+    } else {
+      parts.push(`${start}`)
+    }
+    start = curr
+    prev = curr
+  }
+
+  return parts.join(',')
+}
+
+export type ParsedPsdImageIndexSegment = {
+  raw: string
+  type: 'single' | 'range' | 'random' | 'shuffle'
+  label: string
+  pool: number[]
+}
+
+export function inspectPsdImageIndexSegments(input: unknown): ParsedPsdImageIndexSegment[] {
+  const normalized = normalizePsdImageIndexes(input)
+  const segments = splitPsdImageIndexSegments(normalized)
+  if (!segments) return []
+
+  const items: ParsedPsdImageIndexSegment[] = []
+  for (const segment of segments) {
+    if (/^\d+$/.test(segment)) {
+      const idx = Number(segment)
+      if (idx > 0) {
+        items.push({ raw: segment, type: 'single', label: `固定 第${idx}张`, pool: [idx] })
+      }
+      continue
+    }
+
+    const rangeMatch = segment.match(/^(\d+)-(\d+)$/)
+    if (rangeMatch) {
+      const start = Number(rangeMatch[1])
+      const end = Number(rangeMatch[2])
+      if (start > 0 && end >= start && end - start <= 100) {
+        const pool: number[] = []
+        for (let i = start; i <= end; i += 1) pool.push(i)
+        items.push({ raw: segment, type: 'range', label: `按序 第${start}~${end}张`, pool })
+      }
+      continue
+    }
+
+    const randomMatch = segment.match(/^random\(([^()]+)\)$/i)
+    if (randomMatch) {
+      const pool = expandPsdImageIndexPool(randomMatch[1])
+      if (pool && pool.length > 0) {
+        items.push({
+          raw: segment,
+          type: 'random',
+          label: `随机抽1张 (${randomMatch[1]})`,
+          pool,
+        })
+      }
+      continue
+    }
+
+    const shuffleMatch = segment.match(/^shuffle\(([^()]+)\)$/i)
+    if (shuffleMatch) {
+      const pool = expandPsdImageIndexPool(shuffleMatch[1])
+      if (pool && pool.length > 0) {
+        items.push({
+          raw: segment,
+          type: 'shuffle',
+          label: `随机打乱 (${shuffleMatch[1]})`,
+          pool: Array.from(new Set(pool)),
+        })
+      }
+    }
+  }
+
+  return items
 }
 
 export function validatePsdImageIndexes(input: unknown): boolean {
@@ -37,31 +211,35 @@ export function validatePsdImageIndexes(input: unknown): boolean {
     return true
   }
 
-  return normalized
-    .split(',')
-    .filter(Boolean)
-    .every((segment) => {
-      if (/^\d+$/.test(segment)) {
-        return Number(segment) > 0
-      }
+  const segments = splitPsdImageIndexSegments(normalized)
+  if (!segments || segments.length === 0) {
+    return false
+  }
 
-      const rangeMatch = segment.match(/^(\d+)-(\d+)$/)
-      if (rangeMatch) {
-        const start = Number(rangeMatch[1])
-        const end = Number(rangeMatch[2])
-        return start > 0 && end >= start
-      }
+  return segments.every((segment) => {
+    if (/^\d+$/.test(segment)) {
+      return Number(segment) > 0
+    }
 
-      const randomMatch = segment.match(/^random\((\d+(?:,\d+)*)\)$/)
-      if (randomMatch) {
-        return randomMatch[1]
-          .split(',')
-          .filter(Boolean)
-          .every((n) => /^\d+$/.test(n) && Number(n) > 0)
-      }
+    const rangeMatch = segment.match(/^(\d+)-(\d+)$/)
+    if (rangeMatch) {
+      const start = Number(rangeMatch[1])
+      const end = Number(rangeMatch[2])
+      return start > 0 && end >= start && end - start <= 100
+    }
 
-      return false
-    })
+    const randomMatch = segment.match(/^random\(([^()]+)\)$/i)
+    if (randomMatch) {
+      return expandPsdImageIndexPool(randomMatch[1]) !== null
+    }
+
+    const shuffleMatch = segment.match(/^shuffle\(([^()]+)\)$/i)
+    if (shuffleMatch) {
+      return expandPsdImageIndexPool(shuffleMatch[1]) !== null
+    }
+
+    return false
+  })
 }
 
 export function parsePsdImageIndexes(input: unknown): number[] {
@@ -70,45 +248,57 @@ export function parsePsdImageIndexes(input: unknown): number[] {
     return []
   }
 
+  const segments = splitPsdImageIndexSegments(normalized)
+  if (!segments) {
+    return []
+  }
+
   const indexes: number[] = []
-  normalized
-    .split(',')
-    .filter(Boolean)
-    .forEach((segment) => {
-      if (/^\d+$/.test(segment)) {
-        const index = Number(segment)
-        if (index > 0) {
-          indexes.push(index)
-        }
+  segments.forEach((segment) => {
+    if (/^\d+$/.test(segment)) {
+      const index = Number(segment)
+      if (index > 0) {
+        indexes.push(index)
+      }
+      return
+    }
+
+    const rangeMatch = segment.match(/^(\d+)-(\d+)$/)
+    if (rangeMatch) {
+      const start = Number(rangeMatch[1])
+      const end = Number(rangeMatch[2])
+      if (start <= 0 || end < start || end - start > 100) {
         return
       }
-
-      const rangeMatch = segment.match(/^(\d+)-(\d+)$/)
-      if (rangeMatch) {
-        const start = Number(rangeMatch[1])
-        const end = Number(rangeMatch[2])
-        if (start <= 0 || end < start) {
-          return
-        }
-        for (let index = start; index <= end; index += 1) {
-          indexes.push(index)
-        }
-        return
+      for (let index = start; index <= end; index += 1) {
+        indexes.push(index)
       }
+      return
+    }
 
-      const randomMatch = segment.match(/^random\((\d+(?:,\d+)*)\)$/)
-      if (randomMatch) {
-        const pool = randomMatch[1]
-          .split(',')
-          .filter(Boolean)
-          .map((n) => Number(n))
-          .filter((n) => n > 0)
-        if (pool.length > 0) {
-          const picked = pool[Math.floor(Math.random() * pool.length)]
-          indexes.push(picked)
-        }
+    const randomMatch = segment.match(/^random\(([^()]+)\)$/i)
+    if (randomMatch) {
+      const pool = expandPsdImageIndexPool(randomMatch[1])
+      if (pool && pool.length > 0) {
+        const picked = pool[Math.floor(Math.random() * pool.length)]
+        indexes.push(picked)
       }
-    })
+      return
+    }
+
+    const shuffleMatch = segment.match(/^shuffle\(([^()]+)\)$/i)
+    if (shuffleMatch) {
+      const pool = expandPsdImageIndexPool(shuffleMatch[1])
+      if (pool && pool.length > 0) {
+        const uniquePool = Array.from(new Set(pool))
+        for (let i = uniquePool.length - 1; i > 0; i -= 1) {
+          const j = Math.floor(Math.random() * (i + 1))
+          ;[uniquePool[i], uniquePool[j]] = [uniquePool[j], uniquePool[i]]
+        }
+        indexes.push(...uniquePool)
+      }
+    }
+  })
 
   return indexes
 }

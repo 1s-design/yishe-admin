@@ -272,19 +272,20 @@ html.light {
 .vxe-grid .vxe-body--column {
   border-right: none !important;
   border-left: none !important;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.03) !important;
+  border-bottom: 1px solid var(--ui-border-subtle, rgba(255, 255, 255, 0.04)) !important;
   padding: 4px 10px !important;
-  font-size: 11.5px !important;
+  font-size: 12px !important;
   color: var(--el-text-color-primary, #e2e8f0) !important;
   vertical-align: middle !important;
   background-color: transparent !important;
+  user-select: text;
 }
 
 html.light {
   .vxe-table .vxe-body--column,
   .vxe-grid .vxe-body--column {
-    border-bottom: 1px solid rgba(0, 0, 0, 0.03) !important;
-    color: #1e293b !important;
+    border-bottom: 1px solid var(--ui-border-subtle, rgba(15, 23, 42, 0.05)) !important;
+    color: var(--el-text-color-primary, #0f172a) !important;
   }
 }
 
@@ -475,24 +476,14 @@ html.light {
 .vxe-pager--num-btn,
 .vxe-pager--jump-prev,
 .vxe-pager--jump-next {
-  border-radius: 5px !important;
-  border: 1px solid rgba(255, 255, 255, 0.06) !important;
+  border-radius: var(--ui-radius-sm, 6px) !important;
+  border: 1px solid var(--ep-cover-border-color, rgba(255, 255, 255, 0.09)) !important;
   background-color: transparent !important;
   color: var(--el-text-color-regular) !important;
   min-width: 28px !important;
   height: 28px !important;
   margin: 0 2px !important;
   font-size: 11px !important;
-}
-
-html.light {
-  .vxe-pager--prev-btn,
-  .vxe-pager--next-btn,
-  .vxe-pager--num-btn,
-  .vxe-pager--jump-prev,
-  .vxe-pager--jump-next {
-    border: 1px solid rgba(0, 0, 0, 0.06) !important;
-  }
 }
 
 .vxe-pager--num-btn.is--active {

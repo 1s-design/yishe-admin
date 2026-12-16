@@ -104,7 +104,7 @@
                     <el-dropdown trigger="click" @command="(cmd: string) => handleRowCommand(cmd, row)">
                       <el-button link type="primary">操作</el-button>
                       <template #dropdown>
-                        <el-dropdown-menu>
+                        <el-dropdown-menu class="operation-menu-compact">
                           <el-dropdown-item command="preview">预览 Prompt</el-dropdown-item>
                           <el-dropdown-item command="edit">编辑</el-dropdown-item>
                           <el-dropdown-item command="copy">复制</el-dropdown-item>

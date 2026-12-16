@@ -282,7 +282,7 @@
                         操作<el-icon class="el-icon--right"><Icon icon="ep:arrow-down" /></el-icon>
                       </el-button>
                       <template #dropdown>
-                        <el-dropdown-menu>
+                        <el-dropdown-menu class="operation-menu-compact">
                           <el-dropdown-item command="detail">查看详情</el-dropdown-item>
                           <el-dropdown-item
                             v-if="row.status === 'failed' || row.status === 'partial'"

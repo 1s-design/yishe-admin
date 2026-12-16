@@ -37,6 +37,8 @@ import {
 import { psdTemplateApi } from "@/api/psdTemplate";
 import { getPromptList } from "@/api/prompt";
 import TemuProductTemplateInspector from "./components/platform-inspectors/TemuProductTemplateInspector.vue";
+import PsdImageIndexesEditor from "./components/PsdImageIndexesEditor.vue";
+import { validatePsdImageIndexes } from "./task-types/publish-product/platform-handlers/shared";
 import { useI18n } from "@/hooks/web/useI18n";
 
 const { t } = useI18n();
@@ -600,34 +602,7 @@ const psdImageIndexesValidation = computed(() => {
   if (!value) {
     return { hasError: false };
   }
-  const normalized = value
-    .replace(/，/g, ",")
-    .replace(/（/g, "(")
-    .replace(/）/g, ")")
-    .replace(/\s+/g, "");
-  const valid = normalized
-    .split(",")
-    .filter(Boolean)
-    .every((segment) => {
-      if (/^\d+$/.test(segment)) {
-        return Number(segment) > 0;
-      }
-      const rangeMatch = segment.match(/^(\d+)-(\d+)$/);
-      if (rangeMatch) {
-        const start = Number(rangeMatch[1]);
-        const end = Number(rangeMatch[2]);
-        return start > 0 && end >= start;
-      }
-      const randomMatch = segment.match(/^random\((\d+(?:,\d+)*)\)$/);
-      if (randomMatch) {
-        return randomMatch[1]
-          .split(",")
-          .filter(Boolean)
-          .every((n) => /^\d+$/.test(n) && Number(n) > 0);
-      }
-      return false;
-    });
-  return { hasError: !valid };
+  return { hasError: !validatePsdImageIndexes(value) };
 });
 
 function getPsdImageIndexesError(fieldKey: string) {
@@ -2442,25 +2417,14 @@ onMounted(() => {
                 v-if="platformPsdImageIndexesField"
                 :label="platformPsdImageIndexesField.label"
                 :required="platformPsdImageIndexesField.required"
+                class="publish-config-form-item--stacked"
               >
-                <div class="publish-config-input-row">
-                  <el-input
-                    v-model="platformConfigData.psdImageIndexes"
-                    :placeholder="platformPsdImageIndexesField.placeholder"
-                  />
-                  <span
-                    v-if="platformPsdImageIndexesField.tooltip"
-                    class="publish-config-input-tip"
-                  >
-                    {{ platformPsdImageIndexesField.tooltip }}
-                  </span>
-                </div>
-                <div
-                  v-if="getPsdImageIndexesError('psdImageIndexes')"
-                  class="publish-config-field-error"
-                >
-                  {{ getPsdImageIndexesError('psdImageIndexes') }}
-                </div>
+                <PsdImageIndexesEditor
+                  v-model="platformConfigData.psdImageIndexes"
+                  :placeholder="platformPsdImageIndexesField.placeholder"
+                  :tooltip="platformPsdImageIndexesField.tooltip"
+                  :error-text="getPsdImageIndexesError('psdImageIndexes')"
+                />
               </el-form-item>
               <el-form-item
                 v-if="platformAppendImageUrlsField"

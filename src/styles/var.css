@@ -1,68 +1,89 @@
 :root,
 html.light {
   color-scheme: light;
-  --app-font-family-sans: "Noto Sans SC","Microsoft YaHei","SimHei", "Heiti SC", "STHeiti",
-    "Source Han Sans SC",
-    "PingFang SC", sans-serif;
+  --app-font-family-sans: "Inter", "Noto Sans SC", "PingFang SC", "Microsoft YaHei",
+    "Source Han Sans SC", -apple-system, BlinkMacSystemFont, sans-serif;
   --el-font-family: var(--app-font-family-sans);
 
-  --login-bg-color: #f3f7fd;
+  /* 统一极简扁平设计 Token（Linear / Vercel 扁平质感 + Squircle 顺滑圆角） */
+  --ui-radius-xs: 6px;
+  --ui-radius-sm: 9px;
+  --ui-radius-md: 12px;
+  --ui-radius-lg: 16px;
+  --ui-control-height-sm: 28px;
+  --ui-control-height: 32px;
+  --ui-control-height-lg: 36px;
+  --ui-font-xs: 11.5px;
+  --ui-font-sm: 12.5px;
+  --ui-font-md: 13px;
+  --ui-font-lg: 14px;
+  --ui-border-subtle: rgba(15, 23, 42, 0.06);
+  --ui-border-default: rgba(15, 23, 42, 0.11);
+  --ui-border-strong: rgba(15, 23, 42, 0.18);
+  --ui-surface-canvas: #f8fafc;
+  --ui-surface-panel: #ffffff;
+  --ui-surface-muted: #f8fafc;
+  --ui-surface-hover: #f1f5f9;
+  --ui-surface-active: #e2e8f0;
+  --ui-shadow-none: none;
+  --ui-shadow-popover: 0 4px 14px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --ui-motion-fast: 0.14s ease;
 
-  /* 全局白天模式 (Light Mode) 高对比度文本色彩 - 加深字体颜色 */
-  --el-text-color-primary: #020617;
-  --el-text-color-regular: #1e293b;
-  --el-text-color-secondary: #334155;
-  --el-text-color-placeholder: #475569;
-  --el-text-color-disabled: #64748b;
+  --login-bg-color: #f8fafc;
 
-  --left-menu-max-width: 280px;
+  /* 全局白天模式 (Light Mode) 高对比度文本色彩 */
+  --el-text-color-primary: #0f172a;
+  --el-text-color-regular: #334155;
+  --el-text-color-secondary: #64748b;
+  --el-text-color-placeholder: #94a3b8;
+  --el-text-color-disabled: #cbd5e1;
+
+  --left-menu-max-width: 268px;
   --left-menu-mobile-max-width: 232px;
   --left-menu-min-width: 64px;
-  --left-menu-bg-color: #f7f9fc;
+  --left-menu-bg-color: #f8fafc;
   --left-menu-bg-light-color: #ffffff;
   --left-menu-bg-active-color: var(--el-color-primary-light-9);
-  --left-menu-text-color: #1a2233;
+  --left-menu-text-color: #1e293b;
   --left-menu-text-active-color: var(--el-color-primary);
   --left-menu-collapse-bg-active-color: var(--el-color-primary-light-9);
-  --left-menu-border-color: #d9e1ec;
-  --left-menu-divider-color: rgba(110, 129, 158, 0.16);
-  --left-menu-hover-color: #eef3fa;
-  --left-menu-icon-color: #4a5568;
+  --left-menu-border-color: var(--ui-border-default);
+  --left-menu-divider-color: var(--ui-border-subtle);
+  --left-menu-hover-color: #f1f5f9;
+  --left-menu-icon-color: #475569;
   --left-menu-title-color: #0f172a;
-  --left-menu-arrow-color: #8090a6;
-  --left-menu-link-text-color: #1e293b;
-  --left-menu-link-hover-color: #21304b;
+  --left-menu-arrow-color: #94a3b8;
+  --left-menu-link-text-color: #334155;
+  --left-menu-link-hover-color: #0f172a;
   --left-menu-link-hover-bg: var(--el-color-primary-light-9);
   --left-menu-link-active-bg: var(--el-color-primary-light-8);
   --left-menu-link-active-border-color: var(--el-color-primary);
   --left-menu-link-active-color: var(--el-color-primary);
-  --left-menu-shadow:
-    inset -1px 0 0 rgba(148, 163, 184, 0.08), 1px 0 0 rgba(148, 163, 184, 0.12),
-    12px 0 28px rgba(15, 23, 42, 0.05);
+  --left-menu-shadow: 1px 0 0 var(--ui-border-default);
   --left-menu-panel-padding-x: 7px;
-  --left-menu-panel-padding-bottom: 18px;
+  --left-menu-panel-padding-bottom: 16px;
   --left-menu-logo-padding-top: 8px;
   --left-menu-logo-padding-bottom: 10px;
   --left-menu-logo-margin-bottom: 4px;
   --left-menu-section-padding-top: 5px;
-  --left-menu-section-padding-bottom: 7px;
+  --left-menu-section-padding-bottom: 6px;
   --left-menu-section-head-padding-x: 7px;
   --left-menu-section-head-padding-y: 5px;
-  --left-menu-section-radius: 9px;
-  --left-menu-section-gap: 7px;
+  --left-menu-section-radius: var(--ui-radius-sm);
+  --left-menu-section-gap: 6px;
   --left-menu-section-icon-size: 11px;
-  --left-menu-section-title-size: 13px;
+  --left-menu-section-title-size: 12px;
   --left-menu-section-arrow-size: 11px;
   --left-menu-links-columns: 2;
-  --left-menu-links-padding-top: 7px;
-  --left-menu-links-padding-left: 24px;
+  --left-menu-links-padding-top: 6px;
+  --left-menu-links-padding-left: 22px;
   --left-menu-links-padding-right: 2px;
-  --left-menu-links-gap-x: 6px;
-  --left-menu-links-gap-y: 4px;
+  --left-menu-links-gap-x: 5px;
+  --left-menu-links-gap-y: 3px;
   --left-menu-link-min-height: 26px;
-  --left-menu-link-padding-x: 10px;
+  --left-menu-link-padding-x: 8px;
   --left-menu-link-padding-y: 4px;
-  --left-menu-link-radius: 10px;
+  --left-menu-link-radius: var(--ui-radius-sm);
   --left-menu-link-font-size: 10px;
   --left-menu-status-dot-size: 8px;
   --left-menu-status-dot-margin-left: 6px;
@@ -204,8 +225,8 @@ html.light {
     transparent
   );
   --table-row-drag-handle-shadow: none;
-  --table-row-drag-handle-hover-shadow: 0 8px 18px color-mix(in srgb, var(--el-color-primary) 14%, transparent);
-  --table-row-drag-handle-active-shadow: 0 6px 14px color-mix(in srgb, var(--el-color-primary) 16%, transparent);
+  --table-row-drag-handle-hover-shadow: none;
+  --table-row-drag-handle-active-shadow: none;
   --table-row-drag-active-bg: color-mix(in srgb, var(--el-color-primary) 8%, transparent);
   --table-row-drag-active-border-color: color-mix(
     in srgb,
@@ -432,31 +453,41 @@ html.light {
 html.dark {
   color-scheme: dark;
 
-  --login-bg-color: #101010;
+  --ui-border-subtle: rgba(255, 255, 255, 0.05);
+  --ui-border-default: rgba(255, 255, 255, 0.09);
+  --ui-border-strong: rgba(255, 255, 255, 0.16);
+  --ui-surface-canvas: #101012;
+  --ui-surface-panel: #141417;
+  --ui-surface-muted: #1a1a1e;
+  --ui-surface-hover: #202025;
+  --ui-surface-active: #27272d;
+  --ui-shadow-popover: 0 6px 18px rgba(0, 0, 0, 0.34), 0 0 0 1px rgba(255, 255, 255, 0.06);
 
-  --left-menu-bg-color: #101010;
-  --left-menu-bg-light-color: #141414;
+  --login-bg-color: #101012;
+
+  --left-menu-bg-color: #101012;
+  --left-menu-bg-light-color: #141417;
   --left-menu-bg-active-color: color-mix(
     in srgb,
     var(--el-color-primary) 14%,
-    #181818 86%
+    #18181b 86%
   );
-  --left-menu-text-color: rgba(255, 255, 255, 0.72);
+  --left-menu-text-color: rgba(255, 255, 255, 0.74);
   --left-menu-text-active-color: var(--el-color-primary);
   --left-menu-collapse-bg-active-color: color-mix(
     in srgb,
     var(--el-color-primary) 14%,
-    #181818 86%
+    #18181b 86%
   );
-  --left-menu-border-color: #242424;
-  --left-menu-divider-color: rgba(255, 255, 255, 0.08);
-  --left-menu-hover-color: #171717;
+  --left-menu-border-color: var(--ui-border-default);
+  --left-menu-divider-color: var(--ui-border-subtle);
+  --left-menu-hover-color: #18181c;
   --left-menu-icon-color: #8e97a7;
-  --left-menu-title-color: #c8ccd4;
+  --left-menu-title-color: #d4d8e0;
   --left-menu-arrow-color: #7f8796;
-  --left-menu-link-text-color: rgba(255, 255, 255, 0.64);
-  --left-menu-link-hover-color: rgba(255, 255, 255, 0.92);
-  --left-menu-link-hover-bg: rgba(255, 255, 255, 0.035);
+  --left-menu-link-text-color: rgba(255, 255, 255, 0.66);
+  --left-menu-link-hover-color: rgba(255, 255, 255, 0.94);
+  --left-menu-link-hover-bg: rgba(255, 255, 255, 0.04);
   --left-menu-link-active-bg: color-mix(
     in srgb,
     var(--el-color-primary) 16%,
@@ -464,9 +495,7 @@ html.dark {
   );
   --left-menu-link-active-border-color: var(--el-color-primary);
   --left-menu-link-active-color: var(--el-color-primary);
-  --left-menu-shadow:
-    inset -1px 0 0 rgba(255, 255, 255, 0.05), 1px 0 0 rgba(255, 255, 255, 0.1),
-    10px 0 28px rgba(0, 0, 0, 0.22);
+  --left-menu-shadow: 1px 0 0 var(--ui-border-default);
 
   --logo-title-text-color: #f3f4f6;
 

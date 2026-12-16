@@ -163,9 +163,9 @@ html.light {
   --el-text-color-placeholder: #94a3b8;
   --el-mask-color: rgba(15, 23, 42, 0.24);
   --el-mask-color-extra-light: rgba(15, 23, 42, 0.06);
-  --el-box-shadow-light: 0 4px 16px rgba(15, 23, 42, 0.07);
-  --el-box-shadow: 0 8px 24px rgba(15, 23, 42, 0.09);
-  --el-box-shadow-dark: 0 12px 32px rgba(15, 23, 42, 0.14);
+  --el-box-shadow-light: var(--ui-shadow-popover);
+  --el-box-shadow: var(--ui-shadow-popover);
+  --el-box-shadow-dark: var(--ui-shadow-popover);
   --el-overlay-color-lighter: rgba(15, 23, 42, 0.14);
   --el-overlay-color-light: rgba(15, 23, 42, 0.18);
   --el-overlay-color: rgba(15, 23, 42, 0.22);
@@ -272,7 +272,6 @@ html.light .vxe-table {
 .common-table .vxe-body--row.template-drag-chosen .table-row-drag-handle,
 .common-table .vxe-body--row.template-drag-dragging .table-row-drag-handle {
   opacity: 1;
-  transform: translateY(-1px);
 }
 
 /* 拖拽行与幽灵样式（通用全局设置） */
@@ -476,85 +475,76 @@ html.light .vxe-table {
 }
 
 /* ============================================
-   Element Plus 全局圆角 + 超椭圆角（squircle）
-   iOS 风格：圆角更大 + squircle 过渡更顺滑
+   Element Plus 全局圆角（Squircle 超椭圆）与控件尺寸 Token 映射
+   扁平细边框 + corner-shape: squircle 顺滑连续曲率圆角
    ============================================ */
 html {
-  --el-border-radius-base: var(--ep-cover-radius-md) !important;
-  --el-border-radius-small: var(--ep-cover-radius-sm) !important;
-  --el-border-radius-round: 24px !important;
+  --el-border-radius-base: var(--ui-radius-sm, 9px) !important;
+  --el-border-radius-small: var(--ui-radius-xs, 6px) !important;
+  --el-border-radius-round: 999px !important;
   --el-border-radius-circle: 100% !important;
-  --el-popper-border-radius: var(--ep-cover-radius-md) !important;
-  --el-popover-border-radius: var(--ep-cover-radius-md) !important;
+  --el-popper-border-radius: var(--ui-radius-md, 12px) !important;
+  --el-popover-border-radius: var(--ui-radius-md, 12px) !important;
+  --el-component-size: var(--ui-control-height, 32px);
+  --el-component-size-small: var(--ui-control-height-sm, 28px);
+  --el-component-size-large: var(--ui-control-height-lg, 36px);
 }
 
-/* 全局启用 squircle 圆角，所有带 border-radius 的组件受益 */
-/* corner-shape 目前 Safari 已支持，Chrome/Firefox 回退为普通圆角 */
+/* 全局启用 squircle 超椭圆圆角，不支持的浏览器自动平滑回退为标准圆角 */
 .el-button,
 .el-input__wrapper,
 .el-input__inner,
+.el-input-group__prepend,
+.el-input-group__append,
 .el-select__wrapper,
 .el-select__input,
 .el-textarea__inner,
 .el-card,
 .el-dialog,
-.el-drawer,
 .el-message-box,
 .el-alert,
+.el-tag,
 .el-dropdown-menu,
 .el-dropdown-menu__item,
 .el-select-dropdown,
+.el-select-dropdown__item,
 .el-select__popper,
 .el-dropdown__popper,
 .el-popper,
 .el-popover,
 .el-tooltip__popper,
 .el-cascader-panel,
+.el-cascader-node,
 .el-autocomplete-suggestion,
 .el-mention-dropdown,
 .time-select,
 .el-table,
-.el-table th.el-table__cell,
-.el-table td.el-table__cell,
-.el-pagination,
+.vxe-table,
+.vxe-grid,
 .el-pagination .el-pager li,
 .el-pagination .btn-prev,
 .el-pagination .btn-next,
-.el-form-item__content,
+.vxe-pager--prev-btn,
+.vxe-pager--next-btn,
+.vxe-pager--num-btn,
 .el-checkbox__inner,
-.el-radio__inner,
-.el-switch__core,
-.el-slider__runway,
-.el-slider__bar,
-.el-progress-bar__outer,
-.el-progress-bar__inner,
+.el-radio-group,
+.el-radio-button__inner,
 .el-notification,
 .el-message,
-.el-loading-spinner,
-.el-tabs__item,
-.el-collapse-item__header,
-.el-collapse-item__wrap,
-.el-timeline-item__node,
-.el-calendar-table td,
 .el-picker-panel,
 .el-date-editor,
 .el-transfer-panel,
-.el-upload,
 .el-upload-dragger,
-.el-steps,
-.el-step__icon,
-.el-step__title,
-.el-breadcrumb__inner,
-.el-page-header__content,
-.el-avatar,
-.el-badge__content,
-.el-cascader__dropdown,
-.el-color-picker__panel,
-.el-time-panel,
 .el-tree-node__content,
-.el-rate__icon,
-.el-slider__button,
-.el-dialog__headerbtn,
-.el-drawer__close-btn {
+.list-page-filter,
+.list-page-panel,
+.list-page-dialog-section,
+.queue-stat-card,
+.op-menu,
+.op-menu-item,
+.op-submenu,
+.op-submenu-item,
+.operation-menu-compact {
   corner-shape: squircle;
 }

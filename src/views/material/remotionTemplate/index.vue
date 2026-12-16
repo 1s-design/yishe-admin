@@ -77,7 +77,7 @@
                         <el-icon class="el-icon--right"><ArrowDown /></el-icon>
                       </el-button>
                       <template #dropdown>
-                        <el-dropdown-menu>
+                        <el-dropdown-menu class="operation-menu-compact">
                           <el-dropdown-item command="detail">详情</el-dropdown-item>
                           <el-dropdown-item command="edit">编辑</el-dropdown-item>
                           <el-dropdown-item command="export">导出</el-dropdown-item>

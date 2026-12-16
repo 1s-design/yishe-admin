@@ -82,7 +82,7 @@
                         <el-icon class="el-icon--right"><ArrowDown /></el-icon>
                       </el-button>
                       <template #dropdown>
-                        <el-dropdown-menu>
+                        <el-dropdown-menu class="operation-menu-compact">
                           <el-dropdown-item command="edit">编辑</el-dropdown-item>
                           <el-dropdown-item command="copy">复制内容</el-dropdown-item>
                           <el-dropdown-item command="delete" divided>删除</el-dropdown-item>

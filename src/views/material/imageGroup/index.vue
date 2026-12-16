@@ -246,7 +246,7 @@
                     <el-icon><ArrowDown /></el-icon>
                   </el-button>
                   <template #dropdown>
-                    <el-dropdown-menu>
+                    <el-dropdown-menu class="operation-menu-compact">
                       <el-dropdown-item command="add" :icon="Plus">添加图片</el-dropdown-item>
                       <el-dropdown-item command="edit" :icon="Edit">编辑</el-dropdown-item>
                       <el-dropdown-item command="delete" :icon="Delete" divided

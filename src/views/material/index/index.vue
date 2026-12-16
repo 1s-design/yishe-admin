@@ -11130,25 +11130,29 @@ body:has(.mcr) .material-tool-dropdown {
 }
 
 .op-menu {
-  min-width: 136px;
-  padding: 5px;
+  min-width: 132px;
+  padding: 4px;
   overflow: visible !important;
-  background: var(--el-bg-color-overlay);
-  border-radius: 8px;
+  background: var(--list-page-surface-bg, var(--el-bg-color-overlay));
+  border-radius: var(--ui-radius-md, 8px);
 }
 
 .op-menu-item,
 .op-submenu-item {
   display: flex;
+  height: 32px;
   min-height: 32px;
+  padding: 0 12px;
+  font-size: 12.5px;
+  font-weight: 400;
+  line-height: 1.4;
   color: var(--el-text-color-regular);
   cursor: pointer;
-  border-radius: 6px;
+  border-radius: var(--ui-radius-sm, 9px);
   box-sizing: border-box;
   transition:
     background-color 0.14s ease,
-    color 0.14s ease,
-    box-shadow 0.14s ease;
+    color 0.14s ease;
   user-select: none;
   align-items: center;
 }
@@ -11156,10 +11160,7 @@ body:has(.mcr) .material-tool-dropdown {
 .op-menu-item {
   position: relative;
   justify-content: space-between;
-  gap: 10px;
-  padding: 7px 10px;
-  font-size: 13px;
-  line-height: 1.45;
+  gap: 8px;
 }
 
 .op-menu-item:hover,
@@ -11168,7 +11169,7 @@ body:has(.mcr) .material-tool-dropdown {
 .op-submenu-item:hover,
 .op-submenu-item:focus-visible {
   color: var(--el-color-primary);
-  background: color-mix(in srgb, var(--el-color-primary) 8%, transparent);
+  background: color-mix(in srgb, var(--el-color-primary) 9%, transparent);
   outline: none;
 }
 
@@ -11179,36 +11180,35 @@ body:has(.mcr) .material-tool-dropdown {
 .op-menu-item.danger:hover,
 .op-menu-item.danger:focus-visible {
   color: var(--el-color-danger);
-  background: color-mix(in srgb, var(--el-color-danger) 8%, transparent);
+  background: color-mix(in srgb, var(--el-color-danger) 9%, transparent);
 }
 
 .op-menu-arrow {
-  width: 14px;
+  width: 12px;
   margin-left: auto;
-  flex: 0 0 14px;
-  font-size: 12px;
+  flex: 0 0 12px;
+  font-size: 11px;
   color: var(--el-text-color-placeholder);
-  transition:
-    color 0.14s ease,
-    transform 0.14s ease;
+  transition: color 0.14s ease;
 }
 
 .op-menu-item.has-submenu:hover .op-menu-arrow {
   color: var(--el-color-primary);
-  transform: translateX(2px);
 }
 
 .op-menu-label {
   display: inline-block !important;
   min-width: 0;
+  font-size: 12px;
+  line-height: 1.4;
   white-space: nowrap;
   flex: 1;
 }
 
 .op-divider {
   height: 1px;
-  margin: 5px 4px;
-  background: var(--el-border-color-lighter);
+  margin: 4px 4px;
+  background: var(--ui-border-subtle, var(--el-border-color-lighter));
 }
 
 .op-menu-item.has-submenu:hover .op-submenu:not(.is-open) {
@@ -11224,23 +11224,16 @@ body:has(.mcr) .material-tool-dropdown {
   z-index: 3200;
   max-height: calc(100vh - 20px);
   min-width: 132px;
-  padding: 5px;
+  padding: 4px;
   overflow-y: auto;
   pointer-events: none;
-  background: var(--el-bg-color-overlay);
-  border: 1px solid var(--el-border-color-light);
-  border-radius: 8px;
+  background: var(--list-page-surface-bg, var(--el-bg-color-overlay));
+  border: 1px solid var(--list-page-panel-border, var(--el-border-color-light));
+  border-radius: var(--ui-radius-md, 8px);
   opacity: 0;
   visibility: hidden;
-  box-shadow: var(--el-box-shadow-light);
+  box-shadow: var(--ui-shadow-popover, var(--el-box-shadow-light));
   transition: opacity 0.14s ease;
-}
-
-.op-submenu-item {
-  min-height: 31px;
-  padding: 7px 12px;
-  font-size: 12px;
-  line-height: 1.45;
 }
 
 .material-upload-dialog :deep(.el-dialog) {

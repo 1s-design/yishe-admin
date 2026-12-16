@@ -110,7 +110,7 @@
                         <el-icon class="el-icon--right"><ArrowDown /></el-icon>
                       </el-button>
                       <template #dropdown>
-                        <el-dropdown-menu>
+                        <el-dropdown-menu class="operation-menu-compact">
                           <el-dropdown-item command="edit">编辑</el-dropdown-item>
                           <el-dropdown-item command="executions">执行历史</el-dropdown-item>
                           <el-dropdown-item v-if="row.isEnabled" command="pause">暂停</el-dropdown-item>

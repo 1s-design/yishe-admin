@@ -152,7 +152,7 @@
             <el-dropdown trigger="click" @command="(cmd: string) => handleRowCommand(cmd, row)">
               <el-button link type="primary">操作</el-button>
               <template #dropdown>
-                <el-dropdown-menu>
+                <el-dropdown-menu class="operation-menu-compact">
                   <el-dropdown-item command="edit" :disabled="row.permission?.canEdit === false">编辑</el-dropdown-item>
                   <el-dropdown-item v-if="isAdmin" divided command="share-to-user">分享给用户</el-dropdown-item>
                   <el-dropdown-item v-if="isAdmin" command="move-to-user">移交所有人</el-dropdown-item>

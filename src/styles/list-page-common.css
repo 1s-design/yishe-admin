@@ -2,24 +2,24 @@
 
 :root,
 html.light {
-  --list-page-base-bg: #f8fafc;
-  --list-page-surface-bg: #ffffff;
-  --list-page-surface-bg-soft: #f8fafc;
+  --list-page-base-bg: var(--ui-surface-canvas, #f8fafc);
+  --list-page-surface-bg: var(--ui-surface-panel, #ffffff);
+  --list-page-surface-bg-soft: var(--ui-surface-muted, #f8fafc);
   --list-page-panel-bg: var(--list-page-surface-bg);
-  --list-page-panel-border: rgba(148, 163, 184, 0.2);
+  --list-page-panel-border: var(--ui-border-default, rgba(15, 23, 42, 0.11));
   --list-page-panel-shadow: none;
-  --list-page-panel-radius: 8px;
-  --list-page-muted-text: #475569;
+  --list-page-panel-radius: var(--ui-radius-md, 8px);
+  --list-page-muted-text: var(--el-text-color-secondary, #64748b);
 }
 
 html.dark {
-  --list-page-base-bg: #101010;
-  --list-page-surface-bg: #141417;
-  --list-page-surface-bg-soft: #1a1a1e;
+  --list-page-base-bg: var(--ui-surface-canvas, #101012);
+  --list-page-surface-bg: var(--ui-surface-panel, #141417);
+  --list-page-surface-bg-soft: var(--ui-surface-muted, #1a1a1e);
   --list-page-panel-bg: var(--list-page-surface-bg);
-  --list-page-panel-border: rgba(255, 255, 255, 0.08);
+  --list-page-panel-border: var(--ui-border-default, rgba(255, 255, 255, 0.09));
   --list-page-panel-shadow: none;
-  --list-page-muted-text: rgba(255, 255, 255, 0.55);
+  --list-page-muted-text: rgba(255, 255, 255, 0.56);
 }
 
 .list-page-filter {
@@ -115,9 +115,9 @@ html.dark {
 
 .list-page-search-form :deep(.el-form-item__label) {
   padding: 0 0 2px;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
-  color: #334155;
+  color: var(--app-form-label-color, var(--el-text-color-regular));
   line-height: 1.2;
   letter-spacing: 0.02em;
 }
@@ -144,7 +144,7 @@ html.dark {
 .list-page-search-form :deep(.el-textarea__inner),
 .list-page-search-form :deep(.el-select__wrapper),
 .list-page-search-form :deep(.el-date-editor.el-input__wrapper) {
-  --el-component-size: 28px;
+  --el-component-size: var(--ui-control-height, 32px);
 }
 
 .list-page-search-form :deep(.el-input__inner),
@@ -367,10 +367,10 @@ html.dark {
 }
 
 .list-page-dialog-section {
-  margin-bottom: 14px;
-  padding: 16px;
+  margin-bottom: 12px;
+  padding: 12px 14px;
   border: 1px solid var(--list-page-panel-border);
-  border-radius: 14px;
+  border-radius: var(--ui-radius-md, 8px);
   background: var(--list-page-surface-bg-soft);
 }
 
@@ -507,7 +507,7 @@ html.dark {
 .common-table .vxe-header--column,
 .vxe-table .vxe-header--column,
 .vxe-grid .vxe-header--column {
-  font-size: 10px !important;
+  font-size: 11px !important;
   font-weight: 600 !important;
   color: var(--el-text-color-regular);
   letter-spacing: 0.02em;
@@ -519,9 +519,9 @@ html.dark {
 .vxe-table .vxe-header--column .vxe-cell,
 .vxe-grid .vxe-header--column .vxe-cell--title,
 .vxe-grid .vxe-header--column .vxe-cell {
-  font-size: 10px !important;
+  font-size: 11px !important;
   font-weight: 600 !important;
-  line-height: 1.4 !important;
+  line-height: 1.35 !important;
 }
 
 .common-table .vxe-header--column .vxe-cell,
@@ -952,13 +952,12 @@ html.dark {
   overflow-y: visible !important;
 }
 
-/* 操作菜单样式 */
+/* 表格右侧操作菜单统一规范：无图标、纯文本、统一字号 12px、统一项高 28px、统一圆角 6px/8px */
 .op-menu {
   min-width: 132px;
-  padding: 1px 0;
+  padding: 4px;
   position: relative;
   max-height: min(68vh, calc(100vh - 120px));
-  padding-bottom: max(8px, env(safe-area-inset-bottom));
   overflow-x: visible !important;
   overflow-y: auto !important;
   overscroll-behavior: contain;
@@ -966,21 +965,37 @@ html.dark {
 
 .op-menu-item {
   position: relative;
-  padding: 7px 14px;
-  font-size: 12px;
-  line-height: 1.45;
+  min-height: 32px;
+  height: 32px;
+  padding: 0 12px;
+  font-size: 12.5px;
+  font-weight: 400;
+  line-height: 1.4;
+  border-radius: var(--ui-radius-sm, 6px);
   color: var(--el-text-color-regular);
   cursor: pointer;
-  transition: background-color 0.2s;
+  transition: background-color 0.14s ease, color 0.14s ease;
   display: flex;
   align-items: center;
-  gap: 7px;
+  justify-content: space-between;
+  gap: 8px;
+  white-space: nowrap;
   overflow: visible !important;
+}
+
+/* 操作菜单内统一隐藏所有图标（仅保留右侧子菜单展开箭头 .op-menu-arrow） */
+.op-menu-item > .el-icon:not(.op-menu-arrow),
+.op-menu-item > svg,
+.op-menu-item > i:not(.op-menu-arrow),
+.op-submenu-item > .el-icon,
+.op-submenu-item > svg,
+.op-submenu-item > i {
+  display: none !important;
 }
 
 .op-menu-item:hover,
 .op-menu-item:focus-visible {
-  background: color-mix(in srgb, var(--el-color-primary) 10%, transparent) !important;
+  background: color-mix(in srgb, var(--el-color-primary) 9%, transparent) !important;
   color: var(--el-color-primary) !important;
 }
 
@@ -990,40 +1005,43 @@ html.dark {
 
 .op-menu-item.danger:hover,
 .op-menu-item.danger:focus-visible {
-  background: color-mix(in srgb, var(--el-color-danger) 10%, transparent) !important;
+  background: color-mix(in srgb, var(--el-color-danger) 9%, transparent) !important;
   color: var(--el-color-danger) !important;
 }
 
 .op-menu-item.is-disabled {
-  opacity: 0.5;
+  opacity: 0.48;
   cursor: not-allowed;
 }
 
 .op-menu-item.is-disabled:hover {
-  background: transparent;
+  background: transparent !important;
+  color: var(--el-text-color-regular) !important;
 }
 
 .op-menu-arrow {
-  font-size: 10px;
-  color: var(--el-text-color-secondary);
-  transition: transform 0.2s;
+  font-size: 11px;
+  color: var(--el-text-color-placeholder);
   flex-shrink: 0;
   width: 12px;
-  display: flex;
+  margin-left: auto;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
 }
 
 .op-menu-arrow-placeholder {
-  width: 12px;
-  flex-shrink: 0;
+  display: none;
 }
 
 .op-menu-label {
   flex: 1;
-  display: flex !important;
+  display: inline-flex !important;
   align-items: center;
   min-width: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
 }
 
 .op-menu-tip {
@@ -1037,7 +1055,7 @@ html.dark {
 }
 
 .op-menu-section-title {
-  padding: 4px 14px;
+  padding: 4px 10px;
   font-size: 11px;
   font-weight: 500;
   color: var(--el-text-color-secondary);
@@ -1045,19 +1063,17 @@ html.dark {
 
 .op-submenu {
   position: fixed;
-  min-width: 120px;
+  min-width: 132px;
   background: var(--list-page-surface-bg);
   border: 1px solid var(--list-page-panel-border);
-  border-radius: 10px;
-  box-shadow: 0 14px 28px rgba(0, 0, 0, 0.24);
-  padding: 1px 0;
+  border-radius: var(--ui-radius-md, 8px);
+  box-shadow: var(--ui-shadow-popover);
+  padding: 4px;
   opacity: 0;
   visibility: hidden;
-  transform: translateX(-5px);
   transition:
-    opacity 0.2s,
-    transform 0.2s,
-    visibility 0.2s;
+    opacity 0.14s ease,
+    visibility 0.14s ease;
   z-index: 9999;
   white-space: nowrap;
   pointer-events: none;
@@ -1075,81 +1091,103 @@ html.dark {
 .op-menu-item.has-submenu:hover .op-submenu {
   opacity: 1;
   visibility: visible;
-  transform: translateX(0);
   pointer-events: auto;
 }
 
 .op-submenu-item {
-  padding: 4px 10px;
-  font-size: 11px;
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+  height: 32px;
+  padding: 0 12px;
+  font-size: 12.5px;
+  font-weight: 400;
+  line-height: 1.4;
+  border-radius: var(--ui-radius-sm, 6px);
   color: var(--el-text-color-regular);
   cursor: pointer;
-  transition: background-color 0.2s;
+  transition: background-color 0.14s ease, color 0.14s ease;
   white-space: nowrap;
 }
 
 .op-submenu-item:hover {
-  background: var(--el-fill-color-light);
+  background: color-mix(in srgb, var(--el-color-primary) 9%, transparent);
+  color: var(--el-color-primary);
 }
 
 .op-divider {
   height: 1px;
-  background: var(--list-page-panel-border);
-  margin: 3px 8px;
+  background: var(--ui-border-subtle, var(--list-page-panel-border));
+  margin: 4px 4px;
 }
 
-/* Element Plus Dropdown 统一样式 */
+/* Element Plus Dropdown 表格操作菜单统一样式（无图标、28px 项高、12px 字号） */
 .operation-menu-compact {
-  min-width: 148px !important;
-  padding: 4px 0 !important;
+  min-width: 132px !important;
+  padding: 4px !important;
   max-height: min(68vh, calc(100vh - 120px)) !important;
   border: 1px solid var(--list-page-panel-border) !important;
-  border-radius: 12px !important;
+  border-radius: var(--ui-radius-md, 8px) !important;
   background: var(--list-page-surface-bg) !important;
-  box-shadow: 0 18px 36px rgba(0, 0, 0, 0.18) !important;
+  box-shadow: var(--ui-shadow-popover) !important;
   overflow-y: auto !important;
   overscroll-behavior: contain;
 }
 
 .operation-menu-compact .el-dropdown-menu__item,
 .operation-menu-compact :deep(.el-dropdown-menu__item) {
-  margin: 0 6px !important;
-  padding: 8px 12px !important;
-  font-size: 12px !important;
-  line-height: 1.45 !important;
-  height: auto !important;
+  margin: 0 !important;
+  padding: 0 12px !important;
+  font-size: 12.5px !important;
+  font-weight: 400 !important;
+  line-height: 1.4 !important;
+  height: 32px !important;
   min-height: 32px !important;
   display: flex !important;
   align-items: center !important;
-  gap: 7px !important;
-  border-radius: 8px !important;
+  gap: 0 !important;
+  border-radius: var(--ui-radius-sm, 9px) !important;
   color: var(--el-text-color-regular);
+  white-space: nowrap;
 }
 
+/* 全站表格操作菜单统一不展示图标 */
 .operation-menu-compact .el-dropdown-menu__item .el-icon,
-.operation-menu-compact :deep(.el-dropdown-menu__item .el-icon) {
-  font-size: 14px !important;
-  color: inherit !important;
+.operation-menu-compact .el-dropdown-menu__item svg,
+.operation-menu-compact .el-dropdown-menu__item .iconify,
+.operation-menu-compact .el-dropdown-menu__item > i,
+.operation-menu-compact :deep(.el-dropdown-menu__item .el-icon),
+.operation-menu-compact :deep(.el-dropdown-menu__item svg),
+.operation-menu-compact :deep(.el-dropdown-menu__item .iconify),
+.operation-menu-compact :deep(.el-dropdown-menu__item > i),
+.table-operation-cell .el-dropdown .el-button .el-icon {
+  display: none !important;
 }
 
 .operation-menu-compact .el-dropdown-menu__item span,
 .operation-menu-compact :deep(.el-dropdown-menu__item span) {
-  font-size: 12px !important;
-  line-height: 1.45 !important;
+  font-size: 12.5px !important;
+  font-weight: 400 !important;
+  line-height: 1.4 !important;
   color: inherit !important;
 }
 
 .operation-menu-compact .el-dropdown-menu__item:hover,
 .operation-menu-compact :deep(.el-dropdown-menu__item:hover) {
-  background-color: color-mix(in srgb, var(--el-color-primary) 10%, transparent) !important;
+  background-color: color-mix(in srgb, var(--el-color-primary) 9%, transparent) !important;
   color: var(--el-color-primary) !important;
 }
 
 .operation-menu-compact .el-dropdown-menu__item--divided,
 .operation-menu-compact :deep(.el-dropdown-menu__item--divided) {
-  margin-top: 4px !important;
-  border-top: 1px solid var(--el-border-color-lighter) !important;
-  padding-top: 8px !important;
+  margin-top: 5px !important;
+  border-top: 1px solid var(--ui-border-subtle, var(--el-border-color-lighter)) !important;
+  padding-top: 0 !important;
+}
+
+.operation-menu-compact .el-dropdown-menu__item--divided::before,
+.operation-menu-compact :deep(.el-dropdown-menu__item--divided::before) {
+  display: none !important;
 }
 
 /* 危险/删除按钮全局与作用域样式 */
@@ -1258,15 +1296,15 @@ html.dark {
 
 .queue-stat-card {
   display: flex;
-  min-height: 74px;
+  min-height: 64px;
   flex-direction: column;
   justify-content: center;
-  gap: 6px;
-  padding: 12px 14px;
+  gap: 4px;
+  padding: 10px 12px;
   border: 1px solid var(--list-page-panel-border);
-  border-radius: 14px;
+  border-radius: var(--ui-radius-md, 8px);
   background: var(--list-page-panel-bg);
-  box-shadow: var(--list-page-panel-shadow);
+  box-shadow: none;
 }
 
 .queue-stat-card__label {
