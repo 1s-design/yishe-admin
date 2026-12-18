@@ -204,3 +204,28 @@ export const unpublishWorkflowLibraryApi = (id: string) =>
 /** 管理员直接复制给指定用户，不经过分享记录。 */
 export const copyWorkflowToUserApi = (id: string, targetUserId: number) =>
   request.post({ url: `/workflow/${id}/copy`, data: { targetUserId } });
+
+export interface WorkflowServerNode {
+  nodeId: string;
+  hostname: string;
+  env: string;
+  pid: number;
+  queueName: string;
+  online: boolean;
+  isCurrent: boolean;
+  auditEnabled: boolean;
+  auditExplicit: boolean;
+  hasAuditExecutor: boolean;
+  startedAt: string;
+  lastHeartbeatAt: string;
+}
+
+/** 获取当前在线的 design-server 工作流执行节点及审核角色配置 */
+export const getWorkflowServerNodesApi = () =>
+  request.get<WorkflowServerNode[]>({ url: "/workflow/server-nodes" });
+
+/** 切换指定服务端节点的审核执行角色 */
+export const updateWorkflowServerNodeRoleApi = (data: {
+  nodeId: string;
+  auditEnabled?: boolean;
+}) => request.post<WorkflowServerNode[]>({ url: "/workflow/server-nodes/roles", data });

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch, nextTick } from "vue";
-import { Pointer, Plus, FullScreen, QuestionFilled } from "@element-plus/icons-vue";
+import { Pointer, Plus, FullScreen, QuestionFilled, Refresh } from "@element-plus/icons-vue";
 import type { Node } from "@vue-flow/core";
 import AdvancedCronDialog from "./AdvancedCronDialog.vue";
 import VariableSelector from "./VariableSelector.vue";
@@ -284,6 +284,25 @@ const loadClientOptions = async () => {
   }
 };
 
+// 在线服务端执行节点列表（用于 targetServerNode 下拉选择）
+const serverNodeOptions = ref<Array<{ label: string; value: string }>>([]);
+const loadServerNodeOptions = async () => {
+  try {
+    const res: any = await request.get({ url: "/workflow/server-nodes" });
+    const nodes = Array.isArray(res) ? res : Array.isArray(res?.data) ? res.data : [];
+    serverNodeOptions.value = nodes.map((n: any) => {
+      const roleTag = n.auditEnabled ? " · 审核节点" : "";
+      const selfTag = n.isCurrent ? " · 当前" : "";
+      return {
+        label: `${n.nodeId} (${n.online ? "在线" : "离线"}${roleTag}${selfTag})`,
+        value: n.nodeId,
+      };
+    });
+  } catch {
+    serverNodeOptions.value = [];
+  }
+};
+
 // 消息推送渠道列表（动态从 API 加载）
 const messagePushChannels = ref<MessagePushConfig[]>([]);
 const messagePushLoading = ref(false);
@@ -346,13 +365,70 @@ const isProtectedBoundaryNode = computed(() => {
   return props.node?.type === "start";
 });
 
-// 计算动态输入表单 Schema
+const SERVER_ONLY_NODE_TYPES = new Set([
+  "start",
+  "end",
+  "condition",
+  "switch",
+  "loop",
+  "while_loop",
+  "http",
+  "code",
+  "js_code",
+  "ai_call",
+  "llm",
+  "message_push",
+  "message_push_feishu",
+  "message_push_wecom",
+  "notify_message_send",
+  "crawler_material_ai_audit",
+  "tts_synthesis",
+]);
+
+const SERVER_ROUTABLE_NODE_TYPES = new Set([
+  "crawler_material_ai_audit",
+  "ai_call",
+  "js_code",
+  "http",
+  "tts_synthesis",
+]);
+
+const currentNodeType = computed(() => String(props.node?.data?.capabilityType || props.node?.type || ""));
+const isClientExecutedNode = computed(
+  () => Boolean(currentNodeType.value) && !SERVER_ONLY_NODE_TYPES.has(currentNodeType.value),
+);
+const isServerRoutableNode = computed(() => SERVER_ROUTABLE_NODE_TYPES.has(currentNodeType.value));
+
+// 计算动态输入表单 Schema（所有客户端节点自动具备「指定客户端」，服务端执行节点具备「执行节点」）
 const resolvedInputSchema = computed<NodeIOSchemaField[]>(() => {
   const cap = currentCapability.value;
-  if (!cap?.inputSchema) return [];
-  const schema = Array.isArray(cap.inputSchema) ? cap.inputSchema : [];
+  const baseSchema = Array.isArray(cap?.inputSchema) ? [...cap.inputSchema] : [];
 
-  return schema.map((field) => {
+  if (
+    isClientExecutedNode.value &&
+    !baseSchema.some((field) => field.field === "targetConnectionId")
+  ) {
+    baseSchema.push({
+      field: "targetConnectionId",
+      type: "select",
+      label: "指定客户端",
+      description: "指定在哪台客户端设备上执行该节点；留空则自动选择在线设备",
+    });
+  }
+
+  if (
+    isServerRoutableNode.value &&
+    !baseSchema.some((field) => field.field === "targetServerNode")
+  ) {
+    baseSchema.push({
+      field: "targetServerNode",
+      type: "select",
+      label: "执行节点（可选）",
+      description: "指定在哪台服务端设备上执行该节点；留空则自动按全局策略路由",
+    });
+  }
+
+  return baseSchema.map((field) => {
     if (field.field === "channelId") {
       return {
         ...field,
@@ -370,6 +446,17 @@ const resolvedInputSchema = computed<NodeIOSchemaField[]>(() => {
         options: [
           { label: '自动选择（任一在线客户端）', value: '' },
           ...clientOptions.value,
+        ],
+      };
+    }
+    if (field.field === "targetServerNode") {
+      return {
+        ...field,
+        type: 'select',
+        label: '执行节点（可选）',
+        options: [
+          { label: '自动（跟随全局策略）', value: '' },
+          ...serverNodeOptions.value,
         ],
       };
     }
@@ -420,24 +507,42 @@ watch(
     if (isNotifyNode.value) {
       loadMessagePushChannels();
     }
-    // 有 targetConnectionId 字段时加载客户端列表，并确保默认值命中「自动选择」
-    const cap = currentCapability.value;
-    if (cap?.inputSchema?.some((f: any) => f.field === 'targetConnectionId')) {
+    // 客户端节点自动加载客户端列表，并确保默认值命中「自动选择」
+    const hasClientField =
+      isClientExecutedNode.value ||
+      resolvedInputSchema.value.some((f) => f.field === 'targetConnectionId');
+    if (hasClientField) {
       if (form.value.config.targetConnectionId === undefined) {
         form.value.config.targetConnectionId = '';
       }
       loadClientOptions();
     }
+    // 服务端可路由节点自动加载在线服务端节点列表，并确保默认值命中「自动」
+    const hasServerField =
+      isServerRoutableNode.value ||
+      resolvedInputSchema.value.some((f) => f.field === 'targetServerNode');
+    if (hasServerField) {
+      if (form.value.config.targetServerNode === undefined) {
+        form.value.config.targetServerNode = '';
+      }
+      if (form.value.config.fallbackOnOffline === undefined) {
+        form.value.config.fallbackOnOffline = true;
+      }
+      loadServerNodeOptions();
+    }
   },
   { immediate: true },
 );
 
-// 远端 capability 异步加载完成后补拉一次客户端列表，避免竞态导致下拉为空
+// 远端 capability 异步加载完成后补拉一次客户端/服务端节点列表，避免竞态导致下拉为空
 watch(
   () => currentCapability.value,
-  (cap) => {
-    if (cap?.inputSchema?.some((f: any) => f.field === 'targetConnectionId') && !clientOptions.value.length) {
+  () => {
+    if (resolvedInputSchema.value.some((f) => f.field === 'targetConnectionId') && !clientOptions.value.length) {
       loadClientOptions();
+    }
+    if (resolvedInputSchema.value.some((f) => f.field === 'targetServerNode') && !serverNodeOptions.value.length) {
+      loadServerNodeOptions();
     }
   },
 );
@@ -455,9 +560,9 @@ const handleDataChange = (fieldName?: string, selectedLabel?: string) => {
   if (!props.node) return;
 
   const config = { ...form.value.config };
-  if (fieldName && selectedLabel) {
+  if (fieldName && selectedLabel !== undefined) {
     const nameKey = fieldName === "channelId" ? "channelName" : `${fieldName}Name`;
-    config[nameKey] = selectedLabel;
+    config[nameKey] = config[fieldName] ? selectedLabel : "";
   }
 
   // 自动根据选中的 channelId 补全渠道名称和平台
@@ -963,16 +1068,28 @@ const removeInputParam = (index: number) => {
             >
               <el-form-item :label="field.label">
                 <template #label>
-                  <span style="display: flex; align-items: center; gap: 4px">
-                    {{ field.label }}
-                    <el-tooltip
-                      v-if="field.help"
-                      placement="top"
-                      :content="field.help"
-                      raw-content
+                  <span style="display: flex; align-items: center; justify-content: space-between; width: 100%; gap: 4px">
+                    <span style="display: inline-flex; align-items: center; gap: 4px">
+                      {{ field.label }}
+                      <el-tooltip
+                        v-if="field.help"
+                        placement="top"
+                        :content="field.help"
+                        raw-content
+                      >
+                        <el-icon class="config-panel__help-icon"><QuestionFilled /></el-icon>
+                      </el-tooltip>
+                    </span>
+                    <button
+                      v-if="field.field === 'targetConnectionId' || field.field === 'targetServerNode'"
+                      type="button"
+                      class="config-panel__refresh-btn"
+                      title="刷新在线设备列表"
+                      @click.prevent="field.field === 'targetConnectionId' ? loadClientOptions() : loadServerNodeOptions()"
                     >
-                      <el-icon class="config-panel__help-icon"><QuestionFilled /></el-icon>
-                    </el-tooltip>
+                      <el-icon :size="11"><Refresh /></el-icon>
+                      <span>刷新</span>
+                    </button>
                   </span>
                 </template>
                 <template v-if="field.type === 'select'">
@@ -1424,6 +1541,26 @@ const removeInputParam = (index: number) => {
 
   &:hover {
     color: var(--el-color-primary);
+  }
+}
+
+.config-panel__refresh-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 5px;
+  height: 18px;
+  font-size: 10px;
+  color: var(--el-text-color-secondary);
+  background: transparent;
+  border: 1px solid var(--app-content-border-color, rgb(255 255 255 / 12%));
+  border-radius: 4px;
+  cursor: pointer;
+  transition: all 0.14s ease;
+
+  &:hover {
+    color: var(--el-color-primary);
+    border-color: color-mix(in srgb, var(--el-color-primary) 45%, transparent);
   }
 }
 

@@ -9,6 +9,7 @@ import { useI18n } from 'vue-i18n'
 import { useUserStore } from '@/store/modules/user'
 import ContentWrap from '@/components/ContentWrap/src/ContentWrap.vue'
 import ExecutionHistory from '@/components/workflow/ExecutionHistory.vue'
+import RunEnvironmentDialog, { type RuntimeDeviceSelection } from '@/components/workflow/RunEnvironmentDialog.vue'
 import {
   getWorkflowPageApi,
   createWorkflowApi,
@@ -352,18 +353,45 @@ const monitorExecutionCompletion = async (workflowId: string, executionId: strin
   }
 }
 
-const handleRunWorkflow = async (row: WorkflowItem) => {
+const runEnvDialogVisible = ref(false)
+const runEnvTargetWorkflow = ref<WorkflowItem | null>(null)
+const runEnvSubmitting = ref(false)
+
+const handleOpenRunEnvDialog = (row: WorkflowItem) => {
+  if (!row.isEnabled || row.isRunning) return
+  runEnvTargetWorkflow.value = row
+  runEnvDialogVisible.value = true
+}
+
+const handleRunWorkflow = async (row: WorkflowItem, runtimeInput?: Record<string, any>) => {
   if (!row.isEnabled || row.isRunning) return
   try {
-    const res: any = await runWorkflowApi(row.id)
+    const payload = runtimeInput && Object.keys(runtimeInput).length ? runtimeInput : undefined
+    const res: any = await runWorkflowApi(row.id, payload)
     const executionId = String(res?.executionId || '')
     row.isRunning = true
-    ElMessage.success(`${t('workflow.triggeredWithId', { id: executionId || 'OK' })}`)
+    const nodeHint = res?.targetNodeId ? `（节点: ${res.targetNodeId}）` : ''
+    ElMessage.success(`${t('workflow.triggeredWithId', { id: executionId || 'OK' })}${nodeHint}`)
     void monitorExecutionCompletion(row.id, executionId)
     await fetchList()
   } catch (err: any) {
     ElMessage.error(err.message || t('workflow.executeFailed'))
     await fetchList()
+  }
+}
+
+const handleConfirmRunWithEnv = async (selection: RuntimeDeviceSelection) => {
+  const row = runEnvTargetWorkflow.value
+  if (!row) return
+  const input: Record<string, any> = {}
+  if (selection.targetServerNode) input.targetServerNode = selection.targetServerNode
+  if (selection.targetConnectionId) input.targetConnectionId = selection.targetConnectionId
+  runEnvSubmitting.value = true
+  try {
+    await handleRunWorkflow(row, input)
+    runEnvDialogVisible.value = false
+  } finally {
+    runEnvSubmitting.value = false
   }
 }
 
@@ -451,6 +479,7 @@ const handleClearHistory = async () => {
         </div>
       </header>
 
+
       <!-- 扁平化卡片墙 -->
       <div v-loading="loading" class="wf-grid">
         <article
@@ -532,6 +561,12 @@ const handleClearHistory = async () => {
                         @click="handleRunWorkflow(item)"
                       >
                         {{ item.isRunning ? t('workflow.executing') : t('workflow.execute') }}
+                      </el-dropdown-item>
+                      <el-dropdown-item
+                        :disabled="!item.isEnabled || item.isRunning"
+                        @click="handleOpenRunEnvDialog(item)"
+                      >
+                        选择设备执行…
                       </el-dropdown-item>
                       <el-dropdown-item v-if="item.isRunning" @click="handleResetWorkflow(item)">
                         强制终止与重置
@@ -669,6 +704,14 @@ const handleClearHistory = async () => {
           </el-button>
         </template>
       </el-dialog>
+
+      <!-- 选择执行环境与设备弹窗 -->
+      <RunEnvironmentDialog
+        v-model="runEnvDialogVisible"
+        :workflow-name="runEnvTargetWorkflow?.name"
+        :submitting="runEnvSubmitting"
+        @confirm="handleConfirmRunWithEnv"
+      />
     </div>
   </ContentWrap>
 </template>

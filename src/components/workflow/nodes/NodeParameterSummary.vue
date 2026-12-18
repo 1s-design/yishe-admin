@@ -51,6 +51,8 @@ const LABELS: Record<string, string> = {
   executionMode: "执行端",
   targetConnectionId: "客户端",
   targetConnectionIdName: "客户端",
+  targetServerNode: "执行节点",
+  targetServerNodeName: "执行节点",
   page: "页码",
   pageSize: "每页",
 };
@@ -135,6 +137,12 @@ const entries = computed(() => {
         keys.push("targetConnectionIdName");
         used.add("targetConnectionIdName");
         used.add("targetConnectionId");
+        continue;
+      }
+      if (field.field === "targetServerNode" && config.targetServerNodeName) {
+        keys.push("targetServerNodeName");
+        used.add("targetServerNodeName");
+        used.add("targetServerNode");
         continue;
       }
       if (field.field in config) {

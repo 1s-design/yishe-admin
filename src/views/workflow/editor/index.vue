@@ -99,6 +99,7 @@ import NodePanel from "@/components/workflow/NodePanel.vue";
 import ConfigPanel from "@/components/workflow/ConfigPanel.vue";
 import NodePickerDialog from "@/components/workflow/NodePickerDialog.vue";
 import TriggerConfigDialog from "@/components/workflow/TriggerConfigDialog.vue";
+import RunEnvironmentDialog, { type RuntimeDeviceSelection } from "@/components/workflow/RunEnvironmentDialog.vue";
 import ShortcutGuide from "@/components/workflow/ShortcutGuide.vue";
 import { useWorkflowAiContext } from "@/composables/useWorkflowAiContext";
 import { websocketClient } from "@/services/websocketClient";
@@ -188,22 +189,34 @@ watch(
   },
   { deep: true },
 );
-const handleRunWorkflow = async () => {
+const runEnvDialogVisible = ref(false);
+
+const handleRunWorkflow = async (runtimeInput?: Record<string, any>) => {
   if (!workflowId.value) return;
   runningWorkflow.value = true;
   try {
-    const res: any = await runWorkflowApi(workflowId.value);
+    const payload = runtimeInput && Object.keys(runtimeInput).length ? runtimeInput : undefined;
+    const res: any = await runWorkflowApi(workflowId.value, payload);
+    const nodeHint = res?.targetNodeId ? `（节点: ${res.targetNodeId}）` : "";
     ElNotification({
       title: t("workflow.triggerSuccess"),
-      message: `${t("workflow.runRecordId", { id: res?.executionId || "OK", duration: res?.durationMs || 0 })}`,
+      message: `${t("workflow.runRecordId", { id: res?.executionId || "OK", duration: res?.durationMs || 0 })}${nodeHint}`,
       type: "success",
       duration: 3000,
     });
+    runEnvDialogVisible.value = false;
   } catch (err: any) {
     ElMessage.error(err.message || t("workflow.triggerFailed"));
   } finally {
     runningWorkflow.value = false;
   }
+};
+
+const handleConfirmRunWithEnv = async (selection: RuntimeDeviceSelection) => {
+  const input: Record<string, any> = {};
+  if (selection.targetServerNode) input.targetServerNode = selection.targetServerNode;
+  if (selection.targetConnectionId) input.targetConnectionId = selection.targetConnectionId;
+  await handleRunWorkflow(input);
 };
 
 const resettingWorkflow = ref(false);
@@ -994,9 +1007,15 @@ const statusText = computed(() => {
         <el-button size="small" @click="triggerDialogVisible = true">{{
           t("common.settings")
           }}</el-button>
-        <el-button size="small" type="success" :loading="runningWorkflow" @click="handleRunWorkflow">{{
-          t("workflow.run")
-          }}</el-button>
+        <el-dropdown split-button size="small" type="success" :disabled="runningWorkflow" @click="handleRunWorkflow()">
+          {{ t("workflow.run") }}
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item @click="handleRunWorkflow()">默认策略执行</el-dropdown-item>
+              <el-dropdown-item @click="runEnvDialogVisible = true">选择设备执行…</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
         <el-button size="small" @click="exportJson">{{ t("common.export") }}</el-button>
         <el-button v-if="isAdmin" size="small" type="warning" plain @click="handlePublishToLibrary">发布到工作流库</el-button>
         <el-button size="small" @click="triggerImportJson">{{ t("common.import") }}</el-button>
@@ -1101,6 +1120,14 @@ const statusText = computed(() => {
 
     <!-- 功能节点选择弹窗 -->
     <NodePickerDialog v-model="nodePickerVisible" @select="handleAddNodeFromLibrary" />
+
+    <!-- 运行时选择执行环境与设备 -->
+    <RunEnvironmentDialog
+      v-model="runEnvDialogVisible"
+      :workflow-name="workflow?.name"
+      :submitting="runningWorkflow"
+      @confirm="handleConfirmRunWithEnv"
+    />
   </div>
 </template>
 

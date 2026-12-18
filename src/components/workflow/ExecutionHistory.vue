@@ -96,6 +96,16 @@
           </template>
         </el-table-column>
 
+        <!-- 执行设备 -->
+        <el-table-column label="执行节点" width="145" align="center" show-overflow-tooltip>
+          <template #default="{ row }">
+            <span v-if="getExecutedNode(row)" class="wf-exec-node-pill">
+              {{ getExecutedNode(row) }}
+            </span>
+            <span v-else class="wf-exec-muted-text">-</span>
+          </template>
+        </el-table-column>
+
         <!-- 触发时间 -->
         <el-table-column label="触发时间" width="165" align="center">
           <template #default="{ row }">
@@ -176,6 +186,10 @@
             <div class="wf-detail-chip">
               <span class="wf-detail-chip__label">完成节点</span>
               <span class="wf-detail-chip__val">{{ selectedRow.completedNodes ?? 0 }} / {{ selectedRow.totalNodes ?? '-' }}</span>
+            </div>
+            <div v-if="getExecutedNode(selectedRow)" class="wf-detail-chip">
+              <span class="wf-detail-chip__label">执行节点</span>
+              <span class="wf-detail-chip__val">{{ getExecutedNode(selectedRow) }}</span>
             </div>
           </div>
 
@@ -313,6 +327,10 @@ const getStatusTagType = (status: string): any => {
   }
 }
 
+const getExecutedNode = (row: any) => {
+  return String(row?.output?.executedByNode || row?.input?._targetNodeId || '').trim()
+}
+
 const getTriggerLabel = (type: string) => {
   switch (type) {
     case 'cron':
@@ -438,6 +456,21 @@ const copyText = (text: string) => {
   font-size: 12px;
   font-family: var(--el-font-family-mono, monospace);
   color: var(--el-text-color-secondary);
+}
+
+.wf-exec-node-pill {
+  display: inline-block;
+  max-width: 100%;
+  padding: 1px 7px;
+  font-size: 11px;
+  font-family: var(--el-font-family-mono, monospace);
+  color: var(--el-text-color-regular);
+  background: var(--el-fill-color-light);
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .wf-exec-time {
