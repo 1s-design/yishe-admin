@@ -107,3 +107,62 @@ export const batchDeleteHotTitleApi = (ids: string[]) => {
     ownership: "skip",
   });
 };
+
+export type DoudianSyncChannel = "all_word" | "search" | "all_product";
+
+export type DoudianSyncEnvironmentItem = {
+  clientId: string;
+  clientName?: string;
+  profileId?: string;
+  profileName?: string;
+  label?: string;
+  online?: boolean;
+  busy?: boolean;
+  platform?: string;
+};
+
+export type SyncDoudianHotTitlePayload = {
+  keyword: string;
+  category?: string;
+  channels?: DoudianSyncChannel[];
+  clientId?: string;
+  profileId?: string;
+  page?: number;
+  pageSize?: number;
+};
+
+export type SyncDoudianHotTitleChannelStat = {
+  channel: string;
+  fetched: number;
+  queued: number;
+  error?: string;
+};
+
+export type SyncDoudianHotTitleResult = {
+  keyword: string;
+  category: string;
+  channels: SyncDoudianHotTitleChannelStat[];
+  total: number;
+  createdCount: number;
+  skippedCount: number;
+};
+
+export const getDoudianSyncEnvironmentsApi = () => {
+  return request.get<{
+    list?: DoudianSyncEnvironmentItem[];
+    items?: DoudianSyncEnvironmentItem[];
+    environments?: DoudianSyncEnvironmentItem[];
+  } | DoudianSyncEnvironmentItem[]>({
+    url: "/publish-config/doudian-execution-environments",
+    params: { platform: "doudian" },
+  });
+};
+
+export const syncDoudianHotTitleApi = (data: SyncDoudianHotTitlePayload) => {
+  return request.post<SyncDoudianHotTitleResult>({
+    url: "/hot-title/sync-doudian",
+    data,
+    timeout: 120000,
+    ownership: "skip",
+  });
+};

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, reactive, computed, watchEffect, onMounted } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
-import { Plus, Upload, CopyDocument, Edit, Delete } from "@element-plus/icons-vue";
+import { Plus, Upload, Refresh, CopyDocument, Edit, Delete } from "@element-plus/icons-vue";
 import { useWindowSize } from "@vueuse/core";
 import ContentWrap from "@/components/ContentWrap/src/ContentWrap.vue";
 import ListPageLayout from "@/components/ListPageLayout/index.vue";
@@ -14,7 +14,12 @@ import {
   updateHotTitleApi,
   deleteHotTitleApi,
   batchDeleteHotTitleApi,
+  getDoudianSyncEnvironmentsApi,
+  syncDoudianHotTitleApi,
   type HotTitleItem,
+  type DoudianSyncChannel,
+  type DoudianSyncEnvironmentItem,
+  type SyncDoudianHotTitleResult,
 } from "@/api/product/hotTitle";
 
 defineOptions({ name: "HotTitle" });
@@ -355,6 +360,142 @@ const submitBatch = async () => {
   }
 };
 
+// ── 一键同步抖店热词弹窗 ──
+const DOUDIAN_SYNC_PRESETS = [
+  { label: "鼠标垫", keyword: "鼠标垫", category: "鼠标垫" },
+  { label: "加长鼠标垫", keyword: "加长鼠标垫", category: "鼠标垫" },
+  { label: "方形鼠标垫", keyword: "方形鼠标垫", category: "鼠标垫" },
+  { label: "马克杯", keyword: "马克杯", category: "马克杯" },
+];
+
+const DOUDIAN_CHANNEL_OPTIONS: Array<{ label: string; value: DoudianSyncChannel; tip: string }> = [
+  { label: "行业蓝海热词 (all_word)", value: "all_word", tip: "适合标准大类词" },
+  { label: "关键词商机搜索 (search)", value: "search", tip: "支持任意细分词" },
+  { label: "热卖爆品词 (all_product)", value: "all_product", tip: "附带热卖商品标题" },
+];
+
+const syncDialogVisible = ref(false);
+const syncEnvLoading = ref(false);
+const syncSubmitLoading = ref(false);
+const syncEnvironments = ref<DoudianSyncEnvironmentItem[]>([]);
+const syncResult = ref<SyncDoudianHotTitleResult | null>(null);
+
+const syncForm = reactive({
+  envKey: "",
+  keyword: "鼠标垫",
+  category: "鼠标垫",
+  channels: ["all_word", "search"] as DoudianSyncChannel[],
+  page: 1,
+  pageSize: 20,
+});
+
+const getEnvKey = (env: DoudianSyncEnvironmentItem) =>
+  `${env.clientId}::${env.profileId || ""}`;
+
+const getEnvDisplayLabel = (env: DoudianSyncEnvironmentItem) => {
+  const base =
+    env.label ||
+    [env.clientName, env.profileName].filter(Boolean).join(" · ") ||
+    env.clientId;
+  if (env.online === false) return `${base}（离线）`;
+  if (env.busy) return `${base}（忙碌中）`;
+  return `${base}（在线空闲）`;
+};
+
+const getChannelDisplayLabel = (channel: string) => {
+  if (channel === "all_word") return "行业蓝海热词";
+  if (channel === "search") return "关键词商机搜索";
+  if (channel === "all_product") return "热卖爆品词";
+  return channel;
+};
+
+const loadSyncEnvironments = async () => {
+  syncEnvLoading.value = true;
+  try {
+    const res: any = await getDoudianSyncEnvironmentsApi();
+    const payload = res?.data && !Array.isArray(res.data) ? res.data : res;
+    const rawList = Array.isArray(payload)
+      ? payload
+      : Array.isArray(payload?.list)
+        ? payload.list
+        : Array.isArray(payload?.items)
+          ? payload.items
+          : Array.isArray(payload?.environments)
+            ? payload.environments
+            : [];
+    syncEnvironments.value = rawList;
+
+    if (rawList.length > 0) {
+      const currentValid = rawList.some((item: DoudianSyncEnvironmentItem) => getEnvKey(item) === syncForm.envKey);
+      if (!currentValid) {
+        const preferred =
+          rawList.find(
+            (item: DoudianSyncEnvironmentItem) =>
+              item.online !== false &&
+              !item.busy &&
+              `${item.label || ""}${item.profileName || ""}`.includes("默认环境1"),
+          ) ||
+          rawList.find((item: DoudianSyncEnvironmentItem) => item.online !== false && !item.busy) ||
+          rawList.find((item: DoudianSyncEnvironmentItem) => item.online !== false) ||
+          rawList[0];
+        syncForm.envKey = preferred ? getEnvKey(preferred) : "";
+      }
+    }
+  } catch (err: any) {
+    ElMessage.warning(err?.message || "获取执行环境列表失败，将使用默认环境");
+  } finally {
+    syncEnvLoading.value = false;
+  }
+};
+
+const handleOpenSyncDoudian = () => {
+  syncResult.value = null;
+  syncDialogVisible.value = true;
+  loadSyncEnvironments();
+};
+
+const applySyncPreset = (preset: { keyword: string; category: string }) => {
+  syncForm.keyword = preset.keyword;
+  syncForm.category = preset.category;
+};
+
+const submitSyncDoudian = async () => {
+  const keyword = syncForm.keyword.trim();
+  if (!keyword) {
+    ElMessage.warning("请输入要采集的关键词");
+    return;
+  }
+  if (!syncForm.channels.length) {
+    ElMessage.warning("请至少选择一个采集渠道");
+    return;
+  }
+
+  const selectedEnv = syncEnvironments.value.find((item) => getEnvKey(item) === syncForm.envKey);
+  syncSubmitLoading.value = true;
+  syncResult.value = null;
+  try {
+    const res: any = await syncDoudianHotTitleApi({
+      keyword,
+      category: syncForm.category.trim() || keyword,
+      channels: [...syncForm.channels],
+      clientId: selectedEnv?.clientId || undefined,
+      profileId: selectedEnv?.profileId || undefined,
+      page: syncForm.page,
+      pageSize: syncForm.pageSize,
+    });
+    const data: SyncDoudianHotTitleResult = res?.data && !Array.isArray(res.data) ? res.data : res;
+    syncResult.value = data;
+    const created = Number(data?.createdCount ?? 0);
+    const skipped = Number(data?.skippedCount ?? 0);
+    ElMessage.success(`同步完成：新增 ${created} 条，去重跳过 ${skipped} 条`);
+    getList();
+  } catch (err: any) {
+    ElMessage.error(err?.message || "同步抖店热词失败");
+  } finally {
+    syncSubmitLoading.value = false;
+  }
+};
+
 // ── 删除 ──
 const handleDelete = (row: HotTitleItem) => {
   const preview = row.title.length > 24 ? `${row.title.slice(0, 24)}...` : row.title;
@@ -477,6 +618,16 @@ onMounted(() => {
               @click="handleOpenBatch"
             >
               批量导入
+            </el-button>
+            <el-button
+              size="small"
+              type="warning"
+              plain
+              :icon="Refresh"
+              :disabled="loading"
+              @click="handleOpenSyncDoudian"
+            >
+              同步抖店热词
             </el-button>
             <el-button
               v-if="selectedIds.length > 0"
@@ -813,6 +964,142 @@ onMounted(() => {
         </el-button>
       </template>
     </el-dialog>
+
+    <!-- 一键同步抖店热词弹窗 -->
+    <el-dialog
+      v-model="syncDialogVisible"
+      title="同步抖店热词"
+      :width="isMobile ? '94vw' : '560px'"
+      :top="isMobile ? '6vh' : '10vh'"
+      class="hot-title-dialog"
+      destroy-on-close
+    >
+      <el-form
+        :model="syncForm"
+        :label-position="isMobile ? 'top' : 'right'"
+        :label-width="isMobile ? 'auto' : '80px'"
+      >
+        <el-form-item label="执行环境">
+          <div class="hot-title-sync-env">
+            <el-select
+              v-model="syncForm.envKey"
+              :loading="syncEnvLoading"
+              clearable
+              placeholder="默认自动选择在线抖店环境"
+              style="flex: 1"
+            >
+              <el-option
+                v-for="env in syncEnvironments"
+                :key="getEnvKey(env)"
+                :label="getEnvDisplayLabel(env)"
+                :value="getEnvKey(env)"
+                :disabled="env.online === false"
+              />
+            </el-select>
+            <el-button
+              size="small"
+              :icon="Refresh"
+              :loading="syncEnvLoading"
+              @click="loadSyncEnvironments"
+            >
+              刷新
+            </el-button>
+          </div>
+        </el-form-item>
+
+        <el-form-item label="快捷品类">
+          <div class="hot-title-presets">
+            <span
+              v-for="preset in DOUDIAN_SYNC_PRESETS"
+              :key="preset.label"
+              class="hot-title-preset-chip"
+              :class="{ 'is-active': syncForm.keyword === preset.keyword && syncForm.category === preset.category }"
+              @click="applySyncPreset(preset)"
+            >
+              {{ preset.label }}
+            </span>
+          </div>
+        </el-form-item>
+
+        <el-row :gutter="12">
+          <el-col :xs="24" :sm="12">
+            <el-form-item label="采集词">
+              <el-input
+                v-model="syncForm.keyword"
+                clearable
+                placeholder="如：鼠标垫 / 加长鼠标垫 / 马克杯"
+              />
+            </el-form-item>
+          </el-col>
+          <el-col :xs="24" :sm="12">
+            <el-form-item label="归属品类">
+              <el-input
+                v-model="syncForm.category"
+                clearable
+                placeholder="留空则与采集词一致"
+              />
+            </el-form-item>
+          </el-col>
+        </el-row>
+
+        <el-form-item label="采集渠道">
+          <el-checkbox-group v-model="syncForm.channels" class="hot-title-sync-channels">
+            <el-checkbox
+              v-for="opt in DOUDIAN_CHANNEL_OPTIONS"
+              :key="opt.value"
+              :value="opt.value"
+            >
+              <span>{{ opt.label }}</span>
+              <span class="hot-title-sync-channel-tip">{{ opt.tip }}</span>
+            </el-checkbox>
+          </el-checkbox-group>
+        </el-form-item>
+
+        <el-row :gutter="12">
+          <el-col :xs="12" :sm="12">
+            <el-form-item label="页码">
+              <el-input-number v-model="syncForm.page" :min="1" :max="10" style="width: 100%" />
+            </el-form-item>
+          </el-col>
+          <el-col :xs="12" :sm="12">
+            <el-form-item label="每页条数">
+              <el-input-number v-model="syncForm.pageSize" :min="5" :max="50" style="width: 100%" />
+            </el-form-item>
+          </el-col>
+        </el-row>
+
+        <el-alert
+          v-if="syncResult"
+          type="success"
+          :closable="false"
+          show-icon
+          class="hot-title-sync-result"
+          :title="`同步完成：新增 ${syncResult.createdCount} 条，去重跳过 ${syncResult.skippedCount} 条（共筛出 ${syncResult.total} 条）`"
+        >
+          <template #default>
+            <div class="hot-title-sync-stats">
+              <div v-for="stat in syncResult.channels" :key="stat.channel" class="hot-title-sync-stat-row">
+                <span>{{ getChannelDisplayLabel(stat.channel) }}：</span>
+                <span v-if="stat.error" class="is-error">{{ stat.error }}</span>
+                <span v-else>抓取 {{ stat.fetched }} 条，过滤后入队 {{ stat.queued }} 条</span>
+              </div>
+            </div>
+          </template>
+        </el-alert>
+      </el-form>
+
+      <template #footer>
+        <el-button :disabled="syncSubmitLoading" @click="syncDialogVisible = false">关闭</el-button>
+        <el-button
+          type="primary"
+          :loading="syncSubmitLoading"
+          :disabled="!syncForm.keyword.trim() || syncForm.channels.length === 0"
+          @click="submitSyncDoudian"
+        >
+          {{ syncSubmitLoading ? "正在同步（约 10-30 秒）..." : "开始同步" }}
+        </el-button>
+      </template>
+    </el-dialog>
   </ContentWrap>
 </template>
 
@@ -1012,6 +1299,40 @@ onMounted(() => {
   margin-top: 6px;
   font-size: 12px;
   color: var(--el-text-color-secondary);
+}
+
+.hot-title-sync-env {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.hot-title-sync-channels {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.hot-title-sync-channel-tip {
+  margin-left: 6px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.hot-title-sync-result {
+  margin-top: 4px;
+}
+
+.hot-title-sync-stats {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.hot-title-sync-stat-row .is-error {
+  color: var(--el-color-danger);
 }
 
 :deep(.hot-title-row--disabled) {

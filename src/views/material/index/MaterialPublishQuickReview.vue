@@ -397,6 +397,13 @@
             <span class="pqr__info-name" :title="current.name || ''">
               {{ current.name || `素材 #${current.id}` }}
             </span>
+            <span
+              v-if="currentPublishedCount > 0"
+              class="pqr__info-pill pqr__info-pill--published"
+              :title="`该素材已关联 ${currentPublishedCount} 项商品发布记录，删除时将强制二次确认`"
+            >
+              <span>已发布 {{ currentPublishedCount }} 项</span>
+            </span>
             <button
               v-if="current.id"
               type="button"
@@ -476,8 +483,10 @@
             <button
               type="button"
               class="pqr__dock-btn pqr__dock-btn--danger"
-              :disabled="!current || loadingBatch"
-              title="彻底删除当前素材（从素材库移除）。快捷键：Delete / X；确认框内 Enter = 确认删除、Esc = 取消；按住 Shift 跳过确认"
+              :disabled="!current || loadingBatch || deleteChecking"
+              :title="currentPublishedCount > 0
+                ? `该素材已关联 ${currentPublishedCount} 项已发布商品，删除时将弹出高风险确认（Shift 跳过与回车快捷确认已禁用）`
+                : '彻底删除当前素材（从素材库移除）。快捷键：Delete / X；确认框内 Enter = 确认删除、Esc = 取消；按住 Shift 跳过确认'"
               @click="actDelete"
             >
               <span class="pqr__dock-text">删除</span>
@@ -838,7 +847,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, h, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   ArrowDown,
   ArrowLeft,
@@ -861,10 +870,12 @@ import {
   extractDimensions,
   findMatchingConfigsSync,
   evaluatePublishConfigsForSticker,
+  getCachedPublishBindings,
   getRatioBadgeKind,
   invalidatePublishBindingsCache,
   preloadPublishConfigs,
   preloadMaterialBindings,
+  type PublishBindingRecord,
   type QuickPublishMatchResult,
   type MatchedPublishConfigItem
 } from './useMaterialPublishQuick'
@@ -1454,6 +1465,10 @@ const deletedOffset = ref(0)
  * 不显式标记的话，确认框里敲回车会落到「一键创建任务」上（本该是确认删除）。
  */
 const confirmOpen = ref(false)
+/** 已发布素材的删除确认框禁用 Enter 快捷确认，防止审核肌肉记忆（Del → Enter）误删 */
+const confirmBlockEnter = ref(false)
+/** 正在校验待删素材是否有关联已发布商品（防止连按重入） */
+const deleteChecking = ref(false)
 /**
  * 删除确认刚按过回车后的冷却时间戳。
  * 弹窗一关 confirmOpen 就归 false，长按回车的后续 keydown 会一路落到
@@ -1859,6 +1874,28 @@ function isItemPublished(configId: string): boolean {
   if (optimisticRecordKeys.value.has(`${stickerId}:${configId}`)) return true
   return Boolean(matchResult.value?.publishedMatches?.some((m) => m.id === configId))
 }
+
+/** 当前素材已关联的发布商品/配置记录数量（用于舞台提示与删除前防误删） */
+const currentPublishedCount = computed(() => {
+  const stickerId = String(current.value?.id || '')
+  if (!stickerId) return 0
+  const keys = new Set<string>()
+  for (const m of matchResult.value?.publishedMatches || []) {
+    if (m.bindingRecord?.status === 'deleted') continue
+    keys.add(String(m.id))
+  }
+  for (const b of matchResult.value?.otherBindings || []) {
+    if (b.status === 'deleted') continue
+    keys.add(String(b.publishConfigId || b.id))
+  }
+  const prefix = `${stickerId}:`
+  for (const k of optimisticRecordKeys.value) {
+    if (k.startsWith(prefix)) {
+      keys.add(k.slice(prefix.length))
+    }
+  }
+  return keys.size
+})
 
 const isAllSelected = computed(() => {
   const unpubList = displayConfigs.value.filter((c) => !isItemPublished(c.id))
@@ -2272,23 +2309,168 @@ function collectSameImageIds(item: any): string[] {
   return [...ids]
 }
 
+const PUBLISH_STATUS_TEXT: Record<string, string> = {
+  pending: '待发布',
+  success: '已发布',
+  failed: '发布失败',
+  expired: '已过期'
+}
+
+interface PublishedDeleteWarningItem {
+  key: string
+  name: string
+  platformLabel: string
+  statusLabel: string
+}
+
+/**
+ * 汇总待删除素材（含同图重复记录）已关联的商品发布记录。
+ * 实时读取 30s 缓存或后端接口（防快速切图时异步绑定尚未返回），并合并本次会话乐观创建记录。
+ */
+async function collectPublishedRecordsForDelete(
+  targetIds: string[]
+): Promise<PublishedDeleteWarningItem[]> {
+  const configNameMap = new Map<string, { name: string; platform?: string }>()
+  for (const cfg of matchResult.value?.allConfigs || []) {
+    configNameMap.set(String(cfg.id), { name: cfg.name, platform: cfg.platform })
+  }
+
+  const bindingsPerId = await Promise.all(
+    targetIds.map((tid) => getCachedPublishBindings(tid).catch(() => [] as PublishBindingRecord[]))
+  )
+
+  const resultMap = new Map<string, PublishedDeleteWarningItem>()
+  const addEntry = (
+    configId: string,
+    recordId: string,
+    rawName?: string,
+    rawPlatform?: string,
+    rawStatus?: string
+  ) => {
+    if (rawStatus === 'deleted') return
+    const key = configId || recordId
+    if (!key || resultMap.has(key)) return
+    const fallbackCfg = configId ? configNameMap.get(configId) : undefined
+    const name = rawName || fallbackCfg?.name || (configId ? `发布配置 #${configId}` : `发布记录 #${recordId}`)
+    const platform = rawPlatform || fallbackCfg?.platform || ''
+    const platformLabel = platform ? formatPlatform(platform) : ''
+    const statusLabel = rawStatus ? PUBLISH_STATUS_TEXT[rawStatus] || '' : '已发布'
+    resultMap.set(key, {
+      key,
+      name,
+      platformLabel: platformLabel && !name.includes(platformLabel) ? platformLabel : '',
+      statusLabel
+    })
+  }
+
+  bindingsPerId.forEach((records) => {
+    for (const r of records) {
+      addEntry(
+        String(r.publishConfigId || r.publishConfig?.id || ''),
+        String(r.id || ''),
+        r.publishConfig?.name,
+        r.publishConfig?.platform,
+        r.status
+      )
+    }
+  })
+
+  // 合并本次快速审核刚乐观派发但尚未刷新缓存的记录
+  for (const tid of targetIds) {
+    const prefix = `${tid}:`
+    for (const k of optimisticRecordKeys.value) {
+      if (k.startsWith(prefix)) {
+        const cfgId = k.slice(prefix.length)
+        addEntry(cfgId, k, undefined, undefined, 'pending')
+      }
+    }
+  }
+
+  return [...resultMap.values()]
+}
+
 /**
  * 删除当前素材（彻底从素材库删除）。
  * 交互口径与「忽略 / 一键创建」一致：先乐观切到下一张，接口在后台飞；
  * 失败再回滚索引与计数，让审核节奏不被网络往返打断。
+ * 若该素材（或同图重复记录）已关联已发布商品，则强制弹出高风险提示并禁用 Shift 跳过与回车快捷确认。
  */
 async function actDelete(e?: MouseEvent | KeyboardEvent) {
-  if (!current.value) return
+  if (!current.value || deleteChecking.value || confirmOpen.value) return
   const item = current.value
   const id = String(item.id || '')
   if (!id) return
 
   const displayName = item.name || item.code || id
   const targetIds = collectSameImageIds(item)
-  // 按住 Shift 直接删（熟练审核员连删时用），否则弹确认防误删
-  if (!e?.shiftKey) {
-    // 弹确认期间把快捷键让位给对话框：Enter = 确认删除，Esc = 取消
+
+  deleteChecking.value = true
+  let publishedItems: PublishedDeleteWarningItem[] = []
+  try {
+    publishedItems = await collectPublishedRecordsForDelete(targetIds)
+  } finally {
+    deleteChecking.value = false
+  }
+
+  // 校验期间若用户已切走素材，中止本次删除避免删错对象
+  if (String(current.value?.id || '') !== id) return
+
+  if (publishedItems.length > 0) {
+    // 已发布商品的素材：严禁 Shift 跳过，且禁用 Enter 快捷确认，必须手动点击确认
     confirmOpen.value = true
+    confirmBlockEnter.value = true
+    const previewList = publishedItems.slice(0, 5)
+    const remainCount = publishedItems.length - previewList.length
+    const dupHint = targetIds.length > 1 ? `（含同图 ${targetIds.length - 1} 条重复记录）` : ''
+    const messageVNode = h('div', { class: 'pqr-del-pub-body' }, [
+      h('p', { class: 'pqr-del-pub-lead' }, [
+        `素材「${displayName}」${dupHint}已关联 `,
+        h('strong', { class: 'pqr-del-pub-count' }, `${publishedItems.length} 项`),
+        ' 已发布/待发布商品记录：'
+      ]),
+      h(
+        'ul',
+        { class: 'pqr-del-pub-list' },
+        [
+          ...previewList.map((rec) =>
+            h('li', { key: rec.key, class: 'pqr-del-pub-item' }, [
+              h('span', { class: 'pqr-del-pub-item-name' }, rec.name),
+              h('span', { class: 'pqr-del-pub-item-tags' }, [
+                rec.platformLabel ? h('span', { class: 'pqr-del-pub-tag' }, rec.platformLabel) : null,
+                rec.statusLabel ? h('span', { class: 'pqr-del-pub-tag pqr-del-pub-tag--status' }, rec.statusLabel) : null
+              ])
+            ])
+          ),
+          remainCount > 0
+            ? h('li', { class: 'pqr-del-pub-more' }, `… 等共 ${publishedItems.length} 项发布记录`)
+            : null
+        ]
+      ),
+      h(
+        'p',
+        { class: 'pqr-del-pub-warn' },
+        '删除后会从素材库永久移除，可能影响已发布商品的溯源与后续补图。为避免误删，已禁用 Shift 跳过和 Enter 快捷确认，请确认后再点击「仍要彻底删除」。'
+      )
+    ])
+    try {
+      await ElMessageBox.confirm(messageVNode, '高风险提示：该素材已有已发布商品', {
+        confirmButtonText: '仍要彻底删除',
+        cancelButtonText: '取消（Esc）',
+        type: 'error',
+        confirmButtonClass: 'el-button--danger',
+        customClass: 'pqr-delete-confirm pqr-delete-confirm--published',
+        distinguishCancelAndClose: true
+      })
+    } catch {
+      return
+    } finally {
+      confirmOpen.value = false
+      confirmBlockEnter.value = false
+    }
+  } else if (!e?.shiftKey) {
+    // 未发布商品的素材：保持快捷审核体验，按住 Shift 可跳过，弹窗内支持 Enter 确认 / Esc 取消
+    confirmOpen.value = true
+    confirmBlockEnter.value = false
     try {
       await ElMessageBox.confirm(
         `确认删除素材「${displayName}」？删除后会从素材库移除，提示：按住 Shift 可跳过本确认。`,
@@ -2307,6 +2489,7 @@ async function actDelete(e?: MouseEvent | KeyboardEvent) {
       return
     } finally {
       confirmOpen.value = false
+      confirmBlockEnter.value = false
     }
   }
 
@@ -2415,7 +2598,10 @@ function handleKeydown(e: KeyboardEvent) {
     if (e.key === 'Enter' || e.code === 'Enter' || e.code === 'NumpadEnter') {
       e.preventDefault()
       e.stopPropagation()
-      if (clickMessageBoxButton('confirm')) deleteEnterCooldown = Date.now() + 300
+      // 已发布素材的高风险确认框禁用回车快捷确认，防止 Del → Enter 肌肉记忆误删
+      if (!confirmBlockEnter.value && clickMessageBoxButton('confirm')) {
+        deleteEnterCooldown = Date.now() + 300
+      }
       return
     }
     if (e.key === 'Escape' || e.code === 'Escape') {
@@ -3200,6 +3386,15 @@ function platformPrefix(item: MatchedPublishConfigItem): string {
 
   &--highlight {
     color: var(--pqr-primary-on-tint);
+    font-weight: 600;
+  }
+
+  &--published {
+    padding: 1px 7px;
+    border-radius: 999px;
+    color: var(--el-color-warning-dark-2, #b88230);
+    background: color-mix(in srgb, var(--el-color-warning) 14%, transparent);
+    border: 1px solid color-mix(in srgb, var(--el-color-warning) 35%, transparent);
     font-weight: 600;
   }
 
@@ -4188,6 +4383,94 @@ function platformPrefix(item: MatchedPublishConfigItem): string {
 <style lang="scss">
 .el-overlay:has(.pqr-delete-confirm) {
   z-index: 2600 !important;
+}
+
+.pqr-delete-confirm--published {
+  width: 480px !important;
+  max-width: calc(100vw - 32px) !important;
+}
+
+.pqr-del-pub-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--el-text-color-regular);
+}
+
+.pqr-del-pub-lead {
+  margin: 0;
+  color: var(--el-text-color-primary);
+}
+
+.pqr-del-pub-count {
+  color: var(--el-color-danger);
+  font-weight: 700;
+}
+
+.pqr-del-pub-list {
+  list-style: none;
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--el-fill-color-light);
+  border: 1px solid var(--el-border-color-lighter);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pqr-del-pub-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+}
+
+.pqr-del-pub-item-name {
+  color: var(--el-text-color-primary);
+  font-weight: 500;
+  word-break: break-word;
+}
+
+.pqr-del-pub-item-tags {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.pqr-del-pub-tag {
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  color: var(--el-text-color-secondary);
+  background: var(--el-bg-color);
+  border: 1px solid var(--el-border-color-lighter);
+
+  &--status {
+    color: var(--el-color-success);
+    border-color: color-mix(in srgb, var(--el-color-success) 35%, transparent);
+    background: color-mix(in srgb, var(--el-color-success) 10%, transparent);
+  }
+}
+
+.pqr-del-pub-more {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.pqr-del-pub-warn {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--el-color-danger);
+  background: color-mix(in srgb, var(--el-color-danger) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--el-color-danger) 24%, transparent);
 }
 
 .el-message {

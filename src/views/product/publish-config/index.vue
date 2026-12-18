@@ -541,6 +541,151 @@ const titleConfigForm = reactive({
   templateContent: "",
 });
 
+type TitleTemplateDraft = {
+  id: string;
+  name: string;
+  content: string;
+};
+
+const titleTemplates = ref<TitleTemplateDraft[]>([]);
+const activeTitleTemplateId = ref("");
+const titleTemplateMode = ref<"fixed" | "random">("fixed");
+const activeTitleTemplate = computed(
+  () =>
+    titleTemplates.value.find((item) => item.id === activeTitleTemplateId.value) ||
+    titleTemplates.value[0] ||
+    null,
+);
+const usableTitleTemplateCount = computed(
+  () =>
+    titleTemplates.value.filter((item) => {
+      const text =
+        item.id === activeTitleTemplateId.value
+          ? titleConfigForm.templateContent
+          : item.content;
+      return Boolean(String(text || "").trim());
+    }).length,
+);
+
+function createEmptyTitleTemplate(index = 1): TitleTemplateDraft {
+  return {
+    id: `tpl_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+    name: `方案 ${index}`,
+    content: "",
+  };
+}
+
+function resetTitleTemplatesState() {
+  const initial = createEmptyTitleTemplate(1);
+  titleTemplates.value = [initial];
+  activeTitleTemplateId.value = initial.id;
+  titleTemplateMode.value = "fixed";
+  titleConfigForm.templateContent = "";
+}
+
+function syncCurrentTitleContentIntoActiveTemplate() {
+  const current = titleTemplates.value.find(
+    (item) => item.id === activeTitleTemplateId.value,
+  );
+  if (!current) return;
+  current.content = String(titleConfigForm.templateContent || "");
+}
+
+function switchTitleTemplate(templateId: string) {
+  if (!templateId || templateId === activeTitleTemplateId.value) return;
+  syncCurrentTitleContentIntoActiveTemplate();
+  const target = titleTemplates.value.find((item) => item.id === templateId);
+  if (!target) return;
+  activeTitleTemplateId.value = target.id;
+  titleConfigForm.templateContent = target.content || "";
+}
+
+function addTitleTemplate(copyCurrent = false) {
+  syncCurrentTitleContentIntoActiveTemplate();
+  const current = activeTitleTemplate.value;
+  const nextIndex = titleTemplates.value.length + 1;
+  const nextTemplate: TitleTemplateDraft = {
+    ...createEmptyTitleTemplate(nextIndex),
+    content: copyCurrent && current ? current.content || "" : "",
+  };
+  titleTemplates.value = [...titleTemplates.value, nextTemplate];
+  activeTitleTemplateId.value = nextTemplate.id;
+  titleConfigForm.templateContent = nextTemplate.content;
+}
+
+function removeTitleTemplate(templateId: string) {
+  if (titleTemplates.value.length <= 1) return;
+  syncCurrentTitleContentIntoActiveTemplate();
+  const nextList = titleTemplates.value.filter((item) => item.id !== templateId);
+  titleTemplates.value = nextList;
+  if (nextList.length <= 1) {
+    titleTemplateMode.value = "fixed";
+  }
+  if (activeTitleTemplateId.value === templateId && nextList[0]) {
+    activeTitleTemplateId.value = nextList[0].id;
+    titleConfigForm.templateContent = nextList[0].content || "";
+  }
+}
+
+function initTitleTemplatesFromConfigData(configData?: any) {
+  if (Array.isArray(configData?.titleTemplates) && configData.titleTemplates.length > 0) {
+    titleTemplates.value = configData.titleTemplates.map((raw: any, idx: number) => ({
+      id: String(raw?.id || "").trim() || createEmptyTitleTemplate(idx + 1).id,
+      name: String(raw?.name || "").trim() || `方案 ${idx + 1}`,
+      content: typeof raw?.content === "string" ? raw.content : "",
+    }));
+    titleTemplateMode.value =
+      titleTemplates.value.length > 1 && configData.titleTemplateMode === "random"
+        ? "random"
+        : "fixed";
+    const target =
+      titleTemplates.value.find((item) => item.id === configData.activeTitleTemplateId) ||
+      titleTemplates.value[0];
+    activeTitleTemplateId.value = target.id;
+    titleConfigForm.templateContent = target.content || "";
+    return;
+  }
+
+  const defaultItem: TitleTemplateDraft = {
+    id: "tpl_1",
+    name: "方案 1",
+    content: typeof configData?.titleTemplate === "string" ? configData.titleTemplate : "",
+  };
+  titleTemplates.value = [defaultItem];
+  titleTemplateMode.value = "fixed";
+  activeTitleTemplateId.value = defaultItem.id;
+  titleConfigForm.templateContent = defaultItem.content;
+}
+
+function buildTitleTemplatesPayloadForSubmit() {
+  syncCurrentTitleContentIntoActiveTemplate();
+  const cleaned = titleTemplates.value
+    .map((item, idx) => ({
+      id: item.id,
+      name: String(item.name || "").trim() || `方案 ${idx + 1}`,
+      content: String(item.content || "").trim(),
+    }))
+    .filter((item) => Boolean(item.content));
+
+  if (cleaned.length === 0) {
+    return {
+      titleTemplate: undefined,
+      titleTemplates: undefined,
+      titleTemplateMode: undefined,
+      activeTitleTemplateId: undefined,
+    };
+  }
+
+  const activeItem =
+    cleaned.find((item) => item.id === activeTitleTemplateId.value) || cleaned[0];
+  return {
+    titleTemplate: activeItem.content,
+    titleTemplates: cleaned,
+    titleTemplateMode: cleaned.length > 1 ? titleTemplateMode.value : ("fixed" as const),
+    activeTitleTemplateId: activeItem.id,
+  };
+}
+
 const supportsFixedTitle = computed(() =>
   fixedTitleSupportedPlatforms.has(resolveTaskTypePlatform(form.taskType)),
 );
@@ -907,6 +1052,14 @@ function selectTitlePrompt(prompt: any) {
     return;
   }
   titleConfigForm.templateContent = content;
+  syncCurrentTitleContentIntoActiveTemplate();
+  if (
+    activeTitleTemplate.value &&
+    /^方案\s*\d+$/.test(String(activeTitleTemplate.value.name || "").trim()) &&
+    String(prompt?.title || "").trim()
+  ) {
+    activeTitleTemplate.value.name = String(prompt.title).trim().slice(0, 24);
+  }
   titlePromptDialogVisible.value = false;
   ElMessage.success(t("publishConfig.promptFilled"));
 }
@@ -1665,7 +1818,7 @@ const handleAdd = () => {
   form.shopName = "";
   titleConfigForm.mode = "ai";
   titleConfigForm.fixedTitle = "";
-  titleConfigForm.templateContent = "";
+  resetTitleTemplatesState();
   resetTitlePromptDialogState();
   platformConfigData.value = {};
   currentPlatformConfig.value = null;
@@ -1689,7 +1842,7 @@ const handleEdit = async (row: any) => {
   titleConfigForm.mode =
     configData.titleConfig?.mode === "fixed" || configData.titleConfig?.fixedTitle ? "fixed" : "ai";
   titleConfigForm.fixedTitle = configData.titleConfig?.fixedTitle || "";
-  titleConfigForm.templateContent = configData.titleTemplate || "";
+  initTitleTemplatesFromConfigData(configData);
 
   // 加载任务类型配置数据
   currentPlatformConfig.value = getTaskTypeConfig(form.taskType);
@@ -1788,7 +1941,7 @@ const submitForm = async () => {
       shopName: resolvedPlatform === "doudian" ? form.shopName || undefined : undefined,
       configData: {
         ...formattedConfigData,
-        titleTemplate: titleConfigForm.templateContent?.trim() || undefined,
+        ...buildTitleTemplatesPayloadForSubmit(),
         titleConfig: parsedTitleConfig,
         templateBinding: buildTemplateBindingForSubmit(),
         ...buildImageSuitesPayloadForSubmit(),
@@ -1835,7 +1988,7 @@ const handleCopy = async (row: any) => {
   titleConfigForm.mode =
     configData.titleConfig?.mode === "fixed" || configData.titleConfig?.fixedTitle ? "fixed" : "ai";
   titleConfigForm.fixedTitle = configData.titleConfig?.fixedTitle || "";
-  titleConfigForm.templateContent = configData.titleTemplate || "";
+  initTitleTemplatesFromConfigData(configData);
 
   // 加载任务类型配置数据
   currentPlatformConfig.value = getTaskTypeConfig(form.taskType);
@@ -3170,6 +3323,69 @@ onMounted(() => {
                       <span>{{ t('publishConfig.titleImageTip') }}</span>
                     </div>
                   </div>
+                  <div v-if="!isFixedTitleMode" class="image-suite-header-actions">
+                    <el-select
+                      v-if="titleTemplates.length > 1"
+                      v-model="titleTemplateMode"
+                      size="small"
+                      class="image-suite-mode-select"
+                    >
+                      <el-option label="固定使用当前方案" value="fixed" />
+                      <el-option label="随机抽取方案" value="random" />
+                    </el-select>
+                    <el-button size="small" type="primary" plain @click="addTitleTemplate(false)">
+                      + 新增一套
+                    </el-button>
+                    <el-button
+                      v-if="titleConfigForm.templateContent.trim()"
+                      size="small"
+                      plain
+                      @click="addTitleTemplate(true)"
+                    >
+                      复制当前
+                    </el-button>
+                  </div>
+                </div>
+
+                <div
+                  v-if="!isFixedTitleMode && titleTemplates.length > 0"
+                  class="image-suite-switcher"
+                >
+                  <div class="image-suite-tabs">
+                    <div
+                      v-for="tpl in titleTemplates"
+                      :key="tpl.id"
+                      class="image-suite-tab"
+                      :class="{ 'is-active': tpl.id === activeTitleTemplateId }"
+                      @click="switchTitleTemplate(tpl.id)"
+                    >
+                      <span class="image-suite-tab__name">{{ tpl.name || '未命名方案' }}</span>
+                      <span
+                        v-if="titleTemplates.length > 1"
+                        class="image-suite-tab__close"
+                        title="删除该提示词方案"
+                        @click.stop="removeTitleTemplate(tpl.id)"
+                      >×</span>
+                    </div>
+                  </div>
+                  <div
+                    v-if="titleTemplates.length > 1 && activeTitleTemplate"
+                    class="image-suite-meta-row"
+                  >
+                    <el-input
+                      v-model="activeTitleTemplate.name"
+                      size="small"
+                      class="image-suite-name-input"
+                      placeholder="方案名称（如：场景实用流）"
+                    />
+                    <span class="image-suite-hint">
+                      {{
+                        titleTemplateMode === 'random'
+                          ? `随机模式：每次生成标题将从 ${usableTitleTemplateCount} 套非空提示词中随机抽取 1 套`
+                          : '固定模式：生成标题时使用当前选中的提示词方案'
+                      }}
+                    </span>
+                  </div>
                 </div>
 
                 <div class="publish-config-ai-grid">
@@ -3231,6 +3447,7 @@ onMounted(() => {
                         type="textarea"
                         :autosize="{ minRows: 10, maxRows: 16 }"
                         :placeholder="t('publishConfig.titleTemplatePlaceholder')"
+                        @input="syncCurrentTitleContentIntoActiveTemplate"
                       />
                       <div class="publish-config-field-tip">
                         {{ t('publishConfig.promptIdNote') }}
