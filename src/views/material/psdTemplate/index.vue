@@ -307,6 +307,17 @@
                       >
                         {{ row.url }}
                       </a>
+                      <el-button
+                        v-if="row.url"
+                        link
+                        type="primary"
+                        size="small"
+                        class="source-url-copy-btn"
+                        :title="t('psdTemplate.copySourceUrl')"
+                        @click.stop="() => copySourceFileUrl(row.url)"
+                      >
+                        <el-icon><DocumentCopy /></el-icon>
+                      </el-button>
                       <span v-else class="text-gray-400">{{ t('psdTemplate.none') }}</span>
                     </div>
                   </template>
@@ -452,6 +463,12 @@
                             @click="() => downloadFileByElement(row.url, row.name)"
                           >
                             {{ t('psdTemplate.downloadSourceFile') }}
+                          </el-dropdown-item>
+                          <el-dropdown-item
+                            :disabled="!row.url"
+                            @click="() => copySourceFileUrl(row.url)"
+                          >
+                            {{ t('psdTemplate.copySourceUrl') }}
                           </el-dropdown-item>
                           <el-dropdown-item
                             @click="() => openPsdTemplateUserTransferDialog('share', row)"
@@ -649,6 +666,17 @@
                           <span class="asset-file-meta__value">{{ psdFileInfo.modifiedAtLabel }}</span>
                         </div>
                       </div>
+                    </div>
+                    <div v-if="form.url" class="asset-file-meta__actions">
+                      <el-button
+                        link
+                        type="primary"
+                        size="small"
+                        :icon="DocumentCopy"
+                        @click="() => copySourceFileUrl(form.url)"
+                      >
+                        {{ t('psdTemplate.copySourceUrl') }}
+                      </el-button>
                     </div>
                   </div>
                 </el-form-item>
@@ -1407,9 +1435,23 @@ async function copyId(id: string) {
   if (!id) return;
   try {
     await copy(id);
-    ElMessage.success(t("common.copySuccess") || "ID 已复制到剪贴板");
+    ElMessage.success(t("common.copySuccess"));
   } catch {
-    ElMessage.error(t("common.copyFailed") || "复制失败");
+    ElMessage.error(t("common.copyError"));
+  }
+}
+
+async function copySourceFileUrl(url?: string | null) {
+  const sourceUrl = String(url || "").trim();
+  if (!sourceUrl) {
+    ElMessage.warning(t('psdTemplate.noSourceFileUrl'));
+    return;
+  }
+  try {
+    await copy(sourceUrl);
+    ElMessage.success(t('common.copySuccess'));
+  } catch {
+    ElMessage.error(t('common.copyError'));
   }
 }
 const submitLoading = ref(false);
@@ -2518,7 +2560,7 @@ const handleFileChange = async (file, files) => {
     return;
   }
 
-  form.value.name = file.name;
+  // 选择文件不再自动把文件名填入「名称」，由用户自行填写，避免覆盖已有名称
   form.value.file = rawFile; // 将文件绑定到表单数据
   form.value.size = rawFile.size; // 记录文件大小
 
@@ -3791,6 +3833,18 @@ function handleCutoutModesChange(values: string[]) {
     color: var(--el-text-color-primary);
     word-break: break-word;
   }
+
+  &__actions {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 8px;
+  }
+}
+
+.source-url-copy-btn {
+  flex-shrink: 0;
+  padding: 2px;
+  margin-left: 2px;
 }
 
 .thumbnail-upload-container {
