@@ -32,7 +32,7 @@ const form = ref({ label: "", variableKey: "", config: {} as any });
 const advancedCronVisible = ref(false);
 const edgeCondition = ref("");
 const { byType, load: loadServerManifest } = useWorkflowNodeManifest();
-loadServerManifest();
+loadServerManifest(true);
 
 // 变量选择器（支持普通字段与条件分支规则行）
 const variableSelectorVisible = ref(false);
@@ -386,7 +386,6 @@ const SERVER_ONLY_NODE_TYPES = new Set([
 ]);
 
 const SERVER_ROUTABLE_NODE_TYPES = new Set([
-  "crawler_material_ai_audit",
   "ai_call",
   "js_code",
   "http",
@@ -1134,7 +1133,7 @@ const removeInputParam = (index: number) => {
                     <el-input
                       v-model="form.config[field.field]"
                       type="textarea"
-                      :rows="3"
+                      :rows="field.field === 'criteria' ? 6 : 3"
                       :placeholder="field.placeholder || '支持 {{ node_id.variable }}'"
                       @input="handleDataChange"
                     />

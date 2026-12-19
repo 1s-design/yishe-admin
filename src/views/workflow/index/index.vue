@@ -395,21 +395,31 @@ const handleConfirmRunWithEnv = async (selection: RuntimeDeviceSelection) => {
   }
 }
 
+let historyRequestSeq = 0
+
 const handleShowHistory = async (row: WorkflowItem) => {
   historyWorkflow.value = row
+  executions.value = []
   historyDialogVisible.value = true
   await loadExecutions(row.id)
 }
 
 const loadExecutions = async (workflowId: string) => {
+  const reqSeq = ++historyRequestSeq
   loadingHistory.value = true
   try {
     const res: any = await getWorkflowExecutionsApi(workflowId, { currentPage: 1, pageSize: 100 })
+    if (reqSeq !== historyRequestSeq) return
     executions.value = res?.list ?? res?.data?.list ?? []
-  } catch (err) {
+  } catch (err: any) {
+    if (reqSeq !== historyRequestSeq) return
+    executions.value = []
     console.error(t('workflow.fetchHistoryFailed'), err)
+    ElMessage.error(err?.message || t('workflow.fetchHistoryFailed'))
   } finally {
-    loadingHistory.value = false
+    if (reqSeq === historyRequestSeq) {
+      loadingHistory.value = false
+    }
   }
 }
 
