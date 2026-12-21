@@ -1573,6 +1573,15 @@ const remainingRouter: AppRouteRecordRaw[] = [
           order: 2,
         },
       },
+      {
+        path: "data-cleanup",
+        component: () => import("@/views/system/data-cleanup/index.vue"),
+        name: "SystemDataCleanupIndex",
+        meta: {
+          title: "数据定期清理",
+          order: 2.5,
+        },
+      },
 
       {
         path: "user",

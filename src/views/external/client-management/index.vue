@@ -48,6 +48,12 @@
                 :client-name="selectedClientDisplayName"
               />
             </el-tab-pane>
+            <el-tab-pane label="工作目录" name="workspace">
+              <ClientWorkspacePanel
+                :client="selectedClient"
+                :active="activeTab === 'workspace'"
+              />
+            </el-tab-pane>
           </el-tabs>
         </template>
 
@@ -67,6 +73,7 @@ import ExternalClientSidebar, {
   type ClientNodeItem,
 } from "@/views/external/components/ExternalClientSidebar.vue";
 import ClientFileDownloadPanel from "./components/ClientFileDownloadPanel.vue";
+import ClientWorkspacePanel from "./components/ClientWorkspacePanel.vue";
 import ClientServiceStatus from "./components/ClientServiceStatus.vue";
 import ClientConnectionInfo from "./components/ClientConnectionInfo.vue";
 import { useClientNodeState } from "@/services/clientNodeState";

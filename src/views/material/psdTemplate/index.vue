@@ -228,6 +228,20 @@
                       </el-icon>
                     </div>
                   </template>
+                  <template #nameSlot="{ row }">
+                    <div class="name-cell-wrapper">
+                      <div class="name-cell-title" :title="row.name">{{ row.name || '-' }}</div>
+                      <div
+                        v-if="row.id"
+                        class="name-cell-id"
+                        :title="'点击复制模板 ID: ' + row.id"
+                        @click.stop="copyId(row.id)"
+                      >
+                        <span class="name-cell-id-text">ID: {{ row.id }}</span>
+                        <el-icon class="copy-icon"><DocumentCopy /></el-icon>
+                      </div>
+                    </div>
+                  </template>
                   <template #thumbnailSlot="{ row }">
                     <div class="thumbnail-cell">
                       <el-image
@@ -465,6 +479,12 @@
                             {{ t('psdTemplate.downloadSourceFile') }}
                           </el-dropdown-item>
                           <el-dropdown-item
+                            :disabled="!row.id"
+                            @click="copyId(row.id)"
+                          >
+                            复制模板 ID
+                          </el-dropdown-item>
+                          <el-dropdown-item
                             :disabled="!row.url"
                             @click="() => copySourceFileUrl(row.url)"
                           >
@@ -537,7 +557,18 @@
         <div class="psd-template-dialog-main">
           <!-- 基础信息区域 - 紧凑排列在上方 -->
           <div class="dialog-section dialog-section-basic">
-            <div class="dialog-section-title">{{ t('psdTemplate.basicInfo') }}</div>
+            <div class="dialog-section-header-row">
+              <div class="dialog-section-title" style="margin-bottom: 0">{{ t('psdTemplate.basicInfo') }}</div>
+              <div
+                v-if="form.id"
+                class="table-cell-copyable dialog-id-copyable"
+                :title="'点击复制模板 ID: ' + form.id"
+                @click="copyId(form.id)"
+              >
+                <span class="table-cell-id">ID: {{ form.id }}</span>
+                <el-icon class="copy-icon"><DocumentCopy /></el-icon>
+              </div>
+            </div>
             <el-form
               :model="form"
               :rules="rules"
@@ -1307,9 +1338,8 @@ const psdTemplateConfigGuideExample = JSON.stringify(
       tile_size: 512,
     },
     smart_objects: [
-      { smart_object_name: "b", resize_mode: "cover", background_image_path: "", rotation: 0 },
-      { smart_object_name: "c", resize_mode: "contain", background_image_path: "", rotation: 0 },
-      { smart_object_name: "a", resize_mode: "stretch", background_image_path: "", rotation: 0 },
+      { smart_object_name: "sticker", resize_mode: "cover", background_image_path: "", rotation: 0 },
+      { smart_object_name: "background", resize_mode: "cover", fixed_image_url: "", disabled: false, rotation: 0 },
     ],
     overlays: [
       {
@@ -1388,7 +1418,15 @@ const gridOptions = ref<VxeGridProps<any>>({
         default: "thumbnailSlot",
       },
     },
-    { title: t('psdTemplate.psdTemplateName'), field: "name", minWidth: 260, showOverflow: true },
+    {
+      title: t('psdTemplate.psdTemplateName'),
+      field: "name",
+      minWidth: 260,
+      showOverflow: false,
+      slots: {
+        default: "nameSlot",
+      },
+    },
     {
       title: t('psdTemplate.pathStatus'),
       field: "pathStatus",
@@ -1432,12 +1470,25 @@ const isViewDetailMode = ref(false);
 
 const { copy } = useClipboard();
 async function copyId(id: string) {
-  if (!id) return;
+  const text = String(id || "").trim();
+  if (!text) return;
   try {
-    await copy(id);
-    ElMessage.success(t("common.copySuccess"));
+    await copy(text);
+    ElMessage.success(t("common.copySuccess") || "已复制模板 ID");
   } catch {
-    ElMessage.error(t("common.copyError"));
+    try {
+      const textarea = document.createElement("textarea");
+      textarea.value = text;
+      textarea.style.position = "fixed";
+      textarea.style.opacity = "0";
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand("copy");
+      document.body.removeChild(textarea);
+      ElMessage.success(t("common.copySuccess") || "已复制模板 ID");
+    } catch {
+      ElMessage.error(t("common.copyError") || "复制失败");
+    }
   }
 }
 
@@ -4012,5 +4063,69 @@ function handleCutoutModesChange(values: string[]) {
     flex-shrink: 0;
     transition: transform 0.2s ease;
   }
+}
+
+.name-cell-wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 2px 0;
+}
+
+.name-cell-title {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--el-text-color-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.name-cell-id {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  width: fit-content;
+  padding: 1px 4px;
+  margin-left: -4px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--el-text-color-secondary);
+  transition: background-color 0.15s ease, color 0.15s ease;
+
+  &:hover {
+    color: var(--el-color-primary, #409eff);
+    background-color: var(--el-color-primary-light-9, rgba(64, 158, 255, 0.1));
+  }
+
+  .name-cell-id-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .copy-icon {
+    font-size: 12px;
+    flex-shrink: 0;
+  }
+}
+
+.dialog-section-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.dialog-id-copyable {
+  flex-shrink: 0;
+  max-width: 360px;
 }
 </style>

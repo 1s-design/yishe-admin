@@ -1973,6 +1973,28 @@ const submitForm = async () => {
   }
 };
 
+const handleCopyId = async (id?: string | number) => {
+  const text = String(id ?? '').trim()
+  if (!text) return
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text)
+    } else {
+      const textarea = document.createElement('textarea')
+      textarea.value = text
+      textarea.style.position = 'fixed'
+      textarea.style.opacity = '0'
+      document.body.appendChild(textarea)
+      textarea.select()
+      document.execCommand('copy')
+      document.body.removeChild(textarea)
+    }
+    ElMessage.success(`已复制 ID：${text}`)
+  } catch {
+    ElMessage.error('复制失败')
+  }
+}
+
 const handleCopy = async (row: any) => {
   dialogTitle.value = t("publishConfig.copyConfig");
   form.id = undefined;
@@ -2148,11 +2170,21 @@ onMounted(() => {
               >
                 <!-- 配置名称 -->
                 <template #nameSlot="{ row }">
-                  <div
-                    class="publish-config-name-text cursor-pointer hover:text-[var(--el-color-primary)] font-medium"
-                    @click="handleEdit(row)"
-                  >
-                    {{ row.name || '-' }}
+                  <div class="publish-config-name-cell">
+                    <div
+                      class="publish-config-name-text cursor-pointer hover:text-[var(--el-color-primary)] font-medium"
+                      @click="handleEdit(row)"
+                    >
+                      {{ row.name || '-' }}
+                    </div>
+                    <span
+                      v-if="row?.id !== undefined && row?.id !== null && row?.id !== ''"
+                      class="publish-config-id-text"
+                      title="点击复制ID"
+                      @click.stop="handleCopyId(row.id)"
+                    >
+                      #{{ row.id }}
+                    </span>
                   </div>
                 </template>
 
@@ -2242,6 +2274,7 @@ onMounted(() => {
                       <el-dropdown-menu class="operation-menu-compact">
                         <el-dropdown-item @click="handleEdit(row)">{{ t('common.edit') }}</el-dropdown-item>
                         <el-dropdown-item @click="handleCopy(row)">{{ t('common.copy') }}</el-dropdown-item>
+                        <el-dropdown-item @click="handleCopyId(row.id)">复制ID</el-dropdown-item>
                         <template v-if="userStore.user?.isAdmin">
                           <el-dropdown-item
                             divided
@@ -2295,6 +2328,15 @@ onMounted(() => {
                   <div class="publish-config-panel__title">{{ t('publishConfig.basicInfo') }}</div>
                   <div class="publish-config-panel__desc">{{ t('publishConfig.basicInfoDesc') }}</div>
                 </div>
+                <button
+                  v-if="form.id !== undefined && form.id !== null && form.id !== ''"
+                  type="button"
+                  class="publish-config-dialog-id"
+                  title="点击复制ID"
+                  @click="handleCopyId(form.id)"
+                >
+                  ID: {{ form.id }} · 复制
+                </button>
               </div>
               <el-row :gutter="10" class="publish-config-basic-row">
                 <el-col :span="10" class="publish-config-basic-col">
@@ -3793,6 +3835,14 @@ onMounted(() => {
 }
 
 /* ── 配置名称 ── */
+.publish-config-name-cell {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  width: 100%;
+  gap: 2px;
+}
+
 .publish-config-name-text {
   font-size: 13px;
   font-weight: 500;
@@ -3801,6 +3851,46 @@ onMounted(() => {
   text-overflow: ellipsis;
   white-space: nowrap;
   transition: color 0.15s ease;
+}
+
+.publish-config-id-text {
+  display: inline-block;
+  width: fit-content;
+  max-width: 100%;
+  font-size: 11px;
+  line-height: 1.3;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  color: var(--el-text-color-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: all;
+  transition: color 0.15s ease;
+
+  &:hover {
+    color: var(--el-color-primary);
+  }
+}
+
+.publish-config-dialog-id {
+  flex-shrink: 0;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid var(--el-border-color-lighter);
+  background: var(--el-fill-color-blank);
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+
+  &:hover {
+    color: var(--el-color-primary);
+    border-color: var(--el-color-primary-light-5);
+    background: var(--el-color-primary-light-9);
+  }
 }
 
 /* ── 关联厂家/商品 ── */

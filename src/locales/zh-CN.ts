@@ -4045,7 +4045,7 @@ export default {
     imagePreview: '图片预览',
     imageProcess: '图片处理',
     imageSize: '图片尺寸',
-    imageStorageCos: '上传云端 COS',
+    imageStorageCos: '上传云端',
     imageStorageLocal: '仅保存在制作客户端本地',
     imageStorageLocalHint: '本地模式图片只保存在制作该套图的客户端，后台不加载图片；发布时必须由同一台客户端执行。',
     imageStorageTitle: '成品图保存位置',

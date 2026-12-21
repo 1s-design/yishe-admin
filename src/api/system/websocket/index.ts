@@ -507,6 +507,118 @@ export const queryClientLog = (data: ClientLogQueryDTO) => {
   });
 };
 
+export type WorkspaceBucketTier = "protected" | "cache" | "retention" | "legacy";
+
+export interface WorkspaceBucketStats {
+  id: string;
+  name: string;
+  relativePath: string;
+  absolutePath: string;
+  tier: WorkspaceBucketTier;
+  cleanable: boolean;
+  defaultSelected: boolean;
+  defaultRetentionDays: number;
+  description: string;
+  exists: boolean;
+  sizeBytes: number;
+  fileCount: number;
+  dirCount: number;
+  lastModifiedAt: string | null;
+}
+
+export interface WorkspaceOtherEntry {
+  name: string;
+  relativePath: string;
+  absolutePath: string;
+  isDirectory: boolean;
+  sizeBytes: number;
+  fileCount: number;
+  lastModifiedAt: string | null;
+}
+
+export interface WorkspaceStorageInspectResult {
+  workspaceDir: string;
+  workspaceExists: boolean;
+  totalSizeBytes: number;
+  cleanableSizeBytes: number;
+  protectedSizeBytes: number;
+  legacyOsTmpSizeBytes: number;
+  totalFileCount: number;
+  buckets: WorkspaceBucketStats[];
+  otherEntries: WorkspaceOtherEntry[];
+  scannedAt: string;
+}
+
+export interface WorkspaceCategoryCleanupResult {
+  id: string;
+  name: string;
+  relativePath: string;
+  skipped: boolean;
+  reason?: string;
+  freedBytes: number;
+  deletedFiles: number;
+  keptFiles: number;
+  manifestPruned?: number;
+  errors: string[];
+}
+
+export interface WorkspaceStorageCleanupResult {
+  workspaceDir: string;
+  olderThanDays: number;
+  freedBytes: number;
+  deletedFiles: number;
+  keptFiles: number;
+  results: WorkspaceCategoryCleanupResult[];
+  summaryAfter: WorkspaceStorageInspectResult;
+  cleanedAt: string;
+}
+
+export const inspectClientWorkspaceStorage = (clientId: string) => {
+  return request.post<{
+    success: boolean;
+    message: string;
+    data?: WorkspaceStorageInspectResult | null;
+    commandId?: string;
+  }>({
+    url: "/websocket/workspace-storage/inspect",
+    data: { clientId },
+    timeout: 50000,
+  });
+};
+
+export const cleanupClientWorkspaceStorage = (data: {
+  clientId: string;
+  categoryIds: string[];
+  olderThanDays?: number;
+}) => {
+  return request.post<{
+    success: boolean;
+    message: string;
+    data?: WorkspaceStorageCleanupResult | null;
+    commandId?: string;
+  }>({
+    url: "/websocket/workspace-storage/cleanup",
+    data,
+    timeout: 95000,
+  });
+};
+
+export const openClientWorkspaceStorage = (data: {
+  clientId: string;
+  relativePath?: string;
+}) => {
+  return request.post<{
+    success: boolean;
+    message: string;
+    data?: { opened: boolean; path: string; message?: string } | null;
+    commandId?: string;
+  }>({
+    url: "/websocket/workspace-storage/open",
+    data,
+    timeout: 20000,
+  });
+};
+
 // 定时任务相关接口
 export interface ScheduledTask {
   clientId: string;
