@@ -94,7 +94,7 @@ const gridOptions = computed(() => ({
     },
     { field: "vendor", title: "关联厂家/商品", minWidth: 200, headerAlign: "left" as const, slots: { default: "vendorSlot" } },
     { field: "templateBinding", title: "关联主图模板", width: 160, headerAlign: "left" as const, align: "center" as const, slots: { default: "templateSlot" } },
-    { field: "imageSpec", title: "图案规格", width: 140, headerAlign: "left" as const, align: "center" as const, slots: { default: "imageSpecSlot" } },
+    { field: "imageSpec", title: "图案规格", width: 200, headerAlign: "left" as const, align: "center" as const, slots: { default: "imageSpecSlot" } },
     {
       field: "isActive",
       title: t("common.status"),
@@ -453,6 +453,8 @@ watch(isDoudianPublishConfig, (value) => {
 // 图案与素材规格配置 (Image / Artwork Spec)
 // ──────────────────────────────────────────────────────────
 const imageSpecForm = reactive({
+  ratioMode: "fixed" as "fixed" | "unlimited",
+  cutoutMode: "any" as "any" | "required" | "forbidden",
   aspectRatio: undefined as number | undefined,
   aspectRatioTolerance: 0.08,
   aspectRatioLabel: "",
@@ -503,6 +505,8 @@ function applyRatioFromResolution() {
 
 const hasConfiguredImageSpec = computed(() => {
   return (
+    imageSpecForm.ratioMode === "unlimited" ||
+    imageSpecForm.cutoutMode !== "any" ||
     imageSpecForm.aspectRatio !== undefined ||
     Boolean(imageSpecForm.aspectRatioLabel?.trim()) ||
     imageSpecForm.minWidth !== undefined ||
@@ -1723,6 +1727,8 @@ function clearTemplateBinding() {
   selectedTemplatePresetId.value = "";
 }
 function resetImageSpecForm() {
+  imageSpecForm.ratioMode = "fixed";
+  imageSpecForm.cutoutMode = "any";
   imageSpecForm.aspectRatio = undefined;
   imageSpecForm.aspectRatioTolerance = 0.08;
   imageSpecForm.aspectRatioLabel = "";
@@ -1734,8 +1740,29 @@ function hydrateImageSpecForm(spec?: any) {
   if (
     spec &&
     typeof spec === "object" &&
-    (spec.aspectRatio || spec.aspectRatioLabel || spec.minResolution)
+    (spec.ratioMode ||
+      spec.cutoutMode ||
+      spec.aspectRatio ||
+      spec.aspectRatioLabel ||
+      spec.minResolution)
   ) {
+    const parsedRatio =
+      spec.aspectRatio !== undefined &&
+      spec.aspectRatio !== null &&
+      spec.aspectRatio !== "" &&
+      Number(spec.aspectRatio) > 0
+        ? Number(spec.aspectRatio)
+        : undefined;
+    imageSpecForm.ratioMode =
+      spec.ratioMode === "unlimited"
+        ? "unlimited"
+        : parsedRatio
+          ? "fixed"
+          : "unlimited";
+    imageSpecForm.cutoutMode =
+      spec.cutoutMode === "required" || spec.cutoutMode === "forbidden"
+        ? spec.cutoutMode
+        : "any";
     imageSpecForm.aspectRatio =
       spec.aspectRatio !== undefined &&
       spec.aspectRatio !== null &&
@@ -1762,19 +1789,29 @@ function hydrateImageSpecForm(spec?: any) {
 }
 
 function getImageSpecConfigForSubmit() {
+  const ratioMode = imageSpecForm.ratioMode === "unlimited" ? "unlimited" : "fixed";
+  const cutoutMode =
+    imageSpecForm.cutoutMode === "required" || imageSpecForm.cutoutMode === "forbidden"
+      ? imageSpecForm.cutoutMode
+      : "any";
+
   const aspectRatio =
-    imageSpecForm.aspectRatio !== undefined &&
-    imageSpecForm.aspectRatio !== null &&
-    !isNaN(Number(imageSpecForm.aspectRatio)) &&
-    Number(imageSpecForm.aspectRatio) > 0
-      ? Number(Number(imageSpecForm.aspectRatio).toFixed(4))
-      : undefined;
+    ratioMode === "unlimited"
+      ? undefined
+      : imageSpecForm.aspectRatio !== undefined &&
+          imageSpecForm.aspectRatio !== null &&
+          !isNaN(Number(imageSpecForm.aspectRatio)) &&
+          Number(imageSpecForm.aspectRatio) > 0
+        ? Number(Number(imageSpecForm.aspectRatio).toFixed(4))
+        : undefined;
 
   const aspectRatioTolerance =
-    imageSpecForm.aspectRatioTolerance !== undefined &&
-    !isNaN(Number(imageSpecForm.aspectRatioTolerance))
-      ? Number(Number(imageSpecForm.aspectRatioTolerance).toFixed(4))
-      : 0.08;
+    ratioMode === "unlimited"
+      ? undefined
+      : imageSpecForm.aspectRatioTolerance !== undefined &&
+          !isNaN(Number(imageSpecForm.aspectRatioTolerance))
+        ? Number(Number(imageSpecForm.aspectRatioTolerance).toFixed(4))
+        : 0.08;
 
   const aspectRatioLabel = imageSpecForm.aspectRatioLabel?.trim() || undefined;
 
@@ -1795,11 +1832,19 @@ function getImageSpecConfigForSubmit() {
   const minResolution =
     minWidth || minHeight ? { minWidth, minHeight } : undefined;
 
-  if (!aspectRatio && !aspectRatioLabel && !minResolution) {
+  if (
+    !aspectRatio &&
+    !aspectRatioLabel &&
+    !minResolution &&
+    ratioMode !== "unlimited" &&
+    cutoutMode === "any"
+  ) {
     return undefined;
   }
 
   return {
+    ratioMode,
+    cutoutMode,
     aspectRatio,
     aspectRatioTolerance,
     aspectRatioLabel,
@@ -2230,12 +2275,39 @@ onMounted(() => {
 
                 <!-- 图案规格 -->
                 <template #imageSpecSlot="{ row }">
-                  <span v-if="row?.configData?.imageSpecConfig?.aspectRatio">
-                    {{ row.configData.imageSpecConfig.aspectRatio }}:1
-                    <span v-if="row.configData.imageSpecConfig.aspectRatioLabel" class="text-gray-400">
-                      ({{ row.configData.imageSpecConfig.aspectRatioLabel }})
+                  <div v-if="row?.configData?.imageSpecConfig" class="flex flex-wrap items-center justify-center gap-1 text-xs">
+                    <span v-if="row.configData.imageSpecConfig.ratioMode === 'unlimited' || !row.configData.imageSpecConfig.aspectRatio" class="text-amber-600">
+                      尺寸不限
                     </span>
-                  </span>
+                    <span v-else>
+                      {{ row.configData.imageSpecConfig.aspectRatio }}:1
+                      <span v-if="row.configData.imageSpecConfig.aspectRatioLabel" class="text-gray-400">
+                        ({{ row.configData.imageSpecConfig.aspectRatioLabel }})
+                      </span>
+                    </span>
+                    <el-tag
+                      v-if="row.configData.imageSpecConfig.cutoutMode === 'required'"
+                      size="small"
+                      type="success"
+                      effect="plain"
+                    >
+                      仅限抠图
+                    </el-tag>
+                    <el-tag
+                      v-else-if="row.configData.imageSpecConfig.cutoutMode === 'forbidden'"
+                      size="small"
+                      type="warning"
+                      effect="plain"
+                    >
+                      仅限非抠图
+                    </el-tag>
+                    <span
+                      v-if="row.configData.imageSpecConfig.minResolution?.minWidth || row.configData.imageSpecConfig.minResolution?.minHeight"
+                      class="text-gray-400"
+                    >
+                      ≥{{ row.configData.imageSpecConfig.minResolution?.minWidth || 0 }}×{{ row.configData.imageSpecConfig.minResolution?.minHeight || 0 }}
+                    </span>
+                  </div>
                   <span v-else class="publish-config-empty-text">-</span>
                 </template>
 
@@ -2724,6 +2796,33 @@ onMounted(() => {
 
               <div class="publish-config-spec-form">
                 <el-row :gutter="20">
+                  <el-col :xs="24" :sm="12" :md="12">
+                    <el-form-item label="尺寸/比例模式">
+                      <el-radio-group v-model="imageSpecForm.ratioMode">
+                        <el-radio-button value="fixed">固定比例</el-radio-button>
+                        <el-radio-button value="unlimited">不限制尺寸/比例</el-radio-button>
+                      </el-radio-group>
+                      <div class="publish-config-form-tip">
+                        选「不限制尺寸/比例」时，任意比例素材都可匹配（仍可单独限制最小分辨率和抠图要求）
+                      </div>
+                    </el-form-item>
+                  </el-col>
+
+                  <el-col :xs="24" :sm="12" :md="12">
+                    <el-form-item label="抠图要求">
+                      <el-radio-group v-model="imageSpecForm.cutoutMode">
+                        <el-radio-button value="any">不限</el-radio-button>
+                        <el-radio-button value="required">仅限抠图</el-radio-button>
+                        <el-radio-button value="forbidden">仅限非抠图</el-radio-button>
+                      </el-radio-group>
+                      <div class="publish-config-form-tip">
+                        按素材库 isCutout 标记筛选透明底抠图素材或满版非抠图素材
+                      </div>
+                    </el-form-item>
+                  </el-col>
+                </el-row>
+
+                <el-row v-if="imageSpecForm.ratioMode === 'fixed'" :gutter="20">
                   <el-col :xs="24" :sm="12" :md="12">
                     <el-form-item label="目标宽高比">
                       <el-input-number

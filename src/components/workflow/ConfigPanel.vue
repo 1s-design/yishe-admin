@@ -11,6 +11,7 @@ import {
 } from "@/views/workflow/editor/config/node-manifest";
 import { getMessagePushList, type MessagePushConfig } from "@/api/messagePush";
 import request from "@/config/axios";
+import { getPublishConfigPageApi } from "@/api/product/publishConfig";
 import { useWorkflowNodeManifest } from "@/composables/useWorkflowNodeManifest";
 import { getWorkflowVariableKey } from "@/views/workflow/editor/config/workflowVariableKey";
 
@@ -260,6 +261,47 @@ const handleUpdateEdgeCondition = () => {
   emit("updateEdge", edge);
 };
 
+// 发布配置列表（用于 auto_publish_match 节点多选）
+const publishConfigOptions = ref<Array<{ label: string; value: string }>>([]);
+const loadPublishConfigOptions = async () => {
+  try {
+    const res: any = await getPublishConfigPageApi({
+      pageNo: 1,
+      pageSize: 300,
+      isActive: true,
+    });
+    const list: any[] = Array.isArray(res)
+      ? res
+      : Array.isArray(res?.data)
+        ? res.data
+        : Array.isArray(res?.list)
+          ? res.list
+          : Array.isArray(res?.data?.list)
+            ? res.data.list
+            : [];
+    publishConfigOptions.value = list
+      .filter((item: any) => item?.isActive === true || item?.isActive === 1 || String(item?.isActive) === "true")
+      .map((item: any) => {
+        const spec = item?.configData?.imageSpecConfig;
+        const tags: string[] = [];
+        if (spec?.ratioMode === "unlimited" || !spec?.aspectRatio) {
+          tags.push("尺寸不限");
+        } else {
+          tags.push(`${spec.aspectRatio}:1`);
+        }
+        if (spec?.cutoutMode === "required") tags.push("仅限抠图");
+        else if (spec?.cutoutMode === "forbidden") tags.push("仅限非抠图");
+        const suffix = tags.length ? ` [${tags.join(" · ")}]` : "";
+        return {
+          label: `${item.name || `配置 #${item.id}`}${suffix}`,
+          value: String(item.id),
+        };
+      });
+  } catch (e) {
+    console.warn("加载发布配置列表失败:", e);
+  }
+};
+
 // 在线客户端列表（用于 targetConnectionId 下拉选择）
 const clientOptions = ref<Array<{ label: string; value: string }>>([]);
 const loadClientOptions = async () => {
@@ -382,6 +424,7 @@ const SERVER_ONLY_NODE_TYPES = new Set([
   "message_push_wecom",
   "notify_message_send",
   "crawler_material_ai_audit",
+  "auto_publish_match",
   "tts_synthesis",
 ]);
 
@@ -428,6 +471,13 @@ const resolvedInputSchema = computed<NodeIOSchemaField[]>(() => {
   }
 
   return baseSchema.map((field) => {
+    if (field.field === "publishConfigIds") {
+      return {
+        ...field,
+        type: "multi_select",
+        options: publishConfigOptions.value,
+      };
+    }
     if (field.field === "channelId") {
       return {
         ...field,
@@ -510,6 +560,16 @@ watch(
     const hasClientField =
       isClientExecutedNode.value ||
       resolvedInputSchema.value.some((f) => f.field === 'targetConnectionId');
+    if (resolvedInputSchema.value.some((f) => f.field === "publishConfigIds")) {
+      if (!Array.isArray(form.value.config.publishConfigIds)) {
+        const raw = form.value.config.publishConfigIds;
+        form.value.config.publishConfigIds =
+          typeof raw === "string" && raw.trim()
+            ? raw.split(/[\s,;，；\n\r]+/).filter(Boolean)
+            : [];
+      }
+      loadPublishConfigOptions();
+    }
     if (hasClientField) {
       if (form.value.config.targetConnectionId === undefined) {
         form.value.config.targetConnectionId = '';
@@ -1091,7 +1151,28 @@ const removeInputParam = (index: number) => {
                     </button>
                   </span>
                 </template>
-                <template v-if="field.type === 'select'">
+                <template v-if="field.type === 'multi_select'">
+                  <el-select
+                    v-model="form.config[field.field]"
+                    multiple
+                    filterable
+                    clearable
+                    collapse-tags
+                    collapse-tags-tooltip
+                    :placeholder="field.placeholder || '请选择（可多选）'"
+                    style="width: 100%"
+                    @change="handleDataChange"
+                  >
+                    <el-option
+                      v-for="opt in field.options || []"
+                      :key="opt.value"
+                      :label="opt.label"
+                      :value="opt.value"
+                    />
+                  </el-select>
+                </template>
+
+                <template v-else-if="field.type === 'select'">
                   <el-select
                     v-model="form.config[field.field]"
                     :placeholder="field.placeholder || '请选择'"

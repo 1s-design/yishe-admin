@@ -273,7 +273,7 @@ export interface NodeRequirement {
 export interface NodeIOSchemaField {
   field: string
   label: string
-  type: 'string' | 'number' | 'boolean' | 'select' | 'code' | 'json' | 'textarea' | 'array' | 'any'
+  type: 'string' | 'number' | 'boolean' | 'select' | 'multi_select' | 'code' | 'json' | 'textarea' | 'array' | 'any'
   required?: boolean
   defaultValue?: any
   placeholder?: string

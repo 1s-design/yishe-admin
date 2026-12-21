@@ -22,6 +22,8 @@ export interface ParsedPublishConfig {
   platform: string
   taskType?: string
   isGeneric: boolean
+  ratioMode: 'fixed' | 'unlimited'
+  cutoutMode: 'any' | 'required' | 'forbidden'
   targetAspectRatio: number
   aspectRatioTolerance: number
   aspectRatioLabel: string
@@ -37,6 +39,9 @@ export interface MatchedPublishConfigItem {
   name: string
   platform: string
   taskType?: string
+  ratioMode?: 'fixed' | 'unlimited'
+  cutoutMode?: 'any' | 'required' | 'forbidden'
+  cutoutPassed?: boolean
   targetAspectRatio: number
   tolerance: number
   aspectRatioLabel: string
@@ -149,12 +154,19 @@ export function parsePublishConfig(item: any): ParsedPublishConfig {
   const derivedLabel = targetRatio > 0 ? getFriendlyRatioLabel(targetRatio) : ''
   const aspectRatioLabel = userLabel || derivedLabel || (targetRatio > 0 ? `${targetRatio}:1` : '通用')
 
-  // 判断是否为通用（不限比例）：
-  // 只有当没有指定 aspectRatio (<= 0) 时，才是不限比例的通用配置！
-  const isGeneric = targetRatio <= 0
+  // 比例模式：显式 unlimited 或未设置 aspectRatio 时均视为不限制尺寸/比例
+  const ratioMode: 'fixed' | 'unlimited' =
+    imageSpec?.ratioMode === 'unlimited' ? 'unlimited' : targetRatio > 0 ? 'fixed' : 'unlimited'
+  const isGeneric = ratioMode === 'unlimited' || targetRatio <= 0
 
-  const minRatio = targetRatio > 0 ? targetRatio * (1 - tolerance) : 0
-  const maxRatio = targetRatio > 0 ? targetRatio * (1 + tolerance) : 0
+  // 抠图要求：any=不限，required=仅限抠图，forbidden=仅限非抠图
+  const cutoutMode: 'any' | 'required' | 'forbidden' =
+    imageSpec?.cutoutMode === 'required' || imageSpec?.cutoutMode === 'forbidden'
+      ? imageSpec.cutoutMode
+      : 'any'
+
+  const minRatio = !isGeneric && targetRatio > 0 ? targetRatio * (1 - tolerance) : 0
+  const maxRatio = !isGeneric && targetRatio > 0 ? targetRatio * (1 + tolerance) : 0
 
   return {
     id: String(item.id),
@@ -162,7 +174,9 @@ export function parsePublishConfig(item: any): ParsedPublishConfig {
     platform: item.platform || '',
     taskType: item.taskType,
     isGeneric,
-    targetAspectRatio: targetRatio,
+    ratioMode,
+    cutoutMode,
+    targetAspectRatio: isGeneric ? 0 : targetRatio,
     aspectRatioTolerance: tolerance,
     aspectRatioLabel,
     minRatio,
@@ -276,11 +290,13 @@ export function findMatchingConfigsSync(
   width: number,
   height: number,
   targetRatio: number,
-  configs: ParsedPublishConfig[] = parsedConfigsCache || []
+  configs: ParsedPublishConfig[] = parsedConfigsCache || [],
+  isCutout?: boolean
 ): MatchedPublishConfigItem[] {
   if (!configs.length) return []
 
-  const memoKey = `${Math.round(targetRatio * 1000)}_${width}_${height}_${configs.length}`
+  const cutoutKey = isCutout === undefined ? 'u' : isCutout ? '1' : '0'
+  const memoKey = `${Math.round(targetRatio * 1000)}_${width}_${height}_${cutoutKey}_${configs.length}`
   const cachedResult = dimensionMatchMemo.get(memoKey)
   if (cachedResult) {
     return cachedResult
@@ -291,20 +307,63 @@ export function findMatchingConfigsSync(
   for (let i = 0; i < configs.length; i++) {
     const cfg = configs[i]
 
-    // 1. 通用不限制尺寸比例的配置
+    // 0. 抠图要求校验
+    const cutoutPassed =
+      cfg.cutoutMode === 'required'
+        ? isCutout === true
+        : cfg.cutoutMode === 'forbidden'
+          ? isCutout === false
+          : true
+    const cutoutMismatchReason =
+      !cutoutPassed
+        ? cfg.cutoutMode === 'required'
+          ? '需要抠图素材'
+          : '需要非抠图素材'
+        : ''
+
+    // 1. 通用不限制尺寸比例的配置（仍需校验抠图与最小分辨率）
     if (cfg.isGeneric) {
+      const widthPassed = cfg.minWidth !== undefined && width > 0 ? width >= cfg.minWidth : true
+      const heightPassed = cfg.minHeight !== undefined && height > 0 ? height >= cfg.minHeight : true
+      const resolutionPassed = widthPassed && heightPassed
+
+      let matchStatus: 'perfect' | 'qualified' | 'warning' | 'generic' | 'mismatch' = 'generic'
+      let isMatched = true
+      let mismatchReason = ''
+      let score = 75
+
+      if (!cutoutPassed) {
+        matchStatus = 'mismatch'
+        isMatched = false
+        mismatchReason = cutoutMismatchReason
+        score = 35
+      } else if (!resolutionPassed) {
+        matchStatus = 'warning'
+        isMatched = true
+        mismatchReason = `尺寸偏小 (最小 ${cfg.minWidth || 0}×${cfg.minHeight || 0})`
+        score = 50
+      } else if (cfg.cutoutMode !== 'any') {
+        score = 80
+      }
+
       list.push({
         id: cfg.id,
         name: cfg.name,
         platform: cfg.platform,
         taskType: cfg.taskType,
+        ratioMode: cfg.ratioMode,
+        cutoutMode: cfg.cutoutMode,
+        cutoutPassed,
         targetAspectRatio: 0,
         tolerance: 0,
-        aspectRatioLabel: cfg.aspectRatioLabel || '通用',
+        aspectRatioLabel: cfg.aspectRatioLabel || '尺寸不限',
+        minWidth: cfg.minWidth,
+        minHeight: cfg.minHeight,
         ratioDiff: 0,
-        score: 70,
-        matchStatus: 'generic',
-        isMatched: true,
+        score,
+        matchStatus,
+        isMatched,
+        mismatchReason,
         isPublished: false,
         rawConfig: cfg.rawConfig
       })
@@ -339,7 +398,13 @@ export function findMatchingConfigsSync(
     let isMatched = false
     let mismatchReason = ''
 
-    if (!ratioPassed) {
+    if (!cutoutPassed) {
+      matchStatus = 'mismatch'
+      isMatched = false
+      mismatchReason = !ratioPassed
+        ? `${cutoutMismatchReason} · 比例不符 (偏差 ${Math.round(ratioDiff * 100)}%)`
+        : cutoutMismatchReason
+    } else if (!ratioPassed) {
       matchStatus = 'mismatch'
       isMatched = false
       const diffPct = Math.round(ratioDiff * 100)
@@ -361,8 +426,8 @@ export function findMatchingConfigsSync(
       score = Math.max(50, Math.round((1 - ratioDiff) * 100))
       if (!resolutionPassed) score = Math.max(40, score - 20)
     } else {
-      // 不匹配项的分数按比例接近度降序排列 (0 ~ 49 分)
-      score = Math.max(0, Math.round((1 - ratioDiff) * 49))
+      // 不匹配项的分数按接近度降序排列 (0 ~ 49 分)
+      score = Math.max(0, Math.round((1 - ratioDiff) * (cutoutPassed ? 49 : 30)))
     }
 
     list.push({
@@ -370,6 +435,9 @@ export function findMatchingConfigsSync(
       name: cfg.name,
       platform: cfg.platform,
       taskType: cfg.taskType,
+      ratioMode: cfg.ratioMode,
+      cutoutMode: cfg.cutoutMode,
+      cutoutPassed,
       targetAspectRatio: cfg.targetAspectRatio,
       tolerance: cfg.aspectRatioTolerance,
       aspectRatioLabel: cfg.aspectRatioLabel,
@@ -479,8 +547,13 @@ export async function evaluatePublishConfigsForSticker(row: any, useFastSyncOnly
     !useFastSyncOnly && stickerId ? getCachedPublishBindings(stickerId) : Promise.resolve([])
   ])
 
+  const isCutout =
+    row?.isCutout === undefined || row?.isCutout === null
+      ? undefined
+      : row.isCutout === true || row.isCutout === 1 || String(row.isCutout) === 'true' || String(row.isCutout) === '1'
+
   // 执行全量匹配与降序排序
-  const evaluatedConfigs = findMatchingConfigsSync(width, height, targetRatio, allConfigs)
+  const evaluatedConfigs = findMatchingConfigsSync(width, height, targetRatio, allConfigs, isCutout)
 
   const boundMap = new Map<string, PublishBindingRecord>()
   bindings.forEach((b) => {
