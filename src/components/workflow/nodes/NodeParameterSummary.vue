@@ -55,7 +55,6 @@ const LABELS: Record<string, string> = {
   targetServerNodeName: "执行节点",
   publishConfigIds: "发布配置",
   publishConfigNames: "发布配置",
-  maxCreateCount: "单次数量",
   page: "页码",
   pageSize: "每页",
 };
@@ -177,16 +176,22 @@ const entries = computed(() => {
       if (!label) return null;
       const raw = config[key];
       if (key === "publishConfigIds") {
-        const ids = Array.isArray(raw) ? raw : [];
+        const ids = Array.isArray(raw) ? raw.map(String) : [];
         const names = Array.isArray(config.publishConfigNames) ? config.publishConfigNames : [];
-        let text = "全部启用配置";
-        let fullText = "全部已启用配置";
-        if (names.length > 0) {
-          fullText = names.join("、");
-          text = names.length === 1 ? names[0] : `${names[0]} 等${names.length}个`;
-        } else if (ids.length > 0) {
-          text = `已选 ${ids.length} 个`;
-          fullText = text;
+        const quotas: Record<string, any> = config.publishConfigQuotas || {};
+        let text = "全部启用配置（各1张）";
+        let fullText = "全部已启用配置（各 1 张）";
+        if (ids.length > 0) {
+          let total = 0;
+          const parts = ids.map((id, idx) => {
+            const q = Number(quotas[id]);
+            const qty = Number.isFinite(q) && q >= 1 ? Math.floor(q) : 1;
+            total += qty;
+            const n = names[idx] || `#${id}`;
+            return `${n}×${qty}`;
+          });
+          fullText = parts.join("、");
+          text = ids.length === 1 ? parts[0] : `${names[0] || `#${ids[0]}`} 等${ids.length}个·${total}张`;
         }
         if (text.length > 28) text = `${text.slice(0, 25)}…`;
         return { key: label, value: text, fullText };

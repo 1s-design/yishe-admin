@@ -18,6 +18,12 @@ const props = withDefaults(
     loading?: boolean;
     searchPlaceholder?: string;
     emptyText?: string;
+    showQuantity?: boolean;
+    quantities?: Record<string, number>;
+    defaultQuantity?: number;
+    minQuantity?: number;
+    maxQuantity?: number;
+    quantityUnit?: string;
   }>(),
   {
     title: "选择项目",
@@ -26,12 +32,18 @@ const props = withDefaults(
     loading: false,
     searchPlaceholder: "搜索...",
     emptyText: "暂无可选项",
+    showQuantity: false,
+    quantities: () => ({}),
+    defaultQuantity: 1,
+    minQuantity: 1,
+    maxQuantity: 50,
+    quantityUnit: "张",
   },
 );
 
 const emit = defineEmits<{
   (e: "update:modelValue", value: boolean): void;
-  (e: "confirm", values: string[]): void;
+  (e: "confirm", values: string[], quantities: Record<string, number>): void;
 }>();
 
 const visible = computed({
@@ -41,12 +53,25 @@ const visible = computed({
 
 const keyword = ref("");
 const draft = ref<string[]>([]);
+const draftQuantities = ref<Record<string, number>>({});
+
+const clampQty = (val: unknown) => {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return props.defaultQuantity;
+  return Math.max(props.minQuantity, Math.min(props.maxQuantity, Math.floor(n)));
+};
 
 watch(
   () => props.modelValue,
   (open) => {
     if (open) {
-      draft.value = [...(props.selectedValues || []).map(String)];
+      const next = [...(props.selectedValues || []).map(String)];
+      draft.value = next;
+      const qtyMap: Record<string, number> = {};
+      for (const v of next) {
+        qtyMap[v] = clampQty(props.quantities?.[v] ?? props.defaultQuantity);
+      }
+      draftQuantities.value = qtyMap;
       keyword.value = "";
     }
   },
@@ -63,21 +88,48 @@ const filteredItems = computed(() => {
   });
 });
 
+const getQty = (value: string) => draftQuantities.value[value] ?? props.defaultQuantity;
+
+const totalQuantity = computed(() =>
+  draft.value.reduce((sum, val) => sum + getQty(val), 0),
+);
+
 const toggleItem = (value: string) => {
   const idx = draft.value.indexOf(value);
   if (idx >= 0) {
     draft.value.splice(idx, 1);
   } else {
     draft.value.push(value);
+    if (draftQuantities.value[value] === undefined) {
+      draftQuantities.value[value] = props.defaultQuantity;
+    }
   }
+};
+
+const onQtyInput = (value: string, event: Event) => {
+  const raw = (event.target as HTMLInputElement)?.value;
+  if (raw === "") return;
+  draftQuantities.value[value] = clampQty(raw);
+};
+
+const onQtyBlur = (value: string, event: Event) => {
+  const target = event.target as HTMLInputElement;
+  const clamped = clampQty(target?.value);
+  draftQuantities.value[value] = clamped;
+  if (target) target.value = String(clamped);
 };
 
 const clearAll = () => {
   draft.value = [];
+  draftQuantities.value = {};
 };
 
 const handleConfirm = () => {
-  emit("confirm", [...draft.value]);
+  const resultQuantities: Record<string, number> = {};
+  for (const val of draft.value) {
+    resultQuantities[val] = getQty(val);
+  }
+  emit("confirm", [...draft.value], resultQuantities);
   visible.value = false;
 };
 </script>
@@ -86,7 +138,7 @@ const handleConfirm = () => {
   <el-dialog
     v-model="visible"
     :title="title"
-    width="min(460px, 92vw)"
+    width="min(480px, 92vw)"
     top="10vh"
     append-to-body
     class="entity-picker-dialog"
@@ -120,13 +172,31 @@ const handleConfirm = () => {
         />
         <span class="ep-row__title" :title="item.title">{{ item.title }}</span>
         <span v-if="item.meta" class="ep-row__meta">{{ item.meta }}</span>
+        <div
+          v-if="showQuantity && selectedSet.has(item.value)"
+          class="ep-row__qty"
+          @click.stop
+        >
+          <input
+            type="number"
+            class="ep-row__qty-input"
+            :min="minQuantity"
+            :max="maxQuantity"
+            :value="getQty(item.value)"
+            @input="onQtyInput(item.value, $event)"
+            @blur="onQtyBlur(item.value, $event)"
+          />
+          <span class="ep-row__qty-unit">{{ quantityUnit }}</span>
+        </div>
       </div>
     </div>
 
     <template #footer>
       <div class="ep-footer">
         <div class="ep-footer__left">
-          <span class="ep-footer__count">已选 {{ draft.length }} 项</span>
+          <span class="ep-footer__count">
+            已选 {{ draft.length }} 项<template v-if="showQuantity && draft.length"> · 共 {{ totalQuantity }} {{ quantityUnit }}</template>
+          </span>
           <button v-if="draft.length" type="button" class="ep-footer__clear" @click="clearAll">
             清空
           </button>
@@ -209,6 +279,35 @@ const handleConfirm = () => {
   flex-shrink: 0;
   font-size: 11px;
   color: var(--el-text-color-placeholder);
+}
+
+.ep-row__qty {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.ep-row__qty-input {
+  width: 44px;
+  height: 22px;
+  padding: 0 4px;
+  font-size: 12px;
+  text-align: center;
+  color: var(--el-text-color-primary);
+  background: var(--el-fill-color-blank);
+  border: 1px solid var(--el-border-color);
+  border-radius: 4px;
+  outline: none;
+
+  &:focus {
+    border-color: var(--el-color-primary);
+  }
+}
+
+.ep-row__qty-unit {
+  font-size: 11px;
+  color: var(--el-text-color-secondary);
 }
 
 .ep-footer {

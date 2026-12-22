@@ -362,13 +362,25 @@ const activePickerSelectedValues = computed<string[]>(() => {
   return Array.isArray(raw) ? raw.map((v: any) => String(v)) : [];
 });
 
-const handleEntityPickerConfirm = (values: string[]) => {
+const activePickerQuantities = computed<Record<string, number>>(() => {
+  if (activePickerField.value?.field !== "publishConfigIds") return {};
+  const raw = form.value.config?.publishConfigQuotas;
+  return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+});
+
+const handleEntityPickerConfirm = (values: string[], quantities?: Record<string, number>) => {
   const fieldName = activePickerField.value?.field;
   if (!fieldName) return;
   form.value.config[fieldName] = values;
   if (fieldName === "publishConfigIds") {
     const titleMap = new Map(publishConfigItems.value.map((it) => [it.value, it.title]));
     form.value.config.publishConfigNames = values.map((v) => titleMap.get(v) || `#${v}`);
+    const nextQuotas: Record<string, number> = {};
+    for (const v of values) {
+      const q = Number(quantities?.[v]);
+      nextQuotas[v] = Number.isFinite(q) && q >= 1 ? Math.min(50, Math.floor(q)) : 1;
+    }
+    form.value.config.publishConfigQuotas = nextQuotas;
   }
   handleDataChange();
 };
@@ -377,15 +389,25 @@ const getMultiSelectSummary = (field: NodeIOSchemaField) => {
   const raw = form.value.config?.[field.field];
   const values: string[] = Array.isArray(raw) ? raw.map((v: any) => String(v)) : [];
   if (!values.length) {
-    return field.field === "publishConfigIds" ? "全部启用配置" : (field.placeholder || "点击选择");
+    return field.field === "publishConfigIds" ? "全部启用配置（各 1 张）" : (field.placeholder || "点击选择");
   }
   if (field.field === "publishConfigIds") {
     const titleMap = new Map(publishConfigItems.value.map((it) => [it.value, it.title]));
     const savedNames: string[] = Array.isArray(form.value.config?.publishConfigNames)
       ? form.value.config.publishConfigNames
       : [];
-    const names = values.map((val, idx) => titleMap.get(val) || savedNames[idx] || `#${val}`);
-    return names.length === 1 ? names[0] : `已选 ${names.length} 项：${names.join("、")}`;
+    const quotas: Record<string, any> = form.value.config?.publishConfigQuotas || {};
+    let totalCount = 0;
+    const formatted = values.map((val, idx) => {
+      const name = titleMap.get(val) || savedNames[idx] || `#${val}`;
+      const q = Number(quotas[val]);
+      const qty = Number.isFinite(q) && q >= 1 ? Math.floor(q) : 1;
+      totalCount += qty;
+      return `${name}×${qty}`;
+    });
+    return formatted.length === 1
+      ? formatted[0]
+      : `已选 ${formatted.length} 项 · 共 ${totalCount} 张：${formatted.join("、")}`;
   }
   const optMap = new Map((field.options || []).map((o) => [String(o.value), o.label]));
   const names = values.map((val) => optMap.get(val) || val);
@@ -1432,6 +1454,8 @@ const removeInputParam = (index: number) => {
       :selected-values="activePickerSelectedValues"
       :items="activePickerItems"
       :loading="activePickerField?.field === 'publishConfigIds' ? publishConfigLoading : false"
+      :show-quantity="activePickerField?.field === 'publishConfigIds'"
+      :quantities="activePickerQuantities"
       search-placeholder="搜索..."
       @confirm="handleEntityPickerConfirm"
     />
