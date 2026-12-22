@@ -13,16 +13,31 @@
         <button class="icon-btn" :disabled="!layers.length" @click="hideAll" title="全部隐藏">
           <el-icon><Hide /></el-icon>
         </button>
+        <button
+          v-if="smartLayerCount > 0"
+          class="smart-filter-btn"
+          :class="{ 'is-active': onlySmartObjects }"
+          @click="onlySmartObjects = !onlySmartObjects"
+          title="切换仅看智能对象"
+        >
+          <span class="smart-filter-btn__dot"></span>
+          <span>智能对象</span>
+          <span class="smart-filter-btn__num">{{ smartLayerCount }}</span>
+        </button>
       </div>
       <div class="psd-preview__layer-tree" v-loading="treeLoading">
-        <el-empty v-if="!treeLoading && !layers.length" description="无图层" :image-size="60" />
+        <el-empty
+          v-if="!treeLoading && !displayedLayers.length"
+          :description="onlySmartObjects ? '无智能对象图层' : '无图层'"
+          :image-size="60"
+        />
         <div v-else class="layer-tree">
           <div
-            v-for="node in flattenedLayers"
+            v-for="node in displayedLayers"
             :key="node.id"
             class="layer-tree__node"
-            :class="{ 'is-active': selectedId === node.id }"
-            :style="{ paddingLeft: node.depth * 14 + 10 + 'px' }"
+            :class="{ 'is-active': selectedId === node.id, 'is-smart': node.kind === 'smart' }"
+            :style="{ paddingLeft: (onlySmartObjects ? 0 : node.depth) * 14 + 10 + 'px' }"
             @click="selectedId = node.id"
           >
             <button
@@ -41,6 +56,13 @@
                 {{ node.name }}
               </span>
             </el-tooltip>
+            <span
+              v-if="layerBadgeText(node.kind)"
+              class="layer-tree__badge"
+              :class="`badge-${node.kind}`"
+            >
+              {{ layerBadgeText(node.kind) }}
+            </span>
             <span v-if="node.blendModeFallback" class="layer-tree__dot" title="混合模式已回退"></span>
           </div>
         </div>
@@ -226,12 +248,25 @@ interface FlatLayer extends PsdLayerNode {
 }
 const flattenedLayers = ref<FlatLayer[]>([])
 const visibilityMap = ref<Record<number, boolean>>({})
+const onlySmartObjects = ref(false)
 
 let parser: PsdParser | null = null
 /** 加载令牌：切换文件时丢弃过期结果 */
 let loadToken = 0
 
 const layerCount = computed(() => flattenedLayers.value.length)
+const smartLayerCount = computed(
+  () => flattenedLayers.value.filter((item) => item.kind === 'smart').length,
+)
+const displayedLayers = computed(() =>
+  onlySmartObjects.value
+    ? flattenedLayers.value.filter((item) => item.kind === 'smart')
+    : flattenedLayers.value,
+)
+
+watch(layers, () => {
+  onlySmartObjects.value = false
+})
 
 /** PSD 混合模式编码 -> 可读名称 */
 const BLEND_LABEL: Record<string, string> = {
@@ -268,8 +303,30 @@ const canvasStyle = computed(() => ({
   transform: `translate(${panOffset.value.x}px, ${panOffset.value.y}px)`,
 }))
 
+const LAYER_KIND_LABEL: Record<PsdLayerNode['kind'], string> = {
+  smart: '智能对象',
+  pixel: '普通图层',
+  text: '文字图层',
+  adjustment: '调整图层',
+  shape: '形状图层',
+  group: '图层组',
+  other: '其他图层',
+}
+
+function layerBadgeText(kind: PsdLayerNode['kind']): string {
+  switch (kind) {
+    case 'smart': return '智能对象'
+    case 'pixel': return '普通'
+    case 'text': return '文字'
+    case 'adjustment': return '调整'
+    case 'shape': return '形状'
+    default: return ''
+  }
+}
+
 function layerTip(node: PsdLayerNode) {
   const parts: string[] = []
+  parts.push(`类型：${LAYER_KIND_LABEL[node.kind] || '普通图层'}`)
   parts.push(`尺寸：${node.width} × ${node.height}`)
   if (node.blendMode) parts.push(`混合：${BLEND_LABEL[node.blendMode] || node.blendMode}`)
   parts.push(`不透明度：${Math.round((node.opacity / 255) * 100)}%`)
@@ -642,7 +699,7 @@ onBeforeUnmount(() => {
 
 /* ---------- 左侧图层树 ---------- */
 .psd-preview__sidebar {
-  width: 260px;
+  width: 280px;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
@@ -673,24 +730,77 @@ onBeforeUnmount(() => {
 
 .psd-preview__sidebar-tools {
   display: flex;
-  gap: 2px;
+  align-items: center;
+  gap: 4px;
   padding: 6px 10px;
   border-bottom: 1px solid var(--el-border-color-lighter);
+}
+
+.smart-filter-btn {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 6px;
+  background: var(--el-bg-color, #fff);
+  color: var(--el-text-color-regular);
+  font-size: 11.5px;
+  line-height: 1;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, color 0.15s;
+}
+
+.smart-filter-btn__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--el-color-primary);
+  opacity: 0.7;
+}
+
+.smart-filter-btn__num {
+  color: var(--el-text-color-placeholder);
+  font-variant-numeric: tabular-nums;
+}
+
+.smart-filter-btn:hover {
+  border-color: var(--el-border-color);
+  background: var(--el-fill-color-light);
+}
+
+.smart-filter-btn.is-active {
+  border-color: var(--el-color-primary-light-5);
+  background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
+  font-weight: 500;
+}
+
+.smart-filter-btn.is-active .smart-filter-btn__dot {
+  opacity: 1;
+}
+
+.smart-filter-btn.is-active .smart-filter-btn__num {
+  color: var(--el-color-primary);
 }
 
 .psd-preview__layer-tree {
   flex: 1;
   overflow-y: auto;
-  padding: 4px 0;
+  padding: 6px 0;
 }
 
 .layer-tree__node {
   display: flex;
   align-items: center;
   gap: 6px;
-  height: 32px;
-  padding-right: 12px;
-  font-size: 13px;
+  height: 30px;
+  margin: 1px 6px;
+  padding-right: 8px;
+  border-radius: 6px;
+  font-size: 12.5px;
   color: var(--el-text-color-regular);
   cursor: pointer;
   transition: background 0.15s;
@@ -729,9 +839,13 @@ onBeforeUnmount(() => {
 }
 
 .layer-tree__type {
-  font-size: 14px;
+  font-size: 13.5px;
   color: var(--el-text-color-placeholder);
   flex-shrink: 0;
+}
+
+.layer-tree__type.type-smart {
+  color: var(--el-color-primary);
 }
 
 .layer-tree__name {
@@ -744,6 +858,30 @@ onBeforeUnmount(() => {
 
 .layer-tree__name.is-off {
   color: var(--el-text-color-placeholder);
+}
+
+.layer-tree__badge {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 5px;
+  font-size: 11px;
+  line-height: 1;
+  white-space: nowrap;
+  letter-spacing: 0.2px;
+  color: var(--el-text-color-placeholder);
+  background: transparent;
+}
+
+.layer-tree__badge.badge-smart {
+  padding: 0 6px;
+  color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
+  border: 1px solid var(--el-color-primary-light-7);
+  font-weight: 500;
 }
 
 .layer-tree__dot {

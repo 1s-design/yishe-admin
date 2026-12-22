@@ -203,19 +203,26 @@ export const mixColor = (color1: string, color2: string, weight: number): string
 }
 
 /**
- * 根据主色生成 Element Plus 主题所需的 --el-color-primary 全套变量。
- * light-N 对应 SCSS `mix(white, primary, N/10)`，dark-2 对应 `mix(black, primary, 10%)`。
+ * 根据主色和明暗模式生成 Element Plus 主题所需的 --el-color-primary 全套变量。
+ * - 浅色模式：light-N 与白色混色（mix(#ffffff, primary, N/10)），dark-2 与黑色混色
+ * - 暗黑模式：遵循 Element Plus 暗色规范，light-N 与暗色背景混色（mix(#141417, primary, N/10)），
+ *   避免内联 CSS 变量把 --el-color-primary-light-9/7 强行覆盖成刺眼白底。
  */
-export const getElementPlusPrimaryVars = (color: string): Record<string, string> => {
+export const getElementPlusPrimaryVars = (
+  color: string,
+  isDark = false
+): Record<string, string> => {
   const WHITE = '#ffffff'
   const BLACK = '#000000'
+  const DARK_BG = '#141417'
+  const lightMixBase = isDark ? DARK_BG : WHITE
   return {
     '--el-color-primary': color,
-    '--el-color-primary-light-3': mixColor(WHITE, color, 0.3),
-    '--el-color-primary-light-5': mixColor(WHITE, color, 0.5),
-    '--el-color-primary-light-7': mixColor(WHITE, color, 0.7),
-    '--el-color-primary-light-8': mixColor(WHITE, color, 0.8),
-    '--el-color-primary-light-9': mixColor(WHITE, color, 0.9),
-    '--el-color-primary-dark-2': mixColor(BLACK, color, 0.1)
+    '--el-color-primary-light-3': mixColor(lightMixBase, color, 0.3),
+    '--el-color-primary-light-5': mixColor(lightMixBase, color, 0.5),
+    '--el-color-primary-light-7': mixColor(lightMixBase, color, 0.7),
+    '--el-color-primary-light-8': mixColor(lightMixBase, color, 0.8),
+    '--el-color-primary-light-9': mixColor(lightMixBase, color, 0.9),
+    '--el-color-primary-dark-2': isDark ? mixColor(WHITE, color, 0.2) : mixColor(BLACK, color, 0.1)
   }
 }

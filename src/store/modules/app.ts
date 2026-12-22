@@ -298,7 +298,7 @@ export const useAppStore = defineStore('app', {
       // 否则仅覆盖 --el-color-primary 时按钮等组件的浅色变体仍是默认蓝。
       const primary = String((currentTheme as ThemeTypes).elColorPrimary || '').trim()
       if (primary) {
-        const primaryVars = getElementPlusPrimaryVars(primary)
+        const primaryVars = getElementPlusPrimaryVars(primary, this.isDark)
         for (const key in primaryVars) {
           setCssVar(key, primaryVars[key])
         }

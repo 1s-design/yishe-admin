@@ -105,9 +105,29 @@ function resetState() {
  * 图层树
  * ------------------------------------------------------------------ */
 
+function isSmartObjectLayer(layer: Layer): boolean {
+  const additional = (layer.additionalProperties ?? {}) as Record<string, unknown>
+  if (additional.SoLd || additional.SoLE || additional.PlLd) return true
+  const rawInfos = (
+    layer as unknown as {
+      layerFrame?: {
+        layerRecord?: { additionalLayerInfos?: Array<{ key?: string; _key?: string }> }
+      }
+    }
+  ).layerFrame?.layerRecord?.additionalLayerInfos
+  if (Array.isArray(rawInfos)) {
+    return rawInfos.some((info) => {
+      const k = info?.key || info?._key
+      return k === 'SoLd' || k === 'SoLE' || k === 'PlLd'
+    })
+  }
+  return false
+}
+
 function detectKind(node: NodeChild): PsdLayerNode['kind'] {
   if (node.type === 'Group') return 'group'
   const layer = node as Layer
+  if (isSmartObjectLayer(layer)) return 'smart'
   if (layer.text !== undefined) return 'text'
   // 调整层通常没有像素通道（尺寸为 0）
   if ((layer.width ?? 0) <= 0 || (layer.height ?? 0) <= 0) return 'adjustment'
