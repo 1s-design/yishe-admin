@@ -4,6 +4,7 @@ import { Pointer, Plus, FullScreen, QuestionFilled, Refresh } from "@element-plu
 import type { Node } from "@vue-flow/core";
 import AdvancedCronDialog from "./AdvancedCronDialog.vue";
 import VariableSelector from "./VariableSelector.vue";
+import EntityPickerDialog, { type EntityPickerItem } from "./EntityPickerDialog.vue";
 import {
   NODE_MANIFEST_REGISTRY,
   type NodeManifest,
@@ -32,6 +33,10 @@ const emit = defineEmits<{
 const form = ref({ label: "", variableKey: "", config: {} as any });
 const advancedCronVisible = ref(false);
 const edgeCondition = ref("");
+
+// 通用多选列表弹窗（供 multi_select 字段使用）
+const entityPickerVisible = ref(false);
+const activePickerField = ref<NodeIOSchemaField | null>(null);
 const { byType, load: loadServerManifest } = useWorkflowNodeManifest();
 loadServerManifest(true);
 
@@ -263,7 +268,11 @@ const handleUpdateEdgeCondition = () => {
 
 // 发布配置列表（用于 auto_publish_match 节点多选）
 const publishConfigOptions = ref<Array<{ label: string; value: string }>>([]);
+const publishConfigItems = ref<EntityPickerItem[]>([]);
+const publishConfigLoading = ref(false);
+
 const loadPublishConfigOptions = async () => {
+  publishConfigLoading.value = true;
   try {
     const res: any = await getPublishConfigPageApi({
       pageNo: 1,
@@ -279,27 +288,108 @@ const loadPublishConfigOptions = async () => {
           : Array.isArray(res?.data?.list)
             ? res.data.list
             : [];
-    publishConfigOptions.value = list
-      .filter((item: any) => item?.isActive === true || item?.isActive === 1 || String(item?.isActive) === "true")
-      .map((item: any) => {
-        const spec = item?.configData?.imageSpecConfig;
-        const tags: string[] = [];
-        if (spec?.ratioMode === "unlimited" || !spec?.aspectRatio) {
-          tags.push("尺寸不限");
-        } else {
-          tags.push(`${spec.aspectRatio}:1`);
-        }
-        if (spec?.cutoutMode === "required") tags.push("仅限抠图");
-        else if (spec?.cutoutMode === "forbidden") tags.push("仅限非抠图");
-        const suffix = tags.length ? ` [${tags.join(" · ")}]` : "";
-        return {
-          label: `${item.name || `配置 #${item.id}`}${suffix}`,
-          value: String(item.id),
-        };
-      });
+    const activeList = list.filter(
+      (item: any) => item?.isActive === true || item?.isActive === 1 || String(item?.isActive) === "true",
+    );
+
+    publishConfigItems.value = activeList.map((item: any) => {
+      const spec = item?.configData?.imageSpecConfig;
+      const title = item.name || `配置 #${item.id}`;
+      const metaParts: string[] = [];
+      if (spec?.ratioMode === "range" && spec?.aspectRatioMin && spec?.aspectRatioMax) {
+        metaParts.push(`${spec.aspectRatioMin}~${spec.aspectRatioMax}`);
+      } else if (spec?.ratioMode === "unlimited" || !spec?.aspectRatio) {
+        metaParts.push("尺寸不限");
+      } else {
+        metaParts.push(`${spec.aspectRatio}:1`);
+      }
+      if (spec?.cutoutMode === "required") metaParts.push("抠图");
+      else if (spec?.cutoutMode === "forbidden") metaParts.push("非抠图");
+
+      const meta = metaParts.join(" · ");
+      return {
+        value: String(item.id),
+        title,
+        meta,
+        searchText: `${title} ${meta} ${item.id}`,
+      };
+    });
+
+    publishConfigOptions.value = publishConfigItems.value.map((it) => ({
+      label: it.title,
+      value: it.value,
+    }));
+
+    const currentIds = form.value.config?.publishConfigIds;
+    if (
+      Array.isArray(currentIds) &&
+      currentIds.length > 0 &&
+      (!Array.isArray(form.value.config?.publishConfigNames) || !form.value.config.publishConfigNames.length)
+    ) {
+      const titleMap = new Map(publishConfigItems.value.map((it) => [it.value, it.title]));
+      form.value.config.publishConfigNames = currentIds.map((id: any) => titleMap.get(String(id)) || `#${id}`);
+      handleDataChange();
+    }
   } catch (e) {
     console.warn("加载发布配置列表失败:", e);
+  } finally {
+    publishConfigLoading.value = false;
   }
+};
+
+const openEntityPicker = (field: NodeIOSchemaField) => {
+  activePickerField.value = field;
+  if (field.field === "publishConfigIds" && !publishConfigItems.value.length) {
+    loadPublishConfigOptions();
+  }
+  entityPickerVisible.value = true;
+};
+
+const activePickerItems = computed<EntityPickerItem[]>(() => {
+  const field = activePickerField.value;
+  if (!field) return [];
+  if (field.field === "publishConfigIds") return publishConfigItems.value;
+  return (field.options || []).map((opt) => ({
+    value: String(opt.value),
+    title: opt.label,
+  }));
+});
+
+const activePickerSelectedValues = computed<string[]>(() => {
+  const fieldName = activePickerField.value?.field;
+  if (!fieldName) return [];
+  const raw = form.value.config?.[fieldName];
+  return Array.isArray(raw) ? raw.map((v: any) => String(v)) : [];
+});
+
+const handleEntityPickerConfirm = (values: string[]) => {
+  const fieldName = activePickerField.value?.field;
+  if (!fieldName) return;
+  form.value.config[fieldName] = values;
+  if (fieldName === "publishConfigIds") {
+    const titleMap = new Map(publishConfigItems.value.map((it) => [it.value, it.title]));
+    form.value.config.publishConfigNames = values.map((v) => titleMap.get(v) || `#${v}`);
+  }
+  handleDataChange();
+};
+
+const getMultiSelectSummary = (field: NodeIOSchemaField) => {
+  const raw = form.value.config?.[field.field];
+  const values: string[] = Array.isArray(raw) ? raw.map((v: any) => String(v)) : [];
+  if (!values.length) {
+    return field.field === "publishConfigIds" ? "全部启用配置" : (field.placeholder || "点击选择");
+  }
+  if (field.field === "publishConfigIds") {
+    const titleMap = new Map(publishConfigItems.value.map((it) => [it.value, it.title]));
+    const savedNames: string[] = Array.isArray(form.value.config?.publishConfigNames)
+      ? form.value.config.publishConfigNames
+      : [];
+    const names = values.map((val, idx) => titleMap.get(val) || savedNames[idx] || `#${val}`);
+    return names.length === 1 ? names[0] : `已选 ${names.length} 项：${names.join("、")}`;
+  }
+  const optMap = new Map((field.options || []).map((o) => [String(o.value), o.label]));
+  const names = values.map((val) => optMap.get(val) || val);
+  return names.length === 1 ? names[0] : `已选 ${names.length} 项：${names.join("、")}`;
 };
 
 // 在线客户端列表（用于 targetConnectionId 下拉选择）
@@ -526,6 +616,7 @@ watch(
   () => props.node,
   (n) => {
     codeEditorVisible.value = false;
+    entityPickerVisible.value = false;
     jsonFieldDrafts.value = {};
     jsonFieldErrors.value = {};
     if (n) {
@@ -1152,24 +1243,19 @@ const removeInputParam = (index: number) => {
                   </span>
                 </template>
                 <template v-if="field.type === 'multi_select'">
-                  <el-select
-                    v-model="form.config[field.field]"
-                    multiple
-                    filterable
-                    clearable
-                    collapse-tags
-                    collapse-tags-tooltip
-                    :placeholder="field.placeholder || '请选择（可多选）'"
-                    style="width: 100%"
-                    @change="handleDataChange"
+                  <button
+                    type="button"
+                    class="config-panel__picker-trigger"
+                    :title="getMultiSelectSummary(field)"
+                    @click="openEntityPicker(field)"
                   >
-                    <el-option
-                      v-for="opt in field.options || []"
-                      :key="opt.value"
-                      :label="opt.label"
-                      :value="opt.value"
-                    />
-                  </el-select>
+                    <span
+                      class="config-panel__picker-trigger-text"
+                      :class="{ 'is-placeholder': !(Array.isArray(form.config[field.field]) && form.config[field.field].length) }"
+                    >
+                      {{ getMultiSelectSummary(field) }}
+                    </span>
+                  </button>
                 </template>
 
                 <template v-else-if="field.type === 'select'">
@@ -1340,6 +1426,16 @@ const removeInputParam = (index: number) => {
       </div>
     </template>
 
+    <EntityPickerDialog
+      v-model="entityPickerVisible"
+      :title="activePickerField ? `选择${activePickerField.label}` : '选择项目'"
+      :selected-values="activePickerSelectedValues"
+      :items="activePickerItems"
+      :loading="activePickerField?.field === 'publishConfigIds' ? publishConfigLoading : false"
+      search-placeholder="搜索..."
+      @confirm="handleEntityPickerConfirm"
+    />
+
     <VariableSelector
       v-if="node"
       v-model:visible="variableSelectorVisible"
@@ -1396,6 +1492,38 @@ const removeInputParam = (index: number) => {
   justify-content: space-between;
   padding: 10px 12px;
   border-bottom: 1px solid var(--app-content-border-color, rgb(255 255 255 / 6%));
+}
+
+.config-panel__picker-trigger {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 24px;
+  padding: 0 8px;
+  text-align: left;
+  color: var(--el-text-color-regular);
+  background: var(--el-fill-color-blank);
+  border: 1px solid var(--el-border-color);
+  border-radius: 4px;
+  cursor: pointer;
+  transition: border-color 0.14s ease;
+
+  &:hover {
+    border-color: var(--el-color-primary);
+  }
+}
+
+.config-panel__picker-trigger-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  &.is-placeholder {
+    color: var(--el-text-color-placeholder);
+  }
 }
 
 .config-panel__title-badge {

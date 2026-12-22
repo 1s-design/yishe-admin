@@ -53,6 +53,9 @@ const LABELS: Record<string, string> = {
   targetConnectionIdName: "客户端",
   targetServerNode: "执行节点",
   targetServerNodeName: "执行节点",
+  publishConfigIds: "发布配置",
+  publishConfigNames: "发布配置",
+  maxCreateCount: "单次数量",
   page: "页码",
   pageSize: "每页",
 };
@@ -163,6 +166,8 @@ const entries = computed(() => {
     .filter((key) => !HIDDEN_KEYS.has(key))
     .filter((key) => {
       const value = config[key];
+      if (key === "publishConfigIds") return true;
+      if (Array.isArray(value) && value.length === 0) return false;
       return value !== undefined && value !== null && value !== "" && value !== false;
     })
     .slice(0, 4)
@@ -171,13 +176,28 @@ const entries = computed(() => {
       const label = LABELS[key] || field?.label;
       if (!label) return null;
       const raw = config[key];
+      if (key === "publishConfigIds") {
+        const ids = Array.isArray(raw) ? raw : [];
+        const names = Array.isArray(config.publishConfigNames) ? config.publishConfigNames : [];
+        let text = "全部启用配置";
+        let fullText = "全部已启用配置";
+        if (names.length > 0) {
+          fullText = names.join("、");
+          text = names.length === 1 ? names[0] : `${names[0]} 等${names.length}个`;
+        } else if (ids.length > 0) {
+          text = `已选 ${ids.length} 个`;
+          fullText = text;
+        }
+        if (text.length > 28) text = `${text.slice(0, 25)}…`;
+        return { key: label, value: text, fullText };
+      }
       const optionLabel = field?.options?.find(
         (option) => String(option.value) === String(raw),
       )?.label;
       let text =
         optionLabel ||
         (Array.isArray(raw)
-          ? `[${raw.length}]`
+          ? `已选 ${raw.length} 项`
           : typeof raw === "object"
             ? "{…}"
             : VALUE_LABELS[String(raw)] || String(raw));

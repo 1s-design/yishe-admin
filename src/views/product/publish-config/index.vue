@@ -453,10 +453,12 @@ watch(isDoudianPublishConfig, (value) => {
 // 图案与素材规格配置 (Image / Artwork Spec)
 // ──────────────────────────────────────────────────────────
 const imageSpecForm = reactive({
-  ratioMode: "fixed" as "fixed" | "unlimited",
+  ratioMode: "fixed" as "fixed" | "range" | "unlimited",
   cutoutMode: "any" as "any" | "required" | "forbidden",
   aspectRatio: undefined as number | undefined,
-  aspectRatioTolerance: 0.08,
+  aspectRatioMin: undefined as number | undefined,
+  aspectRatioMax: undefined as number | undefined,
+  aspectRatioTolerance: 0.08 as number | undefined,
   aspectRatioLabel: "",
   minWidth: undefined as number | undefined,
   minHeight: undefined as number | undefined,
@@ -503,11 +505,51 @@ function applyRatioFromResolution() {
   }
 }
 
+const effectiveRatioPreview = computed(() => {
+  if (imageSpecForm.ratioMode === "fixed") {
+    const r = Number(imageSpecForm.aspectRatio);
+    if (!r || isNaN(r) || r <= 0) return null;
+    const tol =
+      imageSpecForm.aspectRatioTolerance !== undefined &&
+      imageSpecForm.aspectRatioTolerance !== null &&
+      !isNaN(Number(imageSpecForm.aspectRatioTolerance))
+        ? Math.max(0, Number(imageSpecForm.aspectRatioTolerance))
+        : 0.08;
+    return {
+      min: Number((r * (1 - tol)).toFixed(4)),
+      max: Number((r * (1 + tol)).toFixed(4)),
+      tolPct: Math.round(tol * 100),
+    };
+  }
+  if (imageSpecForm.ratioMode === "range") {
+    const a = Number(imageSpecForm.aspectRatioMin);
+    const b = Number(imageSpecForm.aspectRatioMax);
+    if (!a || !b || isNaN(a) || isNaN(b) || a <= 0 || b <= 0) return null;
+    const low = Math.min(a, b);
+    const high = Math.max(a, b);
+    const tol =
+      imageSpecForm.aspectRatioTolerance !== undefined &&
+      imageSpecForm.aspectRatioTolerance !== null &&
+      !isNaN(Number(imageSpecForm.aspectRatioTolerance))
+        ? Math.max(0, Number(imageSpecForm.aspectRatioTolerance))
+        : 0;
+    return {
+      min: Number((low * (1 - tol)).toFixed(4)),
+      max: Number((high * (1 + tol)).toFixed(4)),
+      tolPct: Math.round(tol * 100),
+    };
+  }
+  return null;
+});
+
 const hasConfiguredImageSpec = computed(() => {
   return (
     imageSpecForm.ratioMode === "unlimited" ||
+    imageSpecForm.ratioMode === "range" ||
     imageSpecForm.cutoutMode !== "any" ||
     imageSpecForm.aspectRatio !== undefined ||
+    imageSpecForm.aspectRatioMin !== undefined ||
+    imageSpecForm.aspectRatioMax !== undefined ||
     Boolean(imageSpecForm.aspectRatioLabel?.trim()) ||
     imageSpecForm.minWidth !== undefined ||
     imageSpecForm.minHeight !== undefined
@@ -1730,6 +1772,8 @@ function resetImageSpecForm() {
   imageSpecForm.ratioMode = "fixed";
   imageSpecForm.cutoutMode = "any";
   imageSpecForm.aspectRatio = undefined;
+  imageSpecForm.aspectRatioMin = undefined;
+  imageSpecForm.aspectRatioMax = undefined;
   imageSpecForm.aspectRatioTolerance = 0.08;
   imageSpecForm.aspectRatioLabel = "";
   imageSpecForm.minWidth = undefined;
@@ -1743,6 +1787,8 @@ function hydrateImageSpecForm(spec?: any) {
     (spec.ratioMode ||
       spec.cutoutMode ||
       spec.aspectRatio ||
+      spec.aspectRatioMin ||
+      spec.aspectRatioMax ||
       spec.aspectRatioLabel ||
       spec.minResolution)
   ) {
@@ -1753,27 +1799,43 @@ function hydrateImageSpecForm(spec?: any) {
       Number(spec.aspectRatio) > 0
         ? Number(spec.aspectRatio)
         : undefined;
+    const parsedMin =
+      spec.aspectRatioMin !== undefined &&
+      spec.aspectRatioMin !== null &&
+      spec.aspectRatioMin !== "" &&
+      Number(spec.aspectRatioMin) > 0
+        ? Number(spec.aspectRatioMin)
+        : undefined;
+    const parsedMax =
+      spec.aspectRatioMax !== undefined &&
+      spec.aspectRatioMax !== null &&
+      spec.aspectRatioMax !== "" &&
+      Number(spec.aspectRatioMax) > 0
+        ? Number(spec.aspectRatioMax)
+        : undefined;
+    const hasRange = parsedMin !== undefined && parsedMax !== undefined;
     imageSpecForm.ratioMode =
       spec.ratioMode === "unlimited"
         ? "unlimited"
-        : parsedRatio
-          ? "fixed"
-          : "unlimited";
+        : spec.ratioMode === "range" || (!parsedRatio && hasRange)
+          ? "range"
+          : parsedRatio
+            ? "fixed"
+            : "unlimited";
     imageSpecForm.cutoutMode =
       spec.cutoutMode === "required" || spec.cutoutMode === "forbidden"
         ? spec.cutoutMode
         : "any";
-    imageSpecForm.aspectRatio =
-      spec.aspectRatio !== undefined &&
-      spec.aspectRatio !== null &&
-      spec.aspectRatio !== ""
-        ? Number(spec.aspectRatio)
-        : undefined;
+    imageSpecForm.aspectRatio = parsedRatio;
+    imageSpecForm.aspectRatioMin = hasRange ? Math.min(parsedMin!, parsedMax!) : parsedMin;
+    imageSpecForm.aspectRatioMax = hasRange ? Math.max(parsedMin!, parsedMax!) : parsedMax;
     imageSpecForm.aspectRatioTolerance =
       spec.aspectRatioTolerance !== undefined &&
       spec.aspectRatioTolerance !== null
         ? Number(spec.aspectRatioTolerance)
-        : 0.08;
+        : imageSpecForm.ratioMode === "range"
+          ? 0
+          : 0.08;
     imageSpecForm.aspectRatioLabel = spec.aspectRatioLabel || "";
     imageSpecForm.minWidth =
       spec.minResolution?.minWidth !== undefined
@@ -1789,29 +1851,61 @@ function hydrateImageSpecForm(spec?: any) {
 }
 
 function getImageSpecConfigForSubmit() {
-  const ratioMode = imageSpecForm.ratioMode === "unlimited" ? "unlimited" : "fixed";
+  const ratioMode: "fixed" | "range" | "unlimited" =
+    imageSpecForm.ratioMode === "unlimited"
+      ? "unlimited"
+      : imageSpecForm.ratioMode === "range"
+        ? "range"
+        : "fixed";
   const cutoutMode =
     imageSpecForm.cutoutMode === "required" || imageSpecForm.cutoutMode === "forbidden"
       ? imageSpecForm.cutoutMode
       : "any";
 
   const aspectRatio =
-    ratioMode === "unlimited"
-      ? undefined
-      : imageSpecForm.aspectRatio !== undefined &&
-          imageSpecForm.aspectRatio !== null &&
-          !isNaN(Number(imageSpecForm.aspectRatio)) &&
-          Number(imageSpecForm.aspectRatio) > 0
-        ? Number(Number(imageSpecForm.aspectRatio).toFixed(4))
-        : undefined;
+    ratioMode === "fixed" &&
+    imageSpecForm.aspectRatio !== undefined &&
+    imageSpecForm.aspectRatio !== null &&
+    !isNaN(Number(imageSpecForm.aspectRatio)) &&
+    Number(imageSpecForm.aspectRatio) > 0
+      ? Number(Number(imageSpecForm.aspectRatio).toFixed(4))
+      : undefined;
+
+  const rawMin =
+    ratioMode === "range" &&
+    imageSpecForm.aspectRatioMin !== undefined &&
+    imageSpecForm.aspectRatioMin !== null &&
+    !isNaN(Number(imageSpecForm.aspectRatioMin)) &&
+    Number(imageSpecForm.aspectRatioMin) > 0
+      ? Number(imageSpecForm.aspectRatioMin)
+      : undefined;
+  const rawMax =
+    ratioMode === "range" &&
+    imageSpecForm.aspectRatioMax !== undefined &&
+    imageSpecForm.aspectRatioMax !== null &&
+    !isNaN(Number(imageSpecForm.aspectRatioMax)) &&
+    Number(imageSpecForm.aspectRatioMax) > 0
+      ? Number(imageSpecForm.aspectRatioMax)
+      : undefined;
+  const aspectRatioMin =
+    rawMin !== undefined && rawMax !== undefined
+      ? Number(Math.min(rawMin, rawMax).toFixed(4))
+      : undefined;
+  const aspectRatioMax =
+    rawMin !== undefined && rawMax !== undefined
+      ? Number(Math.max(rawMin, rawMax).toFixed(4))
+      : undefined;
 
   const aspectRatioTolerance =
     ratioMode === "unlimited"
       ? undefined
       : imageSpecForm.aspectRatioTolerance !== undefined &&
+          imageSpecForm.aspectRatioTolerance !== null &&
           !isNaN(Number(imageSpecForm.aspectRatioTolerance))
-        ? Number(Number(imageSpecForm.aspectRatioTolerance).toFixed(4))
-        : 0.08;
+        ? Number(Math.max(0, Number(imageSpecForm.aspectRatioTolerance)).toFixed(4))
+        : ratioMode === "range"
+          ? 0
+          : 0.08;
 
   const aspectRatioLabel = imageSpecForm.aspectRatioLabel?.trim() || undefined;
 
@@ -1834,6 +1928,8 @@ function getImageSpecConfigForSubmit() {
 
   if (
     !aspectRatio &&
+    !aspectRatioMin &&
+    !aspectRatioMax &&
     !aspectRatioLabel &&
     !minResolution &&
     ratioMode !== "unlimited" &&
@@ -1846,6 +1942,8 @@ function getImageSpecConfigForSubmit() {
     ratioMode,
     cutoutMode,
     aspectRatio,
+    aspectRatioMin,
+    aspectRatioMax,
     aspectRatioTolerance,
     aspectRatioLabel,
     minResolution,
@@ -1966,6 +2064,15 @@ const submitForm = async () => {
     if (selectedTemplateBinding.value?.missing) {
       ElMessage.error(t("publishConfig.templateUnavailable"));
       return;
+    }
+
+    if (imageSpecForm.ratioMode === "range") {
+      const minR = Number(imageSpecForm.aspectRatioMin);
+      const maxR = Number(imageSpecForm.aspectRatioMax);
+      if (!minR || !maxR || isNaN(minR) || isNaN(maxR) || minR <= 0 || maxR <= 0) {
+        ElMessage.error("比例范围模式请同时填写最小比例和最大比例");
+        return;
+      }
     }
 
     const parsedTitleConfig = {
@@ -2276,7 +2383,16 @@ onMounted(() => {
                 <!-- 图案规格 -->
                 <template #imageSpecSlot="{ row }">
                   <div v-if="row?.configData?.imageSpecConfig" class="flex flex-wrap items-center justify-center gap-1 text-xs">
-                    <span v-if="row.configData.imageSpecConfig.ratioMode === 'unlimited' || !row.configData.imageSpecConfig.aspectRatio" class="text-amber-600">
+                    <span v-if="row.configData.imageSpecConfig.ratioMode === 'range' && row.configData.imageSpecConfig.aspectRatioMin && row.configData.imageSpecConfig.aspectRatioMax">
+                      {{ row.configData.imageSpecConfig.aspectRatioMin }}~{{ row.configData.imageSpecConfig.aspectRatioMax }}
+                      <span v-if="Number(row.configData.imageSpecConfig.aspectRatioTolerance) > 0" class="text-gray-400">
+                        ±{{ Math.round(Number(row.configData.imageSpecConfig.aspectRatioTolerance) * 100) }}%
+                      </span>
+                      <span v-if="row.configData.imageSpecConfig.aspectRatioLabel" class="text-gray-400">
+                        ({{ row.configData.imageSpecConfig.aspectRatioLabel }})
+                      </span>
+                    </span>
+                    <span v-else-if="row.configData.imageSpecConfig.ratioMode === 'unlimited' || !row.configData.imageSpecConfig.aspectRatio" class="text-amber-600">
                       尺寸不限
                     </span>
                     <span v-else>
@@ -2800,11 +2916,9 @@ onMounted(() => {
                     <el-form-item label="尺寸/比例模式">
                       <el-radio-group v-model="imageSpecForm.ratioMode">
                         <el-radio-button value="fixed">固定比例</el-radio-button>
+                        <el-radio-button value="range">比例范围</el-radio-button>
                         <el-radio-button value="unlimited">不限制尺寸/比例</el-radio-button>
                       </el-radio-group>
-                      <div class="publish-config-form-tip">
-                        选「不限制尺寸/比例」时，任意比例素材都可匹配（仍可单独限制最小分辨率和抠图要求）
-                      </div>
                     </el-form-item>
                   </el-col>
 
@@ -2815,16 +2929,13 @@ onMounted(() => {
                         <el-radio-button value="required">仅限抠图</el-radio-button>
                         <el-radio-button value="forbidden">仅限非抠图</el-radio-button>
                       </el-radio-group>
-                      <div class="publish-config-form-tip">
-                        按素材库 isCutout 标记筛选透明底抠图素材或满版非抠图素材
-                      </div>
                     </el-form-item>
                   </el-col>
                 </el-row>
 
-                <el-row v-if="imageSpecForm.ratioMode === 'fixed'" :gutter="20">
+                <el-row v-if="imageSpecForm.ratioMode !== 'unlimited'" :gutter="20">
                   <el-col :xs="24" :sm="12" :md="12">
-                    <el-form-item label="目标宽高比">
+                    <el-form-item v-if="imageSpecForm.ratioMode === 'fixed'" label="目标宽高比">
                       <el-input-number
                         v-model="imageSpecForm.aspectRatio"
                         :controls="false"
@@ -2849,13 +2960,38 @@ onMounted(() => {
                         </button>
                       </div>
                     </el-form-item>
+                    <el-form-item v-else label="比例范围">
+                      <div class="publish-config-res-row">
+                        <el-input-number
+                          v-model="imageSpecForm.aspectRatioMin"
+                          :controls="false"
+                          :precision="4"
+                          :step="0.05"
+                          :min="0.05"
+                          :max="20"
+                          placeholder="最小比例（如 1.6）"
+                          style="width: 100%;"
+                        />
+                        <span class="publish-config-res-x">~</span>
+                        <el-input-number
+                          v-model="imageSpecForm.aspectRatioMax"
+                          :controls="false"
+                          :precision="4"
+                          :step="0.05"
+                          :min="0.05"
+                          :max="20"
+                          placeholder="最大比例（如 2.2）"
+                          style="width: 100%;"
+                        />
+                      </div>
+                    </el-form-item>
                   </el-col>
 
                   <el-col :xs="24" :sm="12" :md="12">
                     <el-form-item label="容差比例">
                       <el-select
                         v-model="imageSpecForm.aspectRatioTolerance"
-                        placeholder="默认 ±8%"
+                        :placeholder="imageSpecForm.ratioMode === 'range' ? '默认 0% (严格范围)' : '默认 ±8%'"
                         style="width: 100%;"
                         clearable
                       >
@@ -2873,7 +3009,9 @@ onMounted(() => {
                         <el-option :value="0.40" label="±40% (很大容差)" />
                         <el-option :value="0.50" label="±50% (超大容差)" />
                       </el-select>
-                      <div class="publish-config-form-tip">匹配素材允许偏离目标比例的容忍范围（选 0 为严格绝对精确匹配）</div>
+                      <div v-if="effectiveRatioPreview" class="publish-config-form-tip">
+                        {{ effectiveRatioPreview.tolPct > 0 ? `实际匹配：${effectiveRatioPreview.min} ~ ${effectiveRatioPreview.max}（含 ±${effectiveRatioPreview.tolPct}% 容差）` : `严格匹配：${effectiveRatioPreview.min} ~ ${effectiveRatioPreview.max}` }}
+                      </div>
                     </el-form-item>
                   </el-col>
                 </el-row>
@@ -2906,6 +3044,7 @@ onMounted(() => {
                         <div v-if="resolutionRatioHint" class="publish-config-res-hint">
                           <span>换算比值：{{ resolutionRatioHint }}:1</span>
                           <el-button
+                            v-if="imageSpecForm.ratioMode === 'fixed'"
                             link
                             type="primary"
                             size="small"

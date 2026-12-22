@@ -34,9 +34,9 @@ export const kuaishouShopPlatformConfig: PlatformConfig = {
       key: 'psdImageIndexes',
       label: '套图图片序号',
       type: 'input',
-      placeholder: '留空使用全部，例如：1, 1-3, shuffle(1-3), random(1,3,5)',
+      placeholder: '留空使用全部，例如：1, 1-3, shuffle(1-5:4), random(1,3,5)',
       span: 24,
-      tooltip: '支持点选快捷配置，或手填：单张 1、范围 2-5、打乱 shuffle(1-3)、抽1张 random(1,3,5)'
+      tooltip: '支持点选快捷配置，或手填：单张 1、范围 2-5、打乱 shuffle(1-3)、随机取N张 shuffle(1-5:4)、抽1张 random(1,3,5)'
     },
     {
       key: 'appendImageUrls',

@@ -22,9 +22,11 @@ export interface ParsedPublishConfig {
   platform: string
   taskType?: string
   isGeneric: boolean
-  ratioMode: 'fixed' | 'unlimited'
+  ratioMode: 'fixed' | 'range' | 'unlimited'
   cutoutMode: 'any' | 'required' | 'forbidden'
   targetAspectRatio: number
+  aspectRatioMin?: number
+  aspectRatioMax?: number
   aspectRatioTolerance: number
   aspectRatioLabel: string
   minRatio: number
@@ -39,10 +41,12 @@ export interface MatchedPublishConfigItem {
   name: string
   platform: string
   taskType?: string
-  ratioMode?: 'fixed' | 'unlimited'
+  ratioMode?: 'fixed' | 'range' | 'unlimited'
   cutoutMode?: 'any' | 'required' | 'forbidden'
   cutoutPassed?: boolean
   targetAspectRatio: number
+  aspectRatioMin?: number
+  aspectRatioMax?: number
   tolerance: number
   aspectRatioLabel: string
   minWidth?: number
@@ -123,19 +127,46 @@ export function parsePublishConfig(item: any): ParsedPublishConfig {
   // 2. 提取 imageSpecConfig（兼容嵌入在 configData 中，或直接挂在 item 上）
   const imageSpec = cfgRaw?.imageSpecConfig || item?.imageSpecConfig || {}
 
-  // 3. 提取目标比例（只要 aspectRatio > 0 且有效，即为有限制比例的配置）
+  // 3. 提取目标比例与比例范围
   const rawRatio = imageSpec?.aspectRatio
   const targetRatio =
-    rawRatio !== undefined && rawRatio !== null && !isNaN(Number(rawRatio))
+    rawRatio !== undefined && rawRatio !== null && !isNaN(Number(rawRatio)) && Number(rawRatio) > 0
       ? Number(Number(rawRatio).toFixed(4))
       : 0
 
-  // 容差，默认 0.08 (±8%)
+  const rawMin = imageSpec?.aspectRatioMin
+  const rawMax = imageSpec?.aspectRatioMax
+  const parsedMin =
+    rawMin !== undefined && rawMin !== null && !isNaN(Number(rawMin)) && Number(rawMin) > 0
+      ? Number(Number(rawMin).toFixed(4))
+      : 0
+  const parsedMax =
+    rawMax !== undefined && rawMax !== null && !isNaN(Number(rawMax)) && Number(rawMax) > 0
+      ? Number(Number(rawMax).toFixed(4))
+      : 0
+  const hasRange = parsedMin > 0 && parsedMax > 0
+  const low = hasRange ? Math.min(parsedMin, parsedMax) : 0
+  const high = hasRange ? Math.max(parsedMin, parsedMax) : 0
+
+  // 比例模式：fixed | range | unlimited
+  const ratioMode: 'fixed' | 'range' | 'unlimited' =
+    imageSpec?.ratioMode === 'unlimited'
+      ? 'unlimited'
+      : (imageSpec?.ratioMode === 'range' && hasRange) || (targetRatio <= 0 && hasRange)
+        ? 'range'
+        : targetRatio > 0
+          ? 'fixed'
+          : 'unlimited'
+  const isGeneric = ratioMode === 'unlimited'
+
+  // 容差：fixed 默认 0.08 (±8%)，range 默认 0 (严格范围)
   const rawTolerance = imageSpec?.aspectRatioTolerance
   const tolerance =
     rawTolerance !== undefined && rawTolerance !== null && !isNaN(Number(rawTolerance))
-      ? Number(rawTolerance)
-      : 0.08
+      ? Math.max(0, Number(rawTolerance))
+      : ratioMode === 'range'
+        ? 0
+        : 0.08
 
   // 最小分辨率 (兼容 minResolution.minWidth 和 minWidth)
   const minWidthRaw = imageSpec?.minResolution?.minWidth ?? imageSpec?.minWidth
@@ -152,12 +183,9 @@ export function parsePublishConfig(item: any): ParsedPublishConfig {
   // 友好比例标签
   const userLabel = imageSpec?.aspectRatioLabel?.trim()
   const derivedLabel = targetRatio > 0 ? getFriendlyRatioLabel(targetRatio) : ''
-  const aspectRatioLabel = userLabel || derivedLabel || (targetRatio > 0 ? `${targetRatio}:1` : '通用')
-
-  // 比例模式：显式 unlimited 或未设置 aspectRatio 时均视为不限制尺寸/比例
-  const ratioMode: 'fixed' | 'unlimited' =
-    imageSpec?.ratioMode === 'unlimited' ? 'unlimited' : targetRatio > 0 ? 'fixed' : 'unlimited'
-  const isGeneric = ratioMode === 'unlimited' || targetRatio <= 0
+  const aspectRatioLabel =
+    userLabel ||
+    (ratioMode === 'range' ? `${low}~${high}` : derivedLabel || (targetRatio > 0 ? `${targetRatio}:1` : '通用'))
 
   // 抠图要求：any=不限，required=仅限抠图，forbidden=仅限非抠图
   const cutoutMode: 'any' | 'required' | 'forbidden' =
@@ -165,8 +193,18 @@ export function parsePublishConfig(item: any): ParsedPublishConfig {
       ? imageSpec.cutoutMode
       : 'any'
 
-  const minRatio = !isGeneric && targetRatio > 0 ? targetRatio * (1 - tolerance) : 0
-  const maxRatio = !isGeneric && targetRatio > 0 ? targetRatio * (1 + tolerance) : 0
+  const minRatio =
+    ratioMode === 'range'
+      ? low * (1 - tolerance)
+      : ratioMode === 'fixed' && targetRatio > 0
+        ? targetRatio * (1 - tolerance)
+        : 0
+  const maxRatio =
+    ratioMode === 'range'
+      ? high * (1 + tolerance)
+      : ratioMode === 'fixed' && targetRatio > 0
+        ? targetRatio * (1 + tolerance)
+        : 0
 
   return {
     id: String(item.id),
@@ -176,7 +214,9 @@ export function parsePublishConfig(item: any): ParsedPublishConfig {
     isGeneric,
     ratioMode,
     cutoutMode,
-    targetAspectRatio: isGeneric ? 0 : targetRatio,
+    targetAspectRatio: ratioMode === 'fixed' ? targetRatio : 0,
+    aspectRatioMin: ratioMode === 'range' ? low : undefined,
+    aspectRatioMax: ratioMode === 'range' ? high : undefined,
     aspectRatioTolerance: tolerance,
     aspectRatioLabel,
     minRatio,
@@ -370,11 +410,29 @@ export function findMatchingConfigsSync(
       continue
     }
 
-    // 2. 严格比例校验与对称相对偏差计算
+    // 2. 比例校验与相对偏差计算（支持固定比例和比例范围+容差）
     let ratioDiff = 1
     let ratioPassed = false
 
-    if (targetRatio > 0 && cfg.targetAspectRatio > 0) {
+    if (cfg.ratioMode === 'range' && cfg.aspectRatioMin && cfg.aspectRatioMax) {
+      if (targetRatio > 0) {
+        const coreMin = cfg.aspectRatioMin
+        const coreMax = cfg.aspectRatioMax
+        if (targetRatio >= coreMin - 0.0001 && targetRatio <= coreMax + 0.0001) {
+          ratioDiff = 0
+          ratioPassed = true
+        } else if (targetRatio < coreMin) {
+          ratioDiff = (coreMin - targetRatio) / coreMin
+          ratioPassed = targetRatio >= coreMin * (1 - cfg.aspectRatioTolerance - 0.0001)
+        } else {
+          ratioDiff = (targetRatio - coreMax) / coreMax
+          ratioPassed = targetRatio <= coreMax * (1 + cfg.aspectRatioTolerance + 0.0001)
+        }
+      } else {
+        ratioPassed = false
+        ratioDiff = 1
+      }
+    } else if (targetRatio > 0 && cfg.targetAspectRatio > 0) {
       // 对称相对偏差：0 表示比例完全一致，越大表示差异越远，严格在 [0, 1) 之间
       const minR = Math.min(targetRatio, cfg.targetAspectRatio)
       const maxR = Math.max(targetRatio, cfg.targetAspectRatio)
@@ -413,7 +471,7 @@ export function findMatchingConfigsSync(
       matchStatus = 'warning'
       isMatched = true
       mismatchReason = `尺寸偏小 (最小 ${cfg.minWidth || 0}×${cfg.minHeight || 0})`
-    } else if (ratioDiff <= 0.02) {
+    } else if (cfg.ratioMode === 'range' ? ratioDiff === 0 : ratioDiff <= 0.02) {
       matchStatus = 'perfect'
       isMatched = true
     } else {
@@ -439,6 +497,8 @@ export function findMatchingConfigsSync(
       cutoutMode: cfg.cutoutMode,
       cutoutPassed,
       targetAspectRatio: cfg.targetAspectRatio,
+      aspectRatioMin: cfg.aspectRatioMin,
+      aspectRatioMax: cfg.aspectRatioMax,
       tolerance: cfg.aspectRatioTolerance,
       aspectRatioLabel: cfg.aspectRatioLabel,
       minWidth: cfg.minWidth,
@@ -616,6 +676,15 @@ export function getRatioBadgeKind(itemOrRatio: any): RatioKind {
   if (typeof itemOrRatio === 'number') {
     ratio = itemOrRatio
   } else if (itemOrRatio && typeof itemOrRatio === 'object') {
+    if (itemOrRatio.ratioMode === 'range') {
+      const minR = Number(itemOrRatio.aspectRatioMin || 0)
+      const maxR = Number(itemOrRatio.aspectRatioMax || 0)
+      if (minR > 0 && maxR > 0) {
+        if (minR > 1.04) return 'landscape'
+        if (maxR < 0.96) return 'portrait'
+        return 'generic'
+      }
+    }
     ratio = Number(
       itemOrRatio.targetAspectRatio ??
       itemOrRatio.targetRatio ??

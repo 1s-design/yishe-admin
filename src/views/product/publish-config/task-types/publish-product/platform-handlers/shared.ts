@@ -30,6 +30,7 @@ export function normalizePsdImageIndexes(input: unknown): string {
     .replace(/，/g, ',')
     .replace(/（/g, '(')
     .replace(/）/g, ')')
+    .replace(/：/g, ':')
     .replace(/\s+/g, '')
 }
 
@@ -108,6 +109,37 @@ export function expandPsdImageIndexPool(poolRaw: string): number[] | null {
   return pool.length > 0 ? pool : null
 }
 
+export function parseShufflePsdImageSegment(
+  raw: string
+): { poolRaw: string; pool: number[]; count: number | null } | null {
+  const parts = raw.split(':')
+  if (parts.length !== 1 && parts.length !== 2) {
+    return null
+  }
+
+  const poolRaw = parts[0]
+  const pool = expandPsdImageIndexPool(poolRaw)
+  if (!pool || pool.length === 0) {
+    return null
+  }
+  const uniquePool = Array.from(new Set(pool))
+
+  if (parts.length === 1) {
+    return { poolRaw, pool: uniquePool, count: null }
+  }
+
+  const countRaw = parts[1]
+  if (!/^\d+$/.test(countRaw)) {
+    return null
+  }
+  const count = Number(countRaw)
+  if (count < 1 || count > uniquePool.length) {
+    return null
+  }
+
+  return { poolRaw, pool: uniquePool, count }
+}
+
 /** 将有序或无序正整数列表压缩为紧凑表达式，例如 [1,2,3] -> "1-3"，[1,3,5] -> "1,3,5" */
 export function compactPsdImageIndexNumbers(numbers: number[]): string {
   const uniqueSorted = Array.from(
@@ -145,6 +177,7 @@ export type ParsedPsdImageIndexSegment = {
   type: 'single' | 'range' | 'random' | 'shuffle'
   label: string
   pool: number[]
+  count?: number
 }
 
 export function inspectPsdImageIndexSegments(input: unknown): ParsedPsdImageIndexSegment[] {
@@ -190,13 +223,17 @@ export function inspectPsdImageIndexSegments(input: unknown): ParsedPsdImageInde
 
     const shuffleMatch = segment.match(/^shuffle\(([^()]+)\)$/i)
     if (shuffleMatch) {
-      const pool = expandPsdImageIndexPool(shuffleMatch[1])
-      if (pool && pool.length > 0) {
+      const parsed = parseShufflePsdImageSegment(shuffleMatch[1])
+      if (parsed) {
         items.push({
           raw: segment,
           type: 'shuffle',
-          label: `随机打乱 (${shuffleMatch[1]})`,
-          pool: Array.from(new Set(pool)),
+          label:
+            parsed.count !== null
+              ? `随机取${parsed.count}张 (${parsed.poolRaw})`
+              : `随机打乱 (${parsed.poolRaw})`,
+          pool: parsed.pool,
+          ...(parsed.count !== null ? { count: parsed.count } : {}),
         })
       }
     }
@@ -235,7 +272,7 @@ export function validatePsdImageIndexes(input: unknown): boolean {
 
     const shuffleMatch = segment.match(/^shuffle\(([^()]+)\)$/i)
     if (shuffleMatch) {
-      return expandPsdImageIndexPool(shuffleMatch[1]) !== null
+      return parseShufflePsdImageSegment(shuffleMatch[1]) !== null
     }
 
     return false
@@ -288,14 +325,16 @@ export function parsePsdImageIndexes(input: unknown): number[] {
 
     const shuffleMatch = segment.match(/^shuffle\(([^()]+)\)$/i)
     if (shuffleMatch) {
-      const pool = expandPsdImageIndexPool(shuffleMatch[1])
-      if (pool && pool.length > 0) {
-        const uniquePool = Array.from(new Set(pool))
+      const parsed = parseShufflePsdImageSegment(shuffleMatch[1])
+      if (parsed) {
+        const uniquePool = [...parsed.pool]
         for (let i = uniquePool.length - 1; i > 0; i -= 1) {
           const j = Math.floor(Math.random() * (i + 1))
           ;[uniquePool[i], uniquePool[j]] = [uniquePool[j], uniquePool[i]]
         }
-        indexes.push(...uniquePool)
+        indexes.push(
+          ...(parsed.count !== null ? uniquePool.slice(0, parsed.count) : uniquePool)
+        )
       }
     }
   })

@@ -17,7 +17,7 @@ const props = withDefaults(
   }>(),
   {
     modelValue: "",
-    placeholder: "留空使用全部，例如：1, 1-3, shuffle(1-3), random(1,3,5)",
+    placeholder: "留空使用全部，例如：1, 1-3, shuffle(1-5:4), random(1,3,5)",
     tooltip: "",
     errorText: "",
   },
@@ -63,8 +63,9 @@ const quickPresets = [
   { label: "全部按序", value: "", desc: "留空，按模板原顺序输出全部图片" },
   { label: "3图全随机", value: "shuffle(1-3)", desc: "第 1~3 张全部随机打乱输出" },
   { label: "5图全随机", value: "shuffle(1-5)", desc: "第 1~5 张全部随机打乱输出" },
+  { label: "5图随机取4张", value: "shuffle(1-5:4)", desc: "第 1~5 张中不重复随机取 4 张" },
   { label: "固定首图+后2张随机", value: "1,shuffle(2-3)", desc: "第 1 张固定，第 2~3 张打乱" },
-  { label: "固定首图+后4张随机", value: "1,shuffle(2-5)", desc: "第 1 张固定，第 2~5 张打乱" },
+  { label: "固定首图+后4取3", value: "1,shuffle(2-5:3)", desc: "第 1 张固定，第 2~5 张中随机取 3 张" },
 ];
 
 function applyPreset(value: string) {
@@ -83,19 +84,31 @@ function removeSegmentAt(index: number) {
   innerValue.value = next;
 }
 
-// ── 可视化积木弹窗（固定 / 随机打乱 / 随机抽1张） ──
+// ── 可视化积木弹窗（固定 / 随机打乱或抽取 / 随机抽1张） ──
 type BuilderMode = "fixed" | "shuffle" | "random";
 const builderVisible = ref(false);
 const builderMode = ref<BuilderMode>("shuffle");
 const selectedNumbers = ref<number[]>([1, 2, 3]);
+const builderPickCount = ref<number | undefined>(undefined);
 const maxQuickNumber = ref(10);
 
 const numberGrid = computed(() =>
   Array.from({ length: maxQuickNumber.value }, (_, idx) => idx + 1),
 );
 
+watch(
+  () => selectedNumbers.value.length,
+  (len) => {
+    if (len <= 1) {
+      builderPickCount.value = undefined;
+    } else if (builderPickCount.value !== undefined && builderPickCount.value > len) {
+      builderPickCount.value = len;
+    }
+  },
+);
+
 const builderTitle = computed(() => {
-  if (builderMode.value === "shuffle") return "添加「随机打乱」规则（全部输出，顺序随机不重复）";
+  if (builderMode.value === "shuffle") return "添加「随机打乱 / 抽取」规则（不重复随机输出全部或指定张数）";
   if (builderMode.value === "random") return "添加「随机抽 1 张」规则（从候选中随机选 1 张）";
   return "添加「固定顺序」图片";
 });
@@ -103,15 +116,22 @@ const builderTitle = computed(() => {
 const builderPreviewExpression = computed(() => {
   const compact = compactPsdImageIndexNumbers(selectedNumbers.value);
   if (!compact) return "";
-  if (builderMode.value === "shuffle") return `shuffle(${compact})`;
+  if (builderMode.value === "shuffle") {
+    const count = builderPickCount.value;
+    if (count && count >= 1 && count < selectedNumbers.value.length) {
+      return `shuffle(${compact}:${count})`;
+    }
+    return `shuffle(${compact})`;
+  }
   if (builderMode.value === "random") return `random(${compact})`;
   return compact;
 });
 
 function openBuilder(mode: BuilderMode) {
   builderMode.value = mode;
+  builderPickCount.value = undefined;
   if (mode === "shuffle") {
-    selectedNumbers.value = [1, 2, 3];
+    selectedNumbers.value = [1, 2, 3, 4, 5];
   } else if (mode === "random") {
     selectedNumbers.value = [1, 2, 3];
   } else {
@@ -158,7 +178,7 @@ function confirmBuilder(replaceAll = false) {
         :placeholder="placeholder"
       />
       <div class="psd-indexes-editor__builders">
-        <el-button size="small" @click="openBuilder('shuffle')">+ 随机打乱</el-button>
+        <el-button size="small" @click="openBuilder('shuffle')">+ 随机打乱/抽取</el-button>
         <el-button size="small" @click="openBuilder('random')">+ 随机抽1张</el-button>
         <el-button size="small" @click="openBuilder('fixed')">+ 固定图</el-button>
       </div>
@@ -227,6 +247,37 @@ function confirmBuilder(replaceAll = false) {
         >
           {{ n }}
         </button>
+      </div>
+
+      <div v-if="builderMode === 'shuffle'" class="psd-indexes-editor__builder-count">
+        <span class="psd-indexes-editor__label">抽取张数：</span>
+        <el-input-number
+          v-model="builderPickCount"
+          size="small"
+          :min="1"
+          :max="Math.max(1, selectedNumbers.length)"
+          controls-position="right"
+          placeholder="全部"
+          class="psd-indexes-editor__count-input"
+        />
+        <button
+          type="button"
+          class="psd-indexes-editor__mini-btn"
+          :class="{ 'is-active': !builderPickCount || builderPickCount >= selectedNumbers.length }"
+          @click="builderPickCount = undefined"
+        >
+          全部
+        </button>
+        <button
+          v-if="selectedNumbers.length >= 2"
+          type="button"
+          class="psd-indexes-editor__mini-btn"
+          :class="{ 'is-active': builderPickCount === selectedNumbers.length - 1 }"
+          @click="builderPickCount = selectedNumbers.length - 1"
+        >
+          随机取{{ selectedNumbers.length - 1 }}张
+        </button>
+        <span class="psd-indexes-editor__count-hint">留空或等于已选数量则全部打乱</span>
       </div>
 
       <div class="psd-indexes-editor__builder-footer">
@@ -446,6 +497,22 @@ function confirmBuilder(replaceAll = false) {
     background: var(--el-color-primary);
     border-color: var(--el-color-primary);
   }
+}
+
+.psd-indexes-editor__builder-count {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.psd-indexes-editor__count-input {
+  width: 96px;
+}
+
+.psd-indexes-editor__count-hint {
+  font-size: 11.5px;
+  color: var(--el-text-color-placeholder);
 }
 
 .psd-indexes-editor__builder-footer {

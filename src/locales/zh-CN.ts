@@ -3282,7 +3282,7 @@ export default {
     skuVendorProductPlaceholder: '绑定供应商商品',
     skuPddGroupPrice: '拼单价',
     skuPddGroupPricePlaceholder: '拼单价',
-    psdImageIndexesInvalid: '套图序号格式不正确，请填写 1、1,3、2-5、random(1,3,5) 或 shuffle(1-3)',
+    psdImageIndexesInvalid: '套图序号格式不正确，请填写 1、1,3、2-5、random(1,3,5)、shuffle(1-3) 或 shuffle(1-5:4)',
     appendImageTip: '支持在已有主图后追加指定图片',
     auxiliaryTemplateParse: '解析辅助模板',
     avoidWords: '违禁/避开词',
