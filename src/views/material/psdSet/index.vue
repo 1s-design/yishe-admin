@@ -628,9 +628,9 @@
 
             <div v-if="detailData.psdTemplate" class="detail-entity-card detail-entity-card--template">
               <div class="detail-entity-card__thumb">
-                <el-image v-if="detailData.psdTemplate.thumbnail"
-                  :src="getPreviewImageUrl(detailData.psdTemplate.thumbnail, { width: 360, quality: 80, format: 'webp' })"
-                  :preview-src-list="[detailData.psdTemplate.thumbnail]"
+                <el-image v-if="getPrimaryThumbnail(detailData.psdTemplate.thumbnail)"
+                  :src="getPreviewImageUrl(getPrimaryThumbnail(detailData.psdTemplate.thumbnail), { width: 360, quality: 80, format: 'webp' })"
+                  :preview-src-list="normalizeThumbnailList(detailData.psdTemplate.thumbnail)"
                   :preview-teleported="true"
                   :hide-on-click-modal="false" fit="contain" class="detail-entity-card__image" />
                 <span v-else class="detail-entity-card__empty-thumb">{{ t('psdSet.noImage') }}</span>
@@ -1313,6 +1313,7 @@ import {
 } from "@/api/product/publishConfig";
 import request from "@/config/axios";
 import { isLocalConnected } from "@/stores/connectionStatus";
+import { getPrimaryThumbnail, normalizeThumbnailList } from "@/utils/thumbnail";
 import { websocketClient, type PsAutomationStatusEvent } from "@/services/websocketClient";
 import { useClientNodeState } from "@/services/clientNodeState";
 import { ClientControlService } from "@/services/clientControl";

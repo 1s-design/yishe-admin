@@ -9,6 +9,7 @@ import { formatTimestamp } from "@/common/date";
 import { productGenerationTemplateApi } from "@/api/product-generation-template";
 import { psdTemplateApi } from "@/api/psdTemplate";
 import { normalizeProductType } from "@/utils/product-type";
+import { getPrimaryThumbnail, normalizeThumbnailList } from "@/utils/thumbnail";
 
 const loading = ref(false);
 const submitLoading = ref(false);
@@ -98,10 +99,12 @@ function parsePsdTemplateConfig(text: string): any {
 
 function normalizePsdTemplateBinding(template: any) {
   if (!template?.id) return null;
+  const thumbnails = normalizeThumbnailList(template.thumbnail || template.preview || template.image);
   return {
     id: String(template.id),
     name: String(template.name || "").trim(),
-    thumbnail: String(template.thumbnail || template.preview || template.image || "").trim(),
+    thumbnail: thumbnails[0] || "",
+    thumbnails,
     description: String(template.description || "").trim(),
     psdTemplateConfig: template.psdTemplateConfig ?? null,
     createTime:
@@ -570,9 +573,9 @@ onMounted(() => {
                   <div class="generation-template-psd-option">
                     <div class="generation-template-psd-option__preview">
                       <el-image
-                        v-if="selectedPsdTemplateBinding?.thumbnail"
-                        :src="selectedPsdTemplateBinding.thumbnail"
-                        :preview-src-list="[selectedPsdTemplateBinding.thumbnail]"
+                        v-if="getPrimaryThumbnail(selectedPsdTemplateBinding?.thumbnails || selectedPsdTemplateBinding?.thumbnail)"
+                        :src="getPrimaryThumbnail(selectedPsdTemplateBinding?.thumbnails || selectedPsdTemplateBinding?.thumbnail)"
+                        :preview-src-list="normalizeThumbnailList(selectedPsdTemplateBinding?.thumbnails || selectedPsdTemplateBinding?.thumbnail)"
                         :initial-index="0"
                         preview-teleported
                         hide-on-click-modal
@@ -817,9 +820,9 @@ onMounted(() => {
               <template #default="{ row }">
                 <div class="generation-template-psd-picker-preview">
                   <el-image
-                    v-if="row.thumbnail"
-                    :src="row.thumbnail"
-                    :preview-src-list="[row.thumbnail]"
+                    v-if="getPrimaryThumbnail(row.thumbnail)"
+                    :src="getPrimaryThumbnail(row.thumbnail)"
+                    :preview-src-list="normalizeThumbnailList(row.thumbnail)"
                     :initial-index="0"
                     preview-teleported
                     hide-on-click-modal

@@ -244,25 +244,24 @@
                   </template>
                   <template #thumbnailSlot="{ row }">
                     <div class="thumbnail-cell">
-                      <el-image
-                        v-if="row.thumbnail"
-                        :src="
-                         row.thumbnail || 
-                          getPreviewImageUrl(row.thumbnail, {
-                            width: 150,
-                            height: 150,
-                            quality: 80,
-                            format: 'webp',
-                          })
-                        "
-                        :preview-src-list="[row.thumbnail]"
-                        :initial-index="0"
-                        preview-teleported
-                        hide-on-click-modal
-                        fit="contain"
-                        :lazy="true"
-                        class="thumbnail-image"
-                      />
+                      <div v-if="getPrimaryThumbnail(row.thumbnail)" class="thumbnail-cell__wrap">
+                        <el-image
+                          :src="getPrimaryThumbnail(row.thumbnail)"
+                          :preview-src-list="normalizeThumbnailList(row.thumbnail)"
+                          :initial-index="0"
+                          preview-teleported
+                          hide-on-click-modal
+                          fit="contain"
+                          :lazy="true"
+                          class="thumbnail-image"
+                        />
+                        <span
+                          v-if="normalizeThumbnailList(row.thumbnail).length > 1"
+                          class="thumbnail-count-badge"
+                        >
+                          {{ normalizeThumbnailList(row.thumbnail).length }}
+                        </span>
+                      </div>
                       <span v-else class="thumbnail-placeholder">{{ t('psdTemplate.noThumbnail') }}</span>
                     </div>
                   </template>
@@ -452,25 +451,22 @@
                       >
                       <template #dropdown>
                         <el-dropdown-menu class="operation-menu-compact">
-                          <el-dropdown-item @click="handleViewDetail(row)">
-                            {{ t('common.detail') }}
-                          </el-dropdown-item>
                           <el-dropdown-item @click="handleEdit(row)">{{ t('common.edit') }}</el-dropdown-item>
-                          <el-dropdown-item @click="handleToggleEnabled(row)">
-                            {{ row.enabled ? t('psdTemplate.disable') : t('psdTemplate.enable') }}
-                          </el-dropdown-item>
-                          <el-dropdown-item
-                            @click="handleAiGenerate(row)"
-                            :disabled="!row.thumbnail || aiTableLoading[row.id]"
-                          >
-                            <span v-if="aiTableLoading[row.id]">{{ t('psdTemplate.aiGenerating') }}</span>
-                            <span v-else>{{ t('psdTemplate.aiGenerateContent') }}</span>
-                          </el-dropdown-item>
                           <el-dropdown-item
                             :disabled="!row.url"
                             @click="handlePreviewPsd(row)"
                           >
                             在线预览
+                          </el-dropdown-item>
+                          <el-dropdown-item @click="handleToggleEnabled(row)">
+                            {{ row.enabled ? t('psdTemplate.disable') : t('psdTemplate.enable') }}
+                          </el-dropdown-item>
+                          <el-dropdown-item
+                            @click="handleAiGenerate(row)"
+                            :disabled="!getPrimaryThumbnail(row.thumbnail) || aiTableLoading[row.id]"
+                          >
+                            <span v-if="aiTableLoading[row.id]">{{ t('psdTemplate.aiGenerating') }}</span>
+                            <span v-else>{{ t('psdTemplate.aiGenerateContent') }}</span>
                           </el-dropdown-item>
                           <el-dropdown-item
                             :disabled="!row.url"
@@ -546,409 +542,419 @@
     </ListPageLayout>
 
     <el-dialog
-      :title="dialogTitle"
       v-model="dialogVisible"
       fullscreen
       :destroy-on-close="false"
       class="psd-template-fullscreen-dialog"
       @close="dialogClose"
     >
-      <div class="psd-template-dialog-layout">
-        <div class="psd-template-dialog-main">
-          <!-- 基础信息区域 - 紧凑排列在上方 -->
-          <div class="dialog-section dialog-section-basic">
-            <div class="dialog-section-header-row">
-              <div class="dialog-section-title" style="margin-bottom: 0">{{ t('psdTemplate.basicInfo') }}</div>
-              <div
-                v-if="form.id"
-                class="table-cell-copyable dialog-id-copyable"
-                :title="'点击复制模板 ID: ' + form.id"
-                @click="copyId(form.id)"
-              >
-                <span class="table-cell-id">ID: {{ form.id }}</span>
-                <el-icon class="copy-icon"><DocumentCopy /></el-icon>
-              </div>
-            </div>
-            <el-form
-              :model="form"
-              :rules="rules"
-              ref="formRef"
-              label-width="90px"
-              :disabled="isViewDetailMode"
-              class="psd-template-form"
+      <template #header>
+        <div class="psd-dialog-header">
+          <div class="psd-dialog-header__left">
+            <span class="psd-dialog-header__title">{{ dialogTitle }}</span>
+            <div
+              v-if="form.id"
+              class="table-cell-copyable dialog-id-copyable"
+              :title="'点击复制模板 ID: ' + form.id"
+              @click="copyId(form.id)"
             >
-              <!-- 第一行：模板名称 + 是否可用 -->
-              <el-row :gutter="16">
-                <el-col :span="16">
-                  <el-form-item :label="t('psdTemplate.templateName')" prop="name">
-                    <el-input v-model="form.name" :placeholder="t('psdTemplate.templateNamePlaceholder')" />
-                  </el-form-item>
-                </el-col>
-                <el-col :span="8">
-                  <el-form-item :label="t('psdTemplate.enabled')">
+              <span class="table-cell-id">ID: {{ form.id }}</span>
+              <el-icon class="copy-icon"><DocumentCopy /></el-icon>
+            </div>
+          </div>
+        </div>
+      </template>
+
+      <div class="psd-template-dialog-layout">
+        <el-form
+          :model="form"
+          :rules="rules"
+          ref="formRef"
+          label-position="top"
+          class="psd-template-form"
+        >
+          <div class="psd-editor-split">
+            <!-- 左栏：基础信息 + 缩略图 + PSD 源文件 -->
+            <div class="psd-pane psd-pane--left">
+              <!-- 基础信息 -->
+              <section class="psd-pane-section">
+                <div class="psd-pane-section__head">
+                  <span class="psd-pane-section__title">{{ t('psdTemplate.basicInfo') }}</span>
+                  <label class="editor-switch-inline">
+                    <span>{{ t('psdTemplate.enabled') }}</span>
                     <el-switch
                       v-model="form.enabled"
+                      size="small"
                       :active-value="true"
                       :inactive-value="false"
                     />
-                  </el-form-item>
-                </el-col>
-              </el-row>
+                  </label>
+                </div>
 
-              <!-- 第二行：关键词 + 本地路径 -->
-              <el-row :gutter="16">
-                <el-col :span="12">
-                  <el-form-item :label="t('operation.keywords')" prop="keywords">
+                <div class="psd-pane-fields">
+                  <el-form-item :label="t('psdTemplate.templateName')" prop="name">
                     <el-input
-                      v-model="form.keywords"
-                      :placeholder="t('psdTemplate.keywordsPlaceholder')"
+                      v-model="form.name"
+                      :placeholder="t('psdTemplate.templateNamePlaceholder')"
                     />
                   </el-form-item>
-                </el-col>
-                <el-col :span="12">
-                  <el-form-item :label="t('psdTemplate.localPath')" prop="windowsLocalPath">
-                    <el-input
-                      v-model="form.windowsLocalPath"
-                      :placeholder="t('psdTemplate.localPathPlaceholder')"
-                    />
-                  </el-form-item>
-                </el-col>
-              </el-row>
 
-              <!-- 第三行：描述 - 全宽 -->
-              <el-row :gutter="16">
-                <el-col :span="24">
+                  <div class="editor-row-2">
+                    <el-form-item :label="t('operation.keywords')" prop="keywords">
+                      <el-input
+                        v-model="form.keywords"
+                        :placeholder="t('psdTemplate.keywordsPlaceholder')"
+                      />
+                    </el-form-item>
+                    <el-form-item :label="t('psdTemplate.localPath')" prop="windowsLocalPath">
+                      <el-input
+                        v-model="form.windowsLocalPath"
+                        :placeholder="t('psdTemplate.localPathPlaceholder')"
+                      />
+                    </el-form-item>
+                  </div>
+
+                  <div class="editor-row-2">
+                    <el-form-item :label="t('psdTemplate.selectSizes')" prop="suitableSizes">
+                      <el-select
+                        v-model="form.suitableSizesArray"
+                        multiple
+                        clearable
+                        :placeholder="t('psdTemplate.selectSizesPlaceholder')"
+                        class="size-select"
+                        popper-class="psd-size-select-dropdown"
+                        teleported
+                        :popper-append-to-body="true"
+                        @change="handleSuitableSizesChange"
+                      >
+                        <el-option
+                          v-for="config in sizeConfigs"
+                          :key="config.key"
+                          :value="config.key"
+                          :label="getFullLabel(config)"
+                        />
+                      </el-select>
+                    </el-form-item>
+
+                    <el-form-item :label="t('psdTemplate.cutoutSupport')" prop="cutoutModes">
+                      <el-select
+                        v-model="form.cutoutModesArray"
+                        multiple
+                        clearable
+                        :placeholder="t('psdTemplate.cutoutModesPlaceholder')"
+                        class="size-select"
+                        popper-class="psd-size-select-dropdown"
+                        @change="handleCutoutModesChange"
+                      >
+                        <el-option
+                          v-for="item in cutoutModeOptions"
+                          :key="item.value"
+                          :label="item.label"
+                          :value="item.value"
+                        />
+                      </el-select>
+                    </el-form-item>
+                  </div>
+
                   <el-form-item :label="t('common.description')" prop="description">
                     <el-input
                       v-model="form.description"
                       type="textarea"
-                      :rows="3"
+                      :rows="2"
                       :placeholder="t('psdTemplate.descriptionPlaceholder')"
                     />
                   </el-form-item>
-                </el-col>
-              </el-row>
-            </el-form>
-          </div>
+                </div>
+              </section>
 
-          <div class="dialog-section dialog-section-assets">
-            <div class="dialog-section-title">{{ t('psdTemplate.fileSection') }}</div>
-            <div class="asset-layout">
-              <el-form :model="form" label-width="92px" class="psd-template-form asset-form">
-                <el-form-item :label="t('psdTemplate.psdFile')" prop="file" class="asset-form-item">
-                  <div class="asset-block">
+              <!-- 缩略图 -->
+              <section class="psd-pane-section">
+                <div class="psd-pane-section__head">
+                  <span class="psd-pane-section__title">
+                    {{ t('psdTemplate.thumbnail') }}
+                    <span class="variant-count-badge">{{ thumbnailItems.length }}</span>
+                  </span>
+                  <div class="psd-pane-section__actions">
+                    <el-button
+                      v-if="hasPsdSource"
+                      size="small"
+                      text
+                      type="primary"
+                      @click="openPreviewFromForm"
+                    >
+                      从 PSD 截取
+                    </el-button>
+                    <el-button
+                      v-if="thumbnailItems.length > 1"
+                      size="small"
+                      text
+                      type="danger"
+                      @click="clearThumbnail"
+                    >
+                      清空全部
+                    </el-button>
+                  </div>
+                </div>
+
+                <input
+                  ref="thumbnailInputRef"
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  style="display: none"
+                  @change="handleThumbnailFileSelect"
+                />
+                <div class="thumbnail-grid">
+                  <div
+                    v-for="(item, idx) in thumbnailItems"
+                    :key="item.id"
+                    class="thumbnail-card"
+                  >
+                    <el-image
+                      :src="
+                        item.isLocal
+                          ? item.url
+                          : getPreviewImageUrl(item.url, {
+                              width: 180,
+                              height: 180,
+                              quality: 85,
+                              format: 'webp',
+                            })
+                      "
+                      :preview-src-list="formThumbnailPreviewList"
+                      :initial-index="idx"
+                      preview-teleported
+                      hide-on-click-modal
+                      fit="contain"
+                      class="thumbnail-card__image"
+                    />
+                    <span v-if="idx === 0" class="thumbnail-cover-badge">封面</span>
+                    <div class="thumbnail-card__actions">
+                      <button
+                        v-if="idx > 0"
+                        type="button"
+                        class="thumbnail-card__btn"
+                        @click.stop="setThumbnailAsCover(idx)"
+                      >
+                        设封面
+                      </button>
+                      <button
+                        type="button"
+                        class="thumbnail-card__btn thumbnail-card__btn--danger"
+                        @click.stop="removeThumbnailAt(idx)"
+                      >
+                        <el-icon><Delete /></el-icon>
+                      </button>
+                    </div>
+                  </div>
+                  <div class="thumbnail-add-card" @click="triggerThumbnailSelect">
+                    <el-icon class="upload-icon"><Plus /></el-icon>
+                    <span class="upload-text">
+                      {{ thumbnailItems.length ? '添加' : t('psdTemplate.upload') }}
+                    </span>
+                  </div>
+                </div>
+              </section>
+
+              <!-- PSD 源文件 -->
+              <section class="psd-pane-section psd-pane-section--last">
+                <div class="psd-pane-section__head">
+                  <span class="psd-pane-section__title">{{ t('psdTemplate.psdFile') }}</span>
+                  <div class="psd-pane-section__actions">
+                    <el-button
+                      v-if="hasPsdSource"
+                      size="small"
+                      text
+                      type="primary"
+                      @click="openPreviewFromForm"
+                    >
+                      在线预览
+                    </el-button>
+                    <el-button
+                      v-if="form.url"
+                      size="small"
+                      text
+                      type="primary"
+                      @click="() => copySourceFileUrl(form.url)"
+                    >
+                      {{ t('psdTemplate.copySourceUrl') }}
+                    </el-button>
                     <el-upload
-                      class="psd-file-upload"
+                      class="psd-file-upload-inline"
                       action="#"
                       :limit="1"
                       :file-list="fileList"
+                      :show-file-list="false"
                       :on-change="handleFileChange"
                       :before-upload="beforeUpload"
                       :auto-upload="false"
                       :on-remove="handleFileRemove"
                       accept=".psd"
                     >
-                      <el-button v-if="!isViewDetailMode" type="primary">{{ t('psdTemplate.selectFile') }}</el-button>
-                      <el-button
-                        v-if="form.file || form.url"
-                        type="success"
-                        plain
-                        size="small"
-                        style="margin-left: 8px"
-                        @click="openPreviewFromForm"
-                      >
-                        <el-icon><View /></el-icon>
-                        在线预览
+                      <el-button size="small" plain>
+                        {{ hasPsdSource ? '替换 PSD' : t('psdTemplate.selectFile') }}
                       </el-button>
-                      <template #tip>
-                        <div class="el-upload__tip">
-                          {{ isEdit ? t('psdTemplate.optionalReplace') : t('psdTemplate.optional') }}
-                        </div>
-                      </template>
                     </el-upload>
-                    <div v-if="psdFileInfo" class="asset-file-meta">
-                      <div class="asset-file-meta__grid">
-                        <div class="asset-file-meta__item asset-file-meta__item--full">
-                          <span class="asset-file-meta__label">{{ t('psdTemplate.fileName') }}</span>
-                          <span class="asset-file-meta__value">{{ psdFileInfo.name }}</span>
-                        </div>
-                        <div class="asset-file-meta__item">
-                          <span class="asset-file-meta__label">{{ t('psdTemplate.size') }}</span>
-                          <span class="asset-file-meta__value">{{ psdFileInfo.sizeLabel }}</span>
-                        </div>
-                        <div class="asset-file-meta__item">
-                          <span class="asset-file-meta__label">{{ t('psdTemplate.pixelDimensions') }}</span>
-                          <span class="asset-file-meta__value">{{ psdFileInfo.dimensionsLabel }}</span>
-                        </div>
-                        <div class="asset-file-meta__item">
-                          <span class="asset-file-meta__label">{{ t('psdTemplate.format') }}</span>
-                          <span class="asset-file-meta__value">{{ psdFileInfo.formatLabel }}</span>
-                        </div>
-                        <div class="asset-file-meta__item">
-                          <span class="asset-file-meta__label">{{ t('psdTemplate.colorMode') }}</span>
-                          <span class="asset-file-meta__value">{{ psdFileInfo.colorModeLabel }}</span>
-                        </div>
-                        <div class="asset-file-meta__item">
-                          <span class="asset-file-meta__label">{{ t('psdTemplate.depthAndChannel') }}</span>
-                          <span class="asset-file-meta__value">{{ psdFileInfo.depthLabel }} / {{ psdFileInfo.channelLabel }}</span>
-                        </div>
-                        <div class="asset-file-meta__item">
-                          <span class="asset-file-meta__label">{{ t('psdTemplate.modifiedAt') }}</span>
-                          <span class="asset-file-meta__value">{{ psdFileInfo.modifiedAtLabel }}</span>
-                        </div>
-                      </div>
-                    </div>
-                    <div v-if="form.url" class="asset-file-meta__actions">
-                      <el-button
-                        link
-                        type="primary"
-                        size="small"
-                        :icon="DocumentCopy"
-                        @click="() => copySourceFileUrl(form.url)"
-                      >
-                        {{ t('psdTemplate.copySourceUrl') }}
-                      </el-button>
-                    </div>
                   </div>
-                </el-form-item>
+                </div>
 
-                <el-form-item :label="t('psdTemplate.thumbnail')" class="asset-form-item">
-                  <div class="asset-block">
-                    <div class="thumbnail-upload-container">
-                      <input
-                        ref="thumbnailInputRef"
-                        type="file"
-                        accept="image/*"
-                        style="display: none"
-                        @change="handleThumbnailFileSelect"
-                      />
-                      <div
-                        v-if="!(thumbnailPreviewUrl || form.thumbnail) && !isViewDetailMode"
-                        class="thumbnail-upload-placeholder"
-                        @click="triggerThumbnailSelect"
-                      >
-                        <el-icon class="upload-icon">
-                          <Plus />
-                        </el-icon>
-                        <div class="upload-text">{{ t('psdTemplate.upload') }}</div>
-                      </div>
-                      <div v-else class="thumbnail-preview-wrapper">
-                        <el-image
-                          :src="
-                            getPreviewImageUrl(thumbnailPreviewUrl || form.thumbnail, {
-                              width: 180,
-                              height: 180,
-                              quality: 85,
-                              format: 'webp',
-                            })
-                          "
-                          fit="contain"
-                          :lazy="true"
-                          class="thumbnail-preview-image"
-                        />
-                        <div v-if="!isViewDetailMode" class="thumbnail-action-buttons">
-                          <el-button
-                            type="primary"
-                            size="small"
-                            @click.stop="triggerThumbnailSelect"
-                          >
-                            <el-icon>
-                              <Edit />
-                            </el-icon>
-                          </el-button>
-                          <el-button type="danger" size="small" @click.stop="clearThumbnail">
-                            <el-icon>
-                              <Delete />
-                            </el-icon>
-                          </el-button>
-                        </div>
-                      </div>
-                      <div
-                        v-if="thumbnailFileInfo"
-                        class="asset-file-meta asset-file-meta--thumbnail"
-                      >
-                        <div class="asset-file-meta__grid">
-                          <div class="asset-file-meta__item asset-file-meta__item--full">
-                            <span class="asset-file-meta__label">{{ t('psdTemplate.fileName') }}</span>
-                            <span class="asset-file-meta__value">{{ thumbnailFileInfo.name }}</span>
-                          </div>
-                          <div class="asset-file-meta__item">
-                            <span class="asset-file-meta__label">{{ t('operation.type') }}</span>
-                            <span class="asset-file-meta__value">{{ thumbnailFileInfo.typeLabel }}</span>
-                          </div>
-                          <div class="asset-file-meta__item">
-                            <span class="asset-file-meta__label">{{ t('psdTemplate.size') }}</span>
-                            <span class="asset-file-meta__value">{{ thumbnailFileInfo.sizeLabel }}</span>
-                          </div>
-                          <div class="asset-file-meta__item">
-                            <span class="asset-file-meta__label">{{ t('psdTemplate.pixelDimensions') }}</span>
-                            <span class="asset-file-meta__value">{{ thumbnailFileInfo.dimensionsLabel }}</span>
-                          </div>
-                          <div class="asset-file-meta__item">
-                            <span class="asset-file-meta__label">{{ t('psdTemplate.modifiedAt') }}</span>
-                            <span class="asset-file-meta__value">{{ thumbnailFileInfo.modifiedAtLabel }}</span>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                    <div
-                      v-if="(form.file || form.url) && !isViewDetailMode"
-                      class="thumbnail-gen-from-psd"
-                      @click="openPreviewFromForm"
-                    >
-                      <el-icon><MagicStick /></el-icon>
-                      <span>从 PSD 生成缩略图</span>
-                    </div>
+                <div v-if="psdFileInfo" class="psd-file-kv">
+                  <div class="psd-file-kv__item psd-file-kv__item--full">
+                    <span class="psd-file-kv__label">{{ t('psdTemplate.fileName') }}</span>
+                    <span class="psd-file-kv__value">{{ psdFileInfo.name }}</span>
                   </div>
-                </el-form-item>
-              </el-form>
-            </div>
-          </div>
-
-          <div class="dialog-section dialog-section-sizes">
-            <div class="dialog-section-title">{{ t('psdTemplate.scope') }}</div>
-            <el-form :model="form" label-width="100px" class="psd-template-form">
-              <el-form-item :label="t('psdTemplate.selectSizes')" prop="suitableSizes">
-                <el-select
-                  v-model="form.suitableSizesArray"
-                  multiple
-                  clearable
-                  :placeholder="t('psdTemplate.selectSizesPlaceholder')"
-                  class="size-select"
-                  popper-class="psd-size-select-dropdown"
-                  teleported
-                  :popper-append-to-body="true"
-                  @change="handleSuitableSizesChange"
-                >
-                  <el-option
-                    v-for="config in sizeConfigs"
-                    :key="config.key"
-                    :value="config.key"
-                    :label="getFullLabel(config)"
-                  />
-                </el-select>
-              </el-form-item>
-
-              <el-form-item :label="t('psdTemplate.cutoutSupport')" prop="cutoutModes">
-                <el-select
-                  v-model="form.cutoutModesArray"
-                  multiple
-                  clearable
-                  :placeholder="t('psdTemplate.cutoutModesPlaceholder')"
-                  class="size-select"
-                  popper-class="psd-size-select-dropdown"
-                  @change="handleCutoutModesChange"
-                >
-                  <el-option
-                    v-for="item in cutoutModeOptions"
-                    :key="item.value"
-                    :label="item.label"
-                    :value="item.value"
-                  />
-                </el-select>
-              </el-form-item>
-            </el-form>
-          </div>
-
-          <div class="dialog-section dialog-section-variants">
-            <div class="dialog-section-variants__head">
-              <div class="dialog-section-title" style="margin-bottom: 0">
-                预定义配置方案
-                <span class="variant-count-badge">{{ (form.configVariants || []).length }}</span>
-              </div>
-              <el-button
-                v-if="!isViewDetailMode"
-                size="small"
-                type="primary"
-                plain
-                @click="openAddVariantDialog"
-              >
-                + 新增方案
-              </el-button>
-            </div>
-            <div v-if="!(form.configVariants && form.configVariants.length)" class="variant-empty-hint">
-              可为同一套图预设多套徽章/装饰图叠加配置，商品发布配置时可直接勾选或混用。
-            </div>
-            <div v-else class="variant-list">
-              <div
-                v-for="(variant, vIdx) in form.configVariants"
-                :key="variant.variantId || vIdx"
-                class="variant-row"
-              >
-                <div class="variant-row__main">
-                  <span class="variant-row__name">{{ variant.name || '未命名方案' }}</span>
-                  <span class="variant-row__meta">
-                    {{ getVariantOverlayCount(variant) }} 个装饰图
-                  </span>
-                  <span v-if="variant.description" class="variant-row__desc">
-                    {{ variant.description }}
-                  </span>
+                  <div class="psd-file-kv__item">
+                    <span class="psd-file-kv__label">{{ t('psdTemplate.size') }}</span>
+                    <span class="psd-file-kv__value">{{ psdFileInfo.sizeLabel }}</span>
+                  </div>
+                  <div class="psd-file-kv__item">
+                    <span class="psd-file-kv__label">{{ t('psdTemplate.pixelDimensions') }}</span>
+                    <span class="psd-file-kv__value">{{ psdFileInfo.dimensionsLabel }}</span>
+                  </div>
+                  <div class="psd-file-kv__item">
+                    <span class="psd-file-kv__label">{{ t('psdTemplate.format') }}</span>
+                    <span class="psd-file-kv__value">{{ psdFileInfo.formatLabel }}</span>
+                  </div>
+                  <div class="psd-file-kv__item">
+                    <span class="psd-file-kv__label">{{ t('psdTemplate.colorMode') }}</span>
+                    <span class="psd-file-kv__value">{{ psdFileInfo.colorModeLabel }}</span>
+                  </div>
+                  <div
+                    v-if="psdFileInfo.depthLabel !== '—' || psdFileInfo.channelLabel !== '—'"
+                    class="psd-file-kv__item"
+                  >
+                    <span class="psd-file-kv__label">{{ t('psdTemplate.depthAndChannel') }}</span>
+                    <span class="psd-file-kv__value">
+                      {{ psdFileInfo.depthLabel }} / {{ psdFileInfo.channelLabel }}
+                    </span>
+                  </div>
+                  <div class="psd-file-kv__item">
+                    <span class="psd-file-kv__label">{{ t('psdTemplate.modifiedAt') }}</span>
+                    <span class="psd-file-kv__value">{{ psdFileInfo.modifiedAtLabel }}</span>
+                  </div>
                 </div>
-                <div v-if="!isViewDetailMode" class="variant-row__actions">
-                  <el-button size="small" text type="primary" @click="openEditVariantDialog(Number(vIdx))">编辑</el-button>
-                  <el-button size="small" text @click="duplicateVariant(Number(vIdx))">复制</el-button>
-                  <el-button size="small" text type="danger" @click="removeVariant(Number(vIdx))">删除</el-button>
+                <div v-else class="variant-empty-hint">
+                  {{ isEdit ? t('psdTemplate.optionalReplace') : t('psdTemplate.optional') }}
                 </div>
-              </div>
+              </section>
             </div>
-          </div>
 
-          <div class="dialog-section dialog-section-config">
-            <div class="dialog-section-title">{{ t('psdTemplate.templateConfig') }}</div>
-            <el-form :model="form" label-width="90px" class="psd-template-form">
-              <el-row :gutter="16">
-                <!-- PSD信息 - 较小 -->
-                <el-col :span="12">
-                  <el-form-item :label="t('psdTemplate.psdInfo')" prop="psdFileInfo">
-                    <el-input
-                      v-model="form.psdFileInfoText"
-                      type="textarea"
-                      :rows="8"
-                      :autosize="{ minRows: 8, maxRows: 12 }"
-                      :placeholder="t('psdTemplate.psdInfoPlaceholder')"
-                    />
-                  </el-form-item>
-                </el-col>
+            <!-- 右栏：预定义配置方案 + 全高 JSON 编辑器 -->
+            <div class="psd-pane psd-pane--right">
+              <!-- 预定义配置方案 -->
+              <section class="psd-pane-section psd-pane-section--variants">
+                <div class="psd-pane-section__head">
+                  <span class="psd-pane-section__title">
+                    预定义配置方案
+                    <span class="variant-count-badge">{{ (form.configVariants || []).length }}</span>
+                  </span>
+                  <div class="psd-pane-section__actions">
+                    <el-button size="small" text type="primary" @click="openAddVariantDialog">
+                      + 新增方案
+                    </el-button>
+                  </div>
+                </div>
 
-                <!-- 配置内容 - 更大，占据更多空间 -->
-                <el-col :span="12">
-                  <el-form-item prop="psdTemplateConfig">
-                    <template #label>
-                      <span class="psd-config-label">
-                        <span>{{ t('psdTemplate.configContent') }}</span>
-                        <el-tooltip :content="t('psdTemplate.configTutorialTip')" placement="top">
-                          <el-button
-                            link
-                            type="primary"
-                            class="psd-config-help-button"
-                            :aria-label="t('psdTemplate.configTutorialLabel')"
-                            @click="psdTemplateConfigGuideVisible = true"
-                          >
-                            <el-icon><InfoFilled /></el-icon>
-                          </el-button>
-                        </el-tooltip>
+                <div v-if="!(form.configVariants && form.configVariants.length)" class="variant-empty-hint">
+                  暂无预设方案
+                </div>
+                <div v-else class="variant-list">
+                  <div
+                    v-for="(variant, vIdx) in form.configVariants"
+                    :key="variant.variantId || vIdx"
+                    class="variant-row"
+                  >
+                    <div class="variant-row__main">
+                      <span class="variant-row__name">{{ variant.name || '未命名方案' }}</span>
+                      <span class="variant-row__meta">
+                        {{ getVariantOverlayCount(variant) }} 个装饰图
                       </span>
-                    </template>
+                      <span v-if="variant.description" class="variant-row__desc">
+                        {{ variant.description }}
+                      </span>
+                    </div>
+                    <div class="variant-row__actions">
+                      <el-button size="small" text type="primary" @click="openEditVariantDialog(Number(vIdx))">编辑</el-button>
+                      <el-button size="small" text @click="duplicateVariant(Number(vIdx))">复制</el-button>
+                      <el-button size="small" text type="danger" @click="removeVariant(Number(vIdx))">删除</el-button>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <!-- JSON 配置（撑满右栏剩余全部高度） -->
+              <section class="psd-pane-section psd-pane-section--code">
+                <div class="psd-code-bar">
+                  <div class="psd-code-tabs" role="tablist">
+                    <button
+                      type="button"
+                      role="tab"
+                      class="psd-code-tab"
+                      :class="{ 'is-active': activeJsonTab === 'config' }"
+                      @click="activeJsonTab = 'config'"
+                    >
+                      {{ t('psdTemplate.configContent') }}
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      class="psd-code-tab"
+                      :class="{ 'is-active': activeJsonTab === 'fileInfo' }"
+                      @click="activeJsonTab = 'fileInfo'"
+                    >
+                      {{ t('psdTemplate.psdInfo') }}
+                    </button>
+                  </div>
+                  <el-button
+                    size="small"
+                    text
+                    type="primary"
+                    @click="psdTemplateConfigGuideVisible = true"
+                  >
+                    配置教程
+                  </el-button>
+                </div>
+
+                <div class="psd-code-body">
+                  <el-form-item
+                    v-show="activeJsonTab === 'config'"
+                    prop="psdTemplateConfig"
+                    class="json-code-form-item"
+                  >
                     <el-input
                       v-model="form.psdTemplateConfigText"
                       type="textarea"
-                      :rows="16"
-                      :autosize="{ minRows: 16, maxRows: 24 }"
+                      resize="none"
                       :placeholder="t('psdTemplate.configContentPlaceholder')"
+                      class="json-code-textarea"
                     />
                   </el-form-item>
-                </el-col>
-              </el-row>
-            </el-form>
+
+                  <el-form-item
+                    v-show="activeJsonTab === 'fileInfo'"
+                    prop="psdFileInfo"
+                    class="json-code-form-item"
+                  >
+                    <el-input
+                      v-model="form.psdFileInfoText"
+                      type="textarea"
+                      resize="none"
+                      :placeholder="t('psdTemplate.psdInfoPlaceholder')"
+                      class="json-code-textarea"
+                    />
+                  </el-form-item>
+                </div>
+              </section>
+            </div>
           </div>
-        </div>
+        </el-form>
       </div>
 
       <template #footer>
         <div class="psd-template-dialog-footer">
           <div class="footer-right">
-            <el-button @click="dialogVisible = false">{{ isViewDetailMode ? t('common.close') : t('common.cancel') }}</el-button>
-            <el-button v-if="!isViewDetailMode" type="primary" @click="submitForm" :loading="submitLoading">
+            <el-button @click="dialogVisible = false">{{ t('common.cancel') }}</el-button>
+            <el-button type="primary" @click="submitForm" :loading="submitLoading">
               {{ isEdit ? t('psdTemplate.saveAndUpload') : t('psdTemplate.createAndUpload') }}
             </el-button>
           </div>
@@ -1176,6 +1182,8 @@
       v-model="variantEditorVisible"
       :title="variantEditorTitle"
       :initial-value="editingVariantDraft"
+      :template-thumbnail="primaryFormThumbnail"
+      :template-file-info="form.psdFileInfo"
       @confirm="handleVariantEditorConfirm"
     />
   </ContentWrap>
@@ -1293,12 +1301,13 @@ import { useWindowSize, useLocalStorage, useClipboard } from "@vueuse/core";
 import type { VxeGridProps } from "vxe-table";
 import { psdTemplateApi } from "@/api/psdTemplate";
 import { ResourceLibraryApi } from "@/api/resource-library";
-import { uploadToCOS, deleteCOSFile } from "@/api/cos";
+import { uploadToCOS } from "@/api/cos";
 import { getUserList } from "@/api/user";
 import ContentWrap from "@/components/ContentWrap/src/ContentWrap.vue";
 import ListPageLayout from "@/components/ListPageLayout/index.vue";
 import Pagination from "@/components/Pagination/index.vue";
 import { getPreviewImageUrl } from "@/utils/image";
+import { getPrimaryThumbnail, normalizeThumbnailList } from "@/utils/thumbnail";
 import { downloadFileByElement } from "@/common/download";
 import {
   SIZE_SHAPE_UI_CONFIGS as sizeConfigs,
@@ -1465,8 +1474,7 @@ const formRef = ref();
 const dialogTitle = ref("");
 const dialogVisible = ref(false);
 const isEdit = ref(true);
-// 详情查看模式：复用编辑弹窗，字段只读、隐藏保存按钮
-const isViewDetailMode = ref(false);
+const activeJsonTab = ref<"config" | "fileInfo">("config");
 
 const { copy } = useClipboard();
 async function copyId(id: string) {
@@ -1889,7 +1897,7 @@ async function handleDelete(row?) {
 
 function handleAdd() {
   isEdit.value = false;
-  isViewDetailMode.value = false;
+  activeJsonTab.value = "config";
   dialogVisible.value = true;
   dialogTitle.value = t('psdTemplate.createTemplate');
   originalPsdSize.value = 0;
@@ -1901,8 +1909,7 @@ function handleAdd() {
     description: "",
     keywords: "",
     windowsLocalPath: "",
-    thumbnail: "",
-    thumbnailFile: null,
+    thumbnail: [] as string[],
     psdFileInfo: createDefaultPsdFileInfo(),
     psdFileInfoText: stringifyPsdInfo(createDefaultPsdFileInfo()),
     psdTemplateConfig: createDefaultPsdTemplateConfig(),
@@ -1926,8 +1933,10 @@ function applyRowToForm(row: any) {
       ? row.meta.configVariants
       : [];
 
+  const normalizedThumbnails = normalizeThumbnailList(row.thumbnail);
   form.value = {
     ...row,
+    thumbnail: normalizedThumbnails,
     configVariants: JSON.parse(JSON.stringify(rawVariants)),
     enabled: row.enabled !== undefined ? row.enabled : false, // 确保enabled有默认值
     suitableSizesArray: Array.isArray(row.suitableSizes)
@@ -1963,20 +1972,24 @@ function applyRowToForm(row: any) {
     form.value.psdTemplateConfigText = stringifyPsdTemplateConfig(createDefaultPsdTemplateConfig());
   }
 
-  resetThumbnailLocalState();
+  syncThumbnailItemsFromValue(normalizedThumbnails);
 }
 
 async function handleEdit(row) {
   isEdit.value = true;
-  isViewDetailMode.value = false;
+  activeJsonTab.value = "config";
   dialogVisible.value = true;
-  dialogTitle.value = t('common.edit');
+  dialogTitle.value = row?.name || t('common.edit');
   // 先用行内数据立即打开，再拉取完整数据（列表为 lite 数据，缺 psdTemplateConfig/psdFileInfo/描述等字段）
   applyRowToForm(row);
   try {
     const detail: any = await psdTemplateApi.getPsdTemplateDetail(row.id);
-    if (detail && detail.id && dialogVisible.value) {
+    if (detail && detail.id && dialogVisible.value && form.value.id === row.id) {
+      const pendingLocalThumbs = thumbnailItems.value.filter((item) => item.isLocal);
       applyRowToForm({ ...row, ...detail });
+      if (pendingLocalThumbs.length) {
+        thumbnailItems.value.push(...pendingLocalThumbs);
+      }
     }
   } catch (error) {
     // 拉取失败时保持行内数据，不阻断编辑
@@ -1990,8 +2003,7 @@ const form = ref<any>({
   description: "",
   keywords: "",
   windowsLocalPath: "",
-  thumbnail: "",
-  thumbnailFile: null,
+  thumbnail: [] as string[],
   psdFileInfo: null,
   psdFileInfoText: "",
   psdTemplateConfig: null,
@@ -2049,6 +2061,8 @@ function openEditVariantDialog(index: number) {
     variantId: target.variantId,
     name: target.name || "",
     description: target.description || "",
+    previewUrl: target.previewUrl,
+    tags: Array.isArray(target.tags) ? [...target.tags] : undefined,
     config: target.config ? JSON.parse(JSON.stringify(target.config)) : {},
   };
   variantEditorVisible.value = true;
@@ -2071,7 +2085,7 @@ function removeVariant(index: number) {
 
 function handleVariantEditorConfirm(draft: PsdConfigVariantDraft) {
   const list = Array.isArray(form.value.configVariants) ? [...form.value.configVariants] : [];
-  const item = {
+  const item: Record<string, any> = {
     variantId:
       draft.variantId ||
       `var_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
@@ -2079,6 +2093,8 @@ function handleVariantEditorConfirm(draft: PsdConfigVariantDraft) {
     description: draft.description,
     config: draft.config,
   };
+  if (draft.previewUrl) item.previewUrl = draft.previewUrl;
+  if (Array.isArray(draft.tags) && draft.tags.length) item.tags = draft.tags;
   if (editingVariantIndex.value >= 0 && editingVariantIndex.value < list.length) {
     list.splice(editingVariantIndex.value, 1, item);
   } else {
@@ -2102,6 +2118,8 @@ const psdFileInfoDialogVisible = ref(false);
 const currentPsdFileInfoRow = ref<any>(null);
 const psdTemplateConfigGuideVisible = ref(false);
 
+const hasPsdSource = computed(() => Boolean(form.value.file || form.value.url));
+
 // PSD 在线预览弹窗
 const psdPreviewVisible = ref(false);
 const psdPreviewFile = ref<File | null>(null);
@@ -2122,7 +2140,7 @@ const rules = {
 
 const dialogClose = () => {
   dialogVisible.value = false;
-  isViewDetailMode.value = false;
+  activeJsonTab.value = "config";
   psdTemplateConfigGuideVisible.value = false;
   resetSelectedFileState();
   resetThumbnailLocalState();
@@ -2136,20 +2154,6 @@ function checkboxChange(e) {
 function checkboxAllChange(e) {
   ids.value = e.records.map((item) => item.id);
 }
-
-/**
- * 尽力删除 COS 对象：失败只告警，不影响主流程。
- * 生成新缩略图后旧图会成为无引用的孤儿文件，需主动清理。
- */
-const safeDeleteCos = (keyOrUrl?: string | null) => {
-  const target = String(keyOrUrl || "").trim();
-  if (!target) return;
-  Promise.resolve()
-    .then(() => deleteCOSFile(target))
-    .catch((error: any) => {
-      console.warn("[COS] 旧缩略图删除失败:", error?.message || error);
-    });
-};
 
 const buildPsdTemplateSubmitSnapshot = () => {
   let psdFileInfo = null;
@@ -2166,15 +2170,16 @@ const buildPsdTemplateSubmitSnapshot = () => {
     isEdit: isEdit.value,
     id: form.value.id,
     file: form.value.file as File | null,
-    thumbnailFile: form.value.thumbnailFile as File | null,
-    /** 已落库的旧缩略图地址：本次上传新图后用于清理旧对象 */
-    previousThumbnail: (form.value.thumbnail || "") as string,
+    thumbnailItems: thumbnailItems.value.map((item) => ({
+      url: item.url,
+      file: item.file || null,
+      isLocal: item.isLocal,
+    })),
     name: form.value.name,
     description: form.value.description || "",
     keywords: form.value.keywords || "",
     windowsLocalPath: form.value.windowsLocalPath || "",
     url: form.value.url || "",
-    thumbnail: form.value.thumbnail || "",
     psdFileInfo,
     psdTemplateConfig,
     configVariants: Array.isArray(form.value.configVariants)
@@ -2200,7 +2205,6 @@ const runPsdTemplateSaveTask = async (
 ) => {
   try {
     let url = snapshot.url;
-    let thumbnail = snapshot.thumbnail;
 
     if (snapshot.file) {
       updateGlobalUploadTask(task.id, { stage: t('psdTemplate.uploadingPsdFile'), progress: 30 });
@@ -2215,17 +2219,30 @@ const runPsdTemplateSaveTask = async (
       url = cos.url;
     }
 
-    if (snapshot.thumbnailFile) {
-      updateGlobalUploadTask(task.id, { stage: t('psdTemplate.uploadingThumbnail'), progress: 65 });
-      const thumbnailCos = await uploadToCOS({
-        file: snapshot.thumbnailFile,
-        category: "psd-template",
-        account: snapshot.userAccount,
-        userId: snapshot.uploadUserId,
-        entityId: snapshot.isEdit ? snapshot.id : undefined,
-        isThumbnail: true,
-      });
-      thumbnail = thumbnailCos.url;
+    const finalThumbnails: string[] = [];
+    const localFilesCount = snapshot.thumbnailItems.filter((item) => item.file).length;
+    let uploadedThumbnails = 0;
+    for (const item of snapshot.thumbnailItems) {
+      if (item.file) {
+        uploadedThumbnails += 1;
+        updateGlobalUploadTask(task.id, {
+          stage: `${t('psdTemplate.uploadingThumbnail')} (${uploadedThumbnails}/${localFilesCount})`,
+          progress: 40 + Math.round((uploadedThumbnails / Math.max(localFilesCount, 1)) * 35),
+        });
+        const thumbnailCos = await uploadToCOS({
+          file: item.file,
+          category: "psd-template",
+          account: snapshot.userAccount,
+          userId: snapshot.uploadUserId,
+          entityId: snapshot.isEdit ? snapshot.id : undefined,
+          isThumbnail: true,
+        });
+        if (thumbnailCos?.url && !finalThumbnails.includes(thumbnailCos.url)) {
+          finalThumbnails.push(thumbnailCos.url);
+        }
+      } else if (item.url && !finalThumbnails.includes(item.url)) {
+        finalThumbnails.push(item.url);
+      }
     }
 
     updateGlobalUploadTask(task.id, {
@@ -2241,7 +2258,7 @@ const runPsdTemplateSaveTask = async (
         keywords: snapshot.keywords,
         windowsLocalPath: snapshot.windowsLocalPath,
         url: url || undefined,
-        thumbnail: thumbnail || "",
+        thumbnail: finalThumbnails,
         psdFileInfo: snapshot.psdFileInfo,
         psdTemplateConfig: snapshot.psdTemplateConfig,
         configVariants: snapshot.configVariants,
@@ -2257,7 +2274,7 @@ const runPsdTemplateSaveTask = async (
         keywords: snapshot.keywords,
         windowsLocalPath: snapshot.windowsLocalPath,
         url: url || undefined,
-        thumbnail,
+        thumbnail: finalThumbnails,
         file: null,
         userId: snapshot.userId,
         psdFileInfo: snapshot.psdFileInfo,
@@ -2268,15 +2285,6 @@ const runPsdTemplateSaveTask = async (
         suitableSizes: snapshot.suitableSizes,
         cutoutModes: snapshot.cutoutModes,
       });
-    }
-
-    // 新缩略图已成功入库，再清理被替换掉的旧 COS 对象（尽力而为，失败不影响保存）
-    if (
-      snapshot.thumbnailFile &&
-      snapshot.previousThumbnail &&
-      snapshot.previousThumbnail !== thumbnail
-    ) {
-      safeDeleteCos(snapshot.previousThumbnail);
     }
 
     updateGlobalUploadTask(task.id, { status: "success", stage: t('psdTemplate.completed'), progress: 100 });
@@ -2329,14 +2337,28 @@ const submitForm = async () => {
  * @psd文件处理
  */
 
+type ThumbnailItem = {
+  id: string;
+  url: string;
+  file?: File;
+  isLocal: boolean;
+};
+
 const fileList = ref([]);
 const thumbnailInputRef = ref();
-const thumbnailPreviewUrl = ref(""); // 新选择的文件预览URL
+const thumbnailItems = ref<ThumbnailItem[]>([]);
+let thumbnailItemSeq = 0;
+const createThumbnailItemId = () => `thumb_${Date.now()}_${++thumbnailItemSeq}`;
+const primaryFormThumbnail = computed(
+  () => thumbnailItems.value[0]?.url || getPrimaryThumbnail(form.value.thumbnail),
+);
+const formThumbnailPreviewList = computed(() =>
+  thumbnailItems.value.map((item) => item.url).filter(Boolean),
+);
 const originalPsdSize = ref(0);
 /** 落库的原始 psdFileInfo，用于移除新选文件后回退展示 */
 const originalPsdFileInfo = ref<any>(null);
 const psdFileInfo = ref<PsdFileInfo | null>(null);
-const thumbnailFileInfo = ref<ImageFileInfo | null>(null);
 
 type PsdFileInfo = {
   name: string;
@@ -2406,17 +2428,29 @@ const getPsdFormatLabel = (file: File, version?: number) => {
   return file.name.toLowerCase().endsWith(".psb") ? "PSB" : "PSD";
 };
 
-const clearThumbnailPreviewUrl = () => {
-  if (thumbnailPreviewUrl.value) {
-    URL.revokeObjectURL(thumbnailPreviewUrl.value);
-    thumbnailPreviewUrl.value = "";
+const revokeThumbnailItems = (items: ThumbnailItem[]) => {
+  for (const item of items) {
+    if (item.isLocal && item.url.startsWith("blob:")) {
+      URL.revokeObjectURL(item.url);
+    }
+  }
+};
+
+const syncThumbnailItemsFromValue = (rawThumbnail: unknown) => {
+  revokeThumbnailItems(thumbnailItems.value);
+  thumbnailItems.value = normalizeThumbnailList(rawThumbnail).map((url) => ({
+    id: createThumbnailItemId(),
+    url,
+    isLocal: false,
+  }));
+  if (thumbnailInputRef.value) {
+    thumbnailInputRef.value.value = "";
   }
 };
 
 const resetThumbnailLocalState = () => {
-  clearThumbnailPreviewUrl();
-  form.value.thumbnailFile = null;
-  thumbnailFileInfo.value = null;
+  revokeThumbnailItems(thumbnailItems.value);
+  thumbnailItems.value = [];
   if (thumbnailInputRef.value) {
     thumbnailInputRef.value.value = "";
   }
@@ -2644,51 +2678,57 @@ const triggerThumbnailSelect = () => {
   thumbnailInputRef.value?.click();
 };
 
-// 缩略图文件选择处理
+// 缩略图文件选择处理（支持一次选择多张）
 const handleThumbnailFileSelect = async (event) => {
-  const file = event.target.files?.[0];
-  if (!file) return;
+  const files: File[] = Array.from(event.target.files || []);
+  if (!files.length) return;
 
-  // 校验文件类型
-  if (!file.type.startsWith("image/")) {
-    ElMessage.error(t('psdTemplate.onlyImageAllowed'));
-    event.target.value = ""; // 清空选择
-    return;
-  }
-
-  // 限制缩略图大小为 10MB
   const maxSizeBytes = 10 * 1024 * 1024;
-  if (file.size > maxSizeBytes) {
-    ElMessage.error(t('psdTemplate.thumbnailSizeLimit'));
-    event.target.value = "";
-    return;
+  for (const file of files) {
+    if (!file.type.startsWith("image/")) {
+      ElMessage.error(t('psdTemplate.onlyImageAllowed'));
+      continue;
+    }
+    if (file.size > maxSizeBytes) {
+      ElMessage.error(t('psdTemplate.thumbnailSizeLimit'));
+      continue;
+    }
+    const previewUrl = URL.createObjectURL(file);
+    thumbnailItems.value.push({
+      id: createThumbnailItemId(),
+      url: previewUrl,
+      file,
+      isLocal: true,
+    });
   }
 
-  // 创建预览URL
-  clearThumbnailPreviewUrl();
-  const previewUrl = URL.createObjectURL(file);
-  thumbnailPreviewUrl.value = previewUrl;
-  form.value.thumbnailFile = file;
-
-  const nextInfo = await buildImageFileInfo(file, previewUrl);
-  if (form.value.thumbnailFile === file) {
-    thumbnailFileInfo.value = nextInfo;
-  }
-
-  // 清空input，允许重复选择同一文件
   event.target.value = "";
 };
 
-// 清除缩略图
+const setThumbnailAsCover = (index: number) => {
+  if (index <= 0 || index >= thumbnailItems.value.length) return;
+  const [target] = thumbnailItems.value.splice(index, 1);
+  thumbnailItems.value.unshift(target);
+};
+
+const removeThumbnailAt = (index: number) => {
+  if (index < 0 || index >= thumbnailItems.value.length) return;
+  const [removed] = thumbnailItems.value.splice(index, 1);
+  if (removed?.isLocal && removed.url.startsWith("blob:")) {
+    URL.revokeObjectURL(removed.url);
+  }
+};
+
+// 清空全部缩略图
 const clearThumbnail = () => {
   resetThumbnailLocalState();
-  form.value.thumbnail = "";
+  form.value.thumbnail = [];
 };
 
 // AI生成内容相关方法
 function handleAiGenerate(row) {
   if (aiTableLoading.value[row.id]) return;
-  if (!row.thumbnail) {
+  if (!getPrimaryThumbnail(row.thumbnail)) {
     ElMessage.warning(t('psdTemplate.noThumbnailForAi'));
     return;
   }
@@ -2837,23 +2877,6 @@ function handleViewPsdInfo(row: any) {
   psdInfoDialogVisible.value = true;
 }
 
-// 详情：列表为 lite 字段，先拉取完整数据，再复用编辑弹窗以只读模式展示
-async function handleViewDetail(row: any) {
-  dialogVisible.value = true;
-  isEdit.value = true;
-  isViewDetailMode.value = true;
-  dialogTitle.value = t('common.detail');
-  applyRowToForm(row);
-  try {
-    const detail: any = await psdTemplateApi.getPsdTemplateDetail(row.id);
-    if (detail) {
-      applyRowToForm(detail);
-    }
-  } catch (error) {
-    // 拉取失败时保留行内已有字段展示
-  }
-}
-
 function handleViewPsdFileInfo(row: any) {
   currentPsdFileInfoRow.value = row;
   psdFileInfoDialogVisible.value = true;
@@ -2927,17 +2950,13 @@ async function applyPsdPreviewThumbnail(payload: {
   const file = new File([payload.blob], fileName, { type: "image/png" });
 
   if (psdPreviewSource.value === "form") {
-    clearThumbnailPreviewUrl();
-    thumbnailPreviewUrl.value = URL.createObjectURL(payload.blob);
-    form.value.thumbnailFile = file;
-    thumbnailFileInfo.value = {
-      name: fileName,
-      typeLabel: "PNG",
-      sizeLabel: formatBytes(payload.blob.size),
-      dimensionsLabel: `${payload.width}×${payload.height}px`,
-      modifiedAtLabel: formatDateTime(Date.now()),
-    };
-    ElMessage.success(`缩略图已生成（${payload.width}×${payload.height}），保存后生效`);
+    thumbnailItems.value.push({
+      id: createThumbnailItemId(),
+      url: URL.createObjectURL(payload.blob),
+      file,
+      isLocal: true,
+    });
+    ElMessage.success(`已添加到缩略图列表（${payload.width}×${payload.height}），保存后生效`);
     psdPreviewVisible.value = false;
     payload.done(true);
     return;
@@ -2949,7 +2968,7 @@ async function applyPsdPreviewThumbnail(payload: {
     payload.done(false, "无法更新该模板的缩略图");
     return;
   }
-  const previousThumbnail = String(row.thumbnail || "");
+  const existingThumbnails = normalizeThumbnailList(row.thumbnail);
 
   try {
     const cos = await uploadToCOS({
@@ -2964,12 +2983,11 @@ async function applyPsdPreviewThumbnail(payload: {
       entityId: String(row.id),
       isThumbnail: true,
     });
-    await psdTemplateApi.updatePsdTemplate({ ...row, id: row.id, thumbnail: cos.url });
-    // 新图已入库，清理被替换的旧对象（尽力而为）
-    if (previousThumbnail && previousThumbnail !== cos.url) {
-      safeDeleteCos(previousThumbnail);
-    }
-    ElMessage.success("缩略图已更新");
+    const nextThumbnails = existingThumbnails.includes(cos.url)
+      ? existingThumbnails
+      : [...existingThumbnails, cos.url];
+    await psdTemplateApi.updatePsdTemplate({ id: row.id, thumbnail: nextThumbnails });
+    ElMessage.success("缩略图已添加");
     psdPreviewVisible.value = false;
     // 接口确认成功，才通知子组件结束 loading
     payload.done(true);
@@ -3062,7 +3080,6 @@ async function handleToggleEnabled(row: any) {
       keywords: row.keywords || "",
       windowsLocalPath: row.windowsLocalPath || "",
       url: row.url || undefined,
-      thumbnail: row.thumbnail || "",
       psdFileInfo: row.psdFileInfo,
       psdTemplateConfig: row.psdTemplateConfig,
       enabled: newEnabled,
@@ -3199,6 +3216,13 @@ function handleCutoutModesChange(values: string[]) {
   align-items: center;
   padding: 4px;
 
+  &__wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
   .thumbnail-image {
     width: 120px;
     height: auto;
@@ -3206,8 +3230,25 @@ function handleCutoutModesChange(values: string[]) {
     min-height: 60px;
     object-fit: contain;
     border: 1px solid var(--el-border-color-light);
-    border-radius: 4px;
+    border-radius: 6px;
     cursor: pointer;
+  }
+
+  .thumbnail-count-badge {
+    position: absolute;
+    right: 4px;
+    bottom: 4px;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 9px;
+    background: rgba(15, 23, 42, 0.72);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 18px;
+    text-align: center;
+    pointer-events: none;
   }
 
   .thumbnail-placeholder {
@@ -3225,8 +3266,17 @@ function handleCutoutModesChange(values: string[]) {
   }
 
   :deep(.el-dialog__header) {
-    padding: 16px 20px 10px;
+    padding: 10px 20px;
     margin-right: 0;
+    border-bottom: 1px solid var(--el-border-color-lighter);
+    background: var(--el-bg-color);
+  }
+
+  :deep(.el-dialog__headerbtn) {
+    top: 10px;
+    right: 14px;
+    width: 32px;
+    height: 32px;
   }
 
   :deep(.el-dialog__body) {
@@ -3237,53 +3287,267 @@ function handleCutoutModesChange(values: string[]) {
   }
 
   :deep(.el-dialog__footer) {
-    padding: 10px 20px 14px;
+    padding: 10px 20px;
     border-top: 1px solid var(--el-border-color-lighter);
+    background: var(--el-bg-color);
   }
+}
+
+.psd-dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-right: 36px;
+  min-height: 32px;
+}
+
+.psd-dialog-header__left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.psd-dialog-header__title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .psd-template-dialog-layout {
   height: 100%;
-  padding: 0 12px 10px;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--el-bg-color);
   box-sizing: border-box;
 }
 
-.psd-template-dialog-main {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+.psd-editor-split {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
   width: 100%;
+  display: grid;
+  grid-template-columns: minmax(460px, 0.92fr) minmax(0, 1.08fr);
+}
+
+.psd-pane {
   min-width: 0;
   min-height: 0;
   height: 100%;
-  overflow: auto;
 }
 
-.dialog-section {
-  border-radius: 6px;
-  padding: 10px 12px;
-  border: 1px solid var(--el-border-color-extra-light);
-  min-height: 0;
+.psd-pane--left {
+  overflow-y: auto;
+  border-right: 1px solid var(--el-border-color-lighter);
 }
 
-.dialog-section-title {
+.psd-pane--right {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.psd-pane-section {
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--el-border-color-extra-light);
+
+  &--last {
+    border-bottom: 0;
+  }
+
+  &--variants {
+    flex-shrink: 0;
+    max-height: 36%;
+    overflow-y: auto;
+    border-bottom: 1px solid var(--el-border-color-lighter);
+  }
+
+  &--code {
+    flex: 1;
+    min-height: 0;
+    padding: 0;
+    border-bottom: 0;
+    display: flex;
+    flex-direction: column;
+  }
+}
+
+.psd-pane-section__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.psd-pane-section__title {
+  display: inline-flex;
+  align-items: center;
   font-size: 12px;
   font-weight: 600;
   color: var(--el-text-color-primary);
-  margin-bottom: 6px;
+  letter-spacing: 0.01em;
+}
+
+.psd-pane-section__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.psd-pane-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.editor-row-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.editor-switch-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  cursor: pointer;
+}
+
+.psd-file-upload-inline {
+  display: inline-flex;
+  align-items: center;
+}
+
+.psd-file-kv {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 16px;
+}
+
+.psd-file-kv__item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+
+  &--full {
+    grid-column: 1 / -1;
+  }
+}
+
+.psd-file-kv__label {
+  font-size: 11px;
+  color: var(--el-text-color-placeholder);
   line-height: 1.2;
 }
 
-.dialog-section-basic {
+.psd-file-kv__value {
+  font-size: 12px;
+  color: var(--el-text-color-primary);
+  word-break: break-all;
+  line-height: 1.4;
+}
+
+.psd-code-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 38px;
+  padding: 0 16px 0 20px;
+  border-bottom: 1px solid var(--el-border-color-extra-light);
   flex-shrink: 0;
 }
 
-.dialog-section-assets {
-  flex-shrink: 0;
+.psd-code-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 16px;
+  height: 100%;
 }
 
-.dialog-section-sizes {
-  flex-shrink: 0;
+.psd-code-tab {
+  appearance: none;
+  position: relative;
+  border: 0;
+  background: transparent;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  height: 100%;
+  padding: 0;
+  cursor: pointer;
+  transition: color 0.15s ease;
+
+  &:hover:not(.is-active) {
+    color: var(--el-text-color-primary);
+  }
+
+  &.is-active {
+    color: var(--el-text-color-primary);
+    font-weight: 600;
+
+    &::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 2px;
+      background: var(--el-color-primary);
+      border-radius: 1px;
+    }
+  }
+}
+
+.psd-code-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.json-code-form-item {
+  flex: 1;
+  min-height: 0;
+  margin-bottom: 0 !important;
+  display: flex;
+  flex-direction: column;
+
+  :deep(.el-form-item__content) {
+    flex: 1;
+    min-height: 0;
+    height: 100%;
+    display: flex;
+  }
+}
+
+.json-code-textarea {
+  height: 100%;
+
+  :deep(.el-textarea__inner) {
+    height: 100% !important;
+    min-height: 240px;
+    padding: 12px 20px;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none !important;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 12px;
+    line-height: 1.55;
+    background: var(--el-fill-color-blank);
+    color: var(--el-text-color-primary);
+  }
 }
 
 .psd-config-label {
@@ -3441,16 +3705,7 @@ function handleCutoutModesChange(values: string[]) {
   }
 }
 
-.dialog-section-variants {
-  flex-shrink: 0;
 
-  &__head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 8px;
-  }
-}
 
 .variant-count-badge {
   display: inline-flex;
@@ -3529,25 +3784,20 @@ function handleCutoutModesChange(values: string[]) {
   }
 }
 
-.dialog-section-config {
-  flex: 1;
-  min-height: 300px;
-  display: flex;
-  flex-direction: column;
-}
-
-.dialog-section-config .psd-template-form {
+.psd-template-form {
   flex: 1;
   min-height: 0;
-}
-
-.psd-template-form {
+  height: 100%;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 0;
 
   :deep(.el-form-item__label) {
     color: var(--el-text-color-secondary);
+    font-size: 12px;
+    line-height: 1.3;
+    margin-bottom: 4px;
+    padding-bottom: 0;
   }
 
   :deep(.el-form-item) {
@@ -3746,24 +3996,46 @@ function handleCutoutModesChange(values: string[]) {
 .psd-template-dialog-footer {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: space-between;
+  gap: 12px;
   width: 100%;
+}
+
+.psd-template-dialog-footer .footer-hint {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
 }
 
 .psd-template-dialog-footer .footer-right {
   display: flex;
   gap: 8px;
+  margin-left: auto;
+}
+
+@media (max-width: 1080px) {
+  .psd-editor-split {
+    grid-template-columns: 1fr;
+    overflow-y: auto;
+  }
+
+  .psd-pane--left {
+    height: auto;
+    overflow: visible;
+    border-right: 0;
+    border-bottom: 1px solid var(--el-border-color-lighter);
+  }
+
+  .psd-pane--right {
+    height: auto;
+    overflow: visible;
+  }
+
+  .psd-pane-section--variants {
+    max-height: none;
+  }
 }
 
 @media (max-width: 1200px) {
-  .psd-template-dialog-layout {
-    height: auto;
-    padding: 0 16px 16px;
-  }
-
-  .psd-template-dialog-main {
-    height: auto;
-  }
 
   .psd-config-guide__mapping {
     grid-template-columns: 1fr;
@@ -3898,123 +4170,142 @@ function handleCutoutModesChange(values: string[]) {
   margin-left: 2px;
 }
 
-.thumbnail-upload-container {
-  width: 100%;
+.thumbnail-grid {
   display: flex;
-  align-items: flex-start;
-  gap: 16px;
   flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+}
 
-  .thumbnail-upload-placeholder {
-    width: 120px;
-    height: 120px;
-    border: 1px dashed var(--el-border-color);
-    border-radius: 6px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
+.thumbnail-card {
+  position: relative;
+  width: 96px;
+  height: 96px;
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--el-fill-color-lighter);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  &__image {
+    width: 100%;
+    height: 100%;
     cursor: pointer;
-    transition: all 0.3s;
-    padding: 8px;
-    box-sizing: border-box;
-
-    &:hover {
-      border-color: var(--el-color-primary);
-    }
-
-    .upload-icon {
-      font-size: 28px;
-      color: var(--el-text-color-placeholder);
-      margin-bottom: 8px;
-      flex-shrink: 0;
-    }
-
-    .upload-text {
-      font-size: 14px;
-      color: var(--el-text-color-regular);
-      margin-bottom: 4px;
-      text-align: center;
-      line-height: 1.4;
-      word-break: break-word;
-      width: 100%;
-    }
-
-    .upload-tip {
-      font-size: 12px;
-      color: var(--el-text-color-placeholder);
-      text-align: center;
-      line-height: 1.4;
-      word-break: break-word;
-      width: 100%;
-    }
   }
 
-  .thumbnail-gen-from-psd {
-    width: 120px;
-    height: 36px;
-    margin-top: 8px;
-    border: 1px dashed var(--el-color-primary);
-    border-radius: 6px;
+  &__actions {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
+    gap: 4px;
+    padding: 3px 4px;
+    background: rgba(15, 23, 42, 0.65);
+    opacity: 0;
+    transition: opacity 0.15s ease;
+  }
+
+  &:hover &__actions {
+    opacity: 1;
+  }
+
+  &__btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 20px;
+    padding: 0 6px;
+    border: 0;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.16);
+    color: #fff;
+    font-size: 11px;
+    line-height: 1;
     cursor: pointer;
+    transition: background-color 0.15s ease;
+
+    &:hover {
+      background: rgba(255, 255, 255, 0.28);
+    }
+
+    &--danger:hover {
+      background: rgba(239, 68, 68, 0.85);
+    }
+  }
+}
+
+.thumbnail-cover-badge {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(15, 23, 42, 0.72);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.4;
+  pointer-events: none;
+}
+
+.thumbnail-add-card {
+  width: 96px;
+  height: 96px;
+  border: 1px dashed var(--el-border-color);
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  cursor: pointer;
+  color: var(--el-text-color-secondary);
+  transition: border-color 0.15s ease, color 0.15s ease;
+
+  &:hover {
+    border-color: var(--el-color-primary);
     color: var(--el-color-primary);
+  }
+
+  .upload-icon {
+    font-size: 20px;
+  }
+
+  .upload-text {
     font-size: 12px;
-    background: var(--el-color-primary-light-9);
-    transition: all 0.2s;
-
-    &:hover {
-      background: var(--el-color-primary-light-8);
-    }
+    line-height: 1.2;
   }
+}
 
-  .thumbnail-preview-wrapper {
-    width: 120px;
-    min-height: 120px;
-    border: 1px solid var(--el-border-color);
-    border-radius: 6px;
-    overflow: hidden;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    position: relative;
+.thumbnail-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
 
-    .thumbnail-preview-image {
-      width: 120px;
-      height: auto;
-      object-fit: contain;
-    }
+.thumbnail-gen-from-psd {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px dashed var(--el-color-primary);
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+  color: var(--el-color-primary);
+  font-size: 12px;
+  background: var(--el-color-primary-light-9);
+  transition: background-color 0.15s ease;
 
-    .thumbnail-action-buttons {
-      position: absolute;
-      bottom: 0;
-      left: 0;
-      right: 0;
-      display: flex;
-      justify-content: center;
-      gap: 4px;
-      padding: 4px;
-      background: rgba(0, 0, 0, 0.4);
-
-      .el-button {
-        padding: 4px 8px;
-        font-size: 12px;
-
-        .el-icon {
-          font-size: 12px;
-        }
-      }
-    }
-  }
-
-  .asset-file-meta--thumbnail {
-    flex: 1;
-    min-width: min(260px, 100%);
-    margin-top: 0;
+  &:hover {
+    background: var(--el-color-primary-light-8);
   }
 }
 
@@ -4023,10 +4314,6 @@ function handleCutoutModesChange(values: string[]) {
     &__grid {
       grid-template-columns: minmax(0, 1fr);
     }
-  }
-
-  .thumbnail-upload-container {
-    flex-direction: column;
   }
 }
 
@@ -4116,16 +4403,8 @@ function handleCutoutModesChange(values: string[]) {
   }
 }
 
-.dialog-section-header-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 12px;
-}
-
 .dialog-id-copyable {
   flex-shrink: 0;
-  max-width: 360px;
+  max-width: 280px;
 }
 </style>

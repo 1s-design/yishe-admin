@@ -1845,7 +1845,7 @@
                     <div class="config-image-item">
                       <div class="config-image-label">{{ t('material.templateConfigImage') }}</div>
                       <div class="config-image-wrapper">
-                        <img v-if="template.thumbnail" :src="getFastPreviewImageUrl(template.thumbnail, { width: 200 })"
+                        <img v-if="getPrimaryThumbnail(template.thumbnail)" :src="getFastPreviewImageUrl(getPrimaryThumbnail(template.thumbnail), { width: 200 })"
                           :alt="template.name" class="config-image" />
                         <span v-else class="config-image-placeholder">{{ t('material.noThumbnail') }}</span>
                       </div>
@@ -1879,11 +1879,11 @@
               <div class="detail-left">
                 <div class="detail-thumbnail">
                   <img v-if="
-                    currentPsdTemplate.thumbnail ||
+                    getPrimaryThumbnail(currentPsdTemplate.thumbnail) ||
                     currentPsdTemplate.preview ||
                     currentPsdTemplate.image
                   " :src="getPreviewImageUrl(
-                    currentPsdTemplate.thumbnail ||
+                    getPrimaryThumbnail(currentPsdTemplate.thumbnail) ||
                     currentPsdTemplate.preview ||
                     currentPsdTemplate.image,
                     { width: 600, quality: 90, format: 'webp' },
@@ -3396,6 +3396,7 @@
 </template>
 
 <script setup lang="tsx">
+import { getPrimaryThumbnail } from "@/utils/thumbnail";
 import {
   ref,
   reactive,
@@ -7610,7 +7611,7 @@ function handlePsdTemplateDetailConfig() {
       return {
         id: String(template.id),
         name: template.name || t("material.unnamedTemplate"),
-        thumbnail: template.thumbnail || template.preview || template.image,
+        thumbnail: getPrimaryThumbnail(template.thumbnail) || template.preview || template.image,
         psdInfo: psdInfoObj,
         originalPsdInfo,
         configText,
@@ -7640,7 +7641,7 @@ function handlePsdTemplateDetailConfig() {
         templateConfigList.value.push({
           id: `${template.id}_${materialId}`,
           name: t("material.materialTimesTemplate", { materialName, templateName: template.name || t("material.unnamedTemplate") }),
-          thumbnail: template.thumbnail || template.preview || template.image,
+          thumbnail: getPrimaryThumbnail(template.thumbnail) || template.preview || template.image,
           psdInfo: psdInfoObj,
           originalPsdInfo,
           configText,

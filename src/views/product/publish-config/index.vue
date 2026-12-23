@@ -3,6 +3,7 @@ import { ref, reactive, onMounted, computed, watchEffect, watch } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { Plus, InfoFilled } from "@element-plus/icons-vue";
 import { useUserStore } from "@/store/modules/user";
+import { getPrimaryThumbnail, normalizeThumbnailList } from "@/utils/thumbnail";
 import {
   getPublishConfigPageApi,
   createPublishConfigApi,
@@ -334,11 +335,27 @@ const submitLoading = ref(false);
 const templateBindingHydrating = ref(false);
 const TEMPLATE_PRESET_RANDOM_VALUE = "__random__";
 
+type TemplateSlotSaved = {
+  id: string;
+  templateBinding?: any;
+  psdImageIndexes?: string;
+};
+
+type TemplateSlotDraft = {
+  id: string;
+  template: any | null;
+  configText: string;
+  presetId: string;
+  psdImageIndexes: string;
+  hydrating?: boolean;
+};
+
 type ImageSuiteDraft = {
   id: string;
   name: string;
   templateBinding?: any;
   psdImageIndexes?: string;
+  templateBindings?: TemplateSlotSaved[];
   appendImageUrls?: string[];
 };
 
@@ -360,9 +377,8 @@ const visiblePlatformFields = computed(() =>
   ),
 );
 
-const selectedTemplateBinding = ref<any | null>(null);
-const templateBindingConfigText = ref("");
-const selectedTemplatePresetId = ref("");
+const activeTemplateSlots = ref<TemplateSlotDraft[]>([]);
+const templateBindingDialogTargetSlotId = ref<string | null>(null);
 const templateBindingDialogVisible = ref(false);
 const templateBindingDialogLoading = ref(false);
 const templateBindingDialogSearchText = ref("");
@@ -557,18 +573,30 @@ const hasConfiguredImageSpec = computed(() => {
 });
 
 const currentTemplateBindingId = computed(() =>
-  String(selectedTemplateBinding.value?.id || "").trim(),
+  String(activeTemplateSlots.value[0]?.template?.id || "").trim(),
 );
 
-const templateBindingDefaultConfigText = computed(() =>
-  formatTemplateBindingConfig(selectedTemplateBinding.value?.psdTemplateConfig),
-);
+const dialogTargetTemplateId = computed(() => {
+  const targetId = templateBindingDialogTargetSlotId.value;
+  if (!targetId || targetId === "__append__") return "";
+  const slot = activeTemplateSlots.value.find((item) => item.id === targetId);
+  return String(slot?.template?.id || "").trim();
+});
 
-const templateBindingPresets = computed<any[]>(() =>
-  Array.isArray(selectedTemplateBinding.value?.configVariants)
-    ? selectedTemplateBinding.value.configVariants
-    : [],
-);
+const mergedOutputSummary = computed(() => {
+  const boundSlots = activeTemplateSlots.value.filter((s) => Boolean(s.template?.id));
+  if (!boundSlots.length) return "";
+  const parts = boundSlots.map((slot, idx) => {
+    const name = slot.template?.name || `模板 #${idx + 1}`;
+    const idxText = String(slot.psdImageIndexes || "").trim();
+    return `#${idx + 1} ${name}（${idxText ? `图 ${idxText}` : "全部"}）`;
+  });
+  const appendCount = Array.isArray(platformConfigData.value?.appendImageUrls)
+    ? platformConfigData.value.appendImageUrls.filter((u: any) => String(u || "").trim()).length
+    : 0;
+  const suffix = appendCount > 0 ? ` + 附加图 ${appendCount} 张` : "";
+  return parts.join(" → ") + suffix;
+});
 
 // 检查器编辑的是模板原文，这里直接把树编辑结果回写到 platformConfigData.productTemplate。
 const temuProductTemplateValue = computed({
@@ -1329,20 +1357,31 @@ const rules = {
   taskType: [{ required: true, message: t("publishConfig.selectTaskType"), trigger: "change" }],
 };
 
+function createEmptyTemplateSlot(): TemplateSlotDraft {
+  return {
+    id: `slot_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+    template: null,
+    configText: "",
+    presetId: "",
+    psdImageIndexes: "",
+    hydrating: false,
+  };
+}
+
 function createEmptyImageSuite(index = 1): ImageSuiteDraft {
   return {
     id: `suite_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
     name: `方案 ${index}`,
     templateBinding: undefined,
     psdImageIndexes: "",
+    templateBindings: [],
     appendImageUrls: [],
   };
 }
 
 function resetTemplateBindingState() {
-  selectedTemplateBinding.value = null;
-  templateBindingConfigText.value = "";
-  selectedTemplatePresetId.value = "";
+  activeTemplateSlots.value = [];
+  templateBindingDialogTargetSlotId.value = null;
   templateBindingDialogVisible.value = false;
   const initialSuite = createEmptyImageSuite(1);
   imageSuites.value = [initialSuite];
@@ -1350,14 +1389,52 @@ function resetTemplateBindingState() {
   imageSuiteMode.value = "fixed";
 }
 
+function extractSavedSlotsFromRawSuite(raw: any): TemplateSlotSaved[] {
+  if (Array.isArray(raw?.templateBindings) && raw.templateBindings.length > 0) {
+    return raw.templateBindings
+      .filter((item: any) => Boolean(String(item?.templateBinding?.psdTemplateId || "").trim()))
+      .map((item: any, slotIdx: number) => ({
+        id: String(item?.id || "").trim() || `slot_${slotIdx + 1}`,
+        templateBinding: JSON.parse(JSON.stringify(item.templateBinding)),
+        psdImageIndexes: typeof item?.psdImageIndexes === "string" ? item.psdImageIndexes : "",
+      }));
+  }
+  if (raw?.templateBinding?.psdTemplateId) {
+    return [
+      {
+        id: "slot_1",
+        templateBinding: JSON.parse(JSON.stringify(raw.templateBinding)),
+        psdImageIndexes: typeof raw?.psdImageIndexes === "string" ? raw.psdImageIndexes : "",
+      },
+    ];
+  }
+  return [];
+}
+
 function syncCurrentUiIntoActiveSuite() {
   const suite = imageSuites.value.find((item) => item.id === activeImageSuiteId.value);
   if (!suite) return;
-  suite.templateBinding = buildTemplateBindingForSubmit();
+  const serializedSlots: TemplateSlotSaved[] = activeTemplateSlots.value
+    .map((slot, idx) => {
+      const binding = buildSlotTemplateBindingForSubmit(slot);
+      if (!binding) return null;
+      return {
+        id: slot.id || `slot_${idx + 1}`,
+        templateBinding: binding,
+        psdImageIndexes: String(slot.psdImageIndexes || "").trim() || undefined,
+      };
+    })
+    .filter((item): item is TemplateSlotSaved => Boolean(item));
+
+  suite.templateBindings = serializedSlots;
+  suite.templateBinding = serializedSlots[0]?.templateBinding || undefined;
   suite.psdImageIndexes =
-    typeof platformConfigData.value?.psdImageIndexes === "string"
-      ? platformConfigData.value.psdImageIndexes
+    serializedSlots.length === 1
+      ? serializedSlots[0].psdImageIndexes || ""
       : "";
+  if (platformConfigData.value && typeof platformConfigData.value === "object") {
+    platformConfigData.value.psdImageIndexes = suite.psdImageIndexes || "";
+  }
   suite.appendImageUrls = Array.isArray(platformConfigData.value?.appendImageUrls)
     ? [...platformConfigData.value.appendImageUrls]
     : [];
@@ -1371,16 +1448,37 @@ async function loadSuiteIntoUi(suite: ImageSuiteDraft) {
       ? [...suite.appendImageUrls]
       : [];
   }
-  selectedTemplateBinding.value = null;
-  templateBindingConfigText.value = "";
-  selectedTemplatePresetId.value = "";
-  if (suite.templateBinding?.psdTemplateId) {
-    await hydrateTemplateBinding(suite.templateBinding.psdTemplateId);
-    templateBindingConfigText.value = formatTemplateBindingConfig(
-      suite.templateBinding?.psdTemplateConfig ??
-        selectedTemplateBinding.value?.psdTemplateConfig,
+  const savedSlots = extractSavedSlotsFromRawSuite(suite);
+  if (!savedSlots.length) {
+    activeTemplateSlots.value = [];
+    return;
+  }
+  const drafts: TemplateSlotDraft[] = savedSlots.map((saved) => ({
+    id: saved.id || createEmptyTemplateSlot().id,
+    template: null,
+    configText: "",
+    presetId: "",
+    psdImageIndexes: saved.psdImageIndexes || "",
+    hydrating: true,
+  }));
+  activeTemplateSlots.value = drafts;
+  templateBindingHydrating.value = true;
+  try {
+    await Promise.all(
+      savedSlots.map(async (saved, idx) => {
+        const slotId = drafts[idx]?.id;
+        if (!slotId || !saved.templateBinding?.psdTemplateId) return;
+        await hydrateSlotTemplate(slotId, saved.templateBinding.psdTemplateId);
+        const reactiveSlot = activeTemplateSlots.value.find((item) => item.id === slotId);
+        if (!reactiveSlot) return;
+        reactiveSlot.configText = formatTemplateBindingConfig(
+          saved.templateBinding?.psdTemplateConfig ?? reactiveSlot.template?.psdTemplateConfig,
+        );
+        hydrateSlotTemplateConfigs(reactiveSlot, saved.templateBinding);
+      }),
     );
-    hydrateTemplateBindingConfigs(suite.templateBinding);
+  } finally {
+    templateBindingHydrating.value = false;
   }
 }
 
@@ -1404,6 +1502,9 @@ async function addImageSuite(copyCurrent = false) {
         templateBinding: current.templateBinding
           ? JSON.parse(JSON.stringify(current.templateBinding))
           : undefined,
+        templateBindings: Array.isArray(current.templateBindings)
+          ? JSON.parse(JSON.stringify(current.templateBindings))
+          : [],
         psdImageIndexes: current.psdImageIndexes || "",
         appendImageUrls: Array.isArray(current.appendImageUrls)
           ? [...current.appendImageUrls]
@@ -1429,17 +1530,19 @@ async function removeImageSuite(suiteId: string) {
 
 async function initImageSuitesFromConfigData(configData?: any) {
   if (Array.isArray(configData?.imageSuites) && configData.imageSuites.length > 0) {
-    imageSuites.value = configData.imageSuites.map((raw: any, idx: number) => ({
-      id: String(raw?.id || "").trim() || createEmptyImageSuite(idx + 1).id,
-      name: String(raw?.name || "").trim() || `方案 ${idx + 1}`,
-      templateBinding: raw?.templateBinding
-        ? JSON.parse(JSON.stringify(raw.templateBinding))
-        : undefined,
-      psdImageIndexes: typeof raw?.psdImageIndexes === "string" ? raw.psdImageIndexes : "",
-      appendImageUrls: Array.isArray(raw?.appendImageUrls)
-        ? raw.appendImageUrls.map((u: any) => String(u || "")).filter(Boolean)
-        : [],
-    }));
+    imageSuites.value = configData.imageSuites.map((raw: any, idx: number) => {
+      const slots = extractSavedSlotsFromRawSuite(raw);
+      return {
+        id: String(raw?.id || "").trim() || createEmptyImageSuite(idx + 1).id,
+        name: String(raw?.name || "").trim() || `方案 ${idx + 1}`,
+        templateBinding: slots[0]?.templateBinding || undefined,
+        templateBindings: slots,
+        psdImageIndexes: slots.length === 1 ? slots[0].psdImageIndexes || "" : "",
+        appendImageUrls: Array.isArray(raw?.appendImageUrls)
+          ? raw.appendImageUrls.map((u: any) => String(u || "")).filter(Boolean)
+          : [],
+      };
+    });
     imageSuiteMode.value = configData.imageSuiteMode === "random" ? "random" : "fixed";
     const target =
       imageSuites.value.find((item) => item.id === configData.activeImageSuiteId) ||
@@ -1448,18 +1551,21 @@ async function initImageSuitesFromConfigData(configData?: any) {
     return;
   }
 
-  const defaultSuite: ImageSuiteDraft = {
-    id: "suite_1",
-    name: "方案 1",
-    templateBinding: configData?.templateBinding
-      ? JSON.parse(JSON.stringify(configData.templateBinding))
-      : undefined,
+  const defaultSlots = extractSavedSlotsFromRawSuite({
+    templateBinding: configData?.templateBinding,
     psdImageIndexes:
       typeof platformConfigData.value?.psdImageIndexes === "string"
         ? platformConfigData.value.psdImageIndexes
         : typeof configData?.psdImageIndexes === "string"
           ? configData.psdImageIndexes
           : "",
+  });
+  const defaultSuite: ImageSuiteDraft = {
+    id: "suite_1",
+    name: "方案 1",
+    templateBinding: defaultSlots[0]?.templateBinding || undefined,
+    templateBindings: defaultSlots,
+    psdImageIndexes: defaultSlots.length === 1 ? defaultSlots[0].psdImageIndexes || "" : "",
     appendImageUrls: Array.isArray(platformConfigData.value?.appendImageUrls)
       ? [...platformConfigData.value.appendImageUrls]
       : Array.isArray(configData?.appendImageUrls)
@@ -1473,15 +1579,30 @@ async function initImageSuitesFromConfigData(configData?: any) {
 
 function buildImageSuitesPayloadForSubmit() {
   syncCurrentUiIntoActiveSuite();
-  const cleaned = imageSuites.value.map((suite, idx) => ({
-    id: suite.id,
-    name: String(suite.name || "").trim() || `方案 ${idx + 1}`,
-    templateBinding: suite.templateBinding || undefined,
-    psdImageIndexes: String(suite.psdImageIndexes || "").trim() || undefined,
-    appendImageUrls: Array.isArray(suite.appendImageUrls)
-      ? suite.appendImageUrls.map((u) => String(u || "").trim()).filter(Boolean)
-      : [],
-  }));
+  const cleaned = imageSuites.value.map((suite, idx) => {
+    const slots = (suite.templateBindings || [])
+      .filter((s) => Boolean(s?.templateBinding?.psdTemplateId))
+      .map((s, slotIdx) => ({
+        id: s.id || `slot_${slotIdx + 1}`,
+        templateBinding: s.templateBinding,
+        ...(String(s.psdImageIndexes || "").trim()
+          ? { psdImageIndexes: String(s.psdImageIndexes || "").trim() }
+          : {}),
+      }));
+    return {
+      id: suite.id,
+      name: String(suite.name || "").trim() || `方案 ${idx + 1}`,
+      templateBinding: slots[0]?.templateBinding || undefined,
+      templateBindings: slots.length > 0 ? slots : undefined,
+      psdImageIndexes:
+        slots.length === 1
+          ? slots[0].psdImageIndexes || undefined
+          : undefined,
+      appendImageUrls: Array.isArray(suite.appendImageUrls)
+        ? suite.appendImageUrls.map((u) => String(u || "").trim()).filter(Boolean)
+        : [],
+    };
+  });
   return {
     imageSuites: cleaned,
     imageSuiteMode: cleaned.length > 1 ? imageSuiteMode.value : ("fixed" as const),
@@ -1536,10 +1657,12 @@ function normalizeTemplateBindingTemplate(template: any) {
       ? template.meta.configVariants
       : [];
 
+  const thumbnails = normalizeThumbnailList(template.thumbnail || template.preview || template.image);
   return {
     id: String(template.id),
     name: String(template.name || "").trim(),
-    thumbnail: String(template.thumbnail || template.preview || template.image || "").trim(),
+    thumbnail: thumbnails[0] || "",
+    thumbnails,
     description: String(template.description || "").trim(),
     psdTemplateConfig: template?.psdTemplateConfig ?? null,
     configVariants: rawVariants,
@@ -1550,7 +1673,16 @@ function normalizeTemplateBindingTemplate(template: any) {
   };
 }
 
-function hydrateTemplateBindingConfigs(binding?: any) {
+function getSlotPresets(slot: TemplateSlotDraft): any[] {
+  return Array.isArray(slot?.template?.configVariants) ? slot.template.configVariants : [];
+}
+
+function getSlotDefaultConfigText(slot: TemplateSlotDraft): string {
+  return formatTemplateBindingConfig(slot?.template?.psdTemplateConfig);
+}
+
+function hydrateSlotTemplateConfigs(slot: TemplateSlotDraft, binding?: any) {
+  const presets = getSlotPresets(slot);
   const strategy = String(binding?.strategy || "fixed");
   const rawConfigs = Array.isArray(binding?.configs) ? binding.configs : [];
   const presetIds: string[] = Array.from(
@@ -1562,64 +1694,62 @@ function hydrateTemplateBindingConfigs(binding?: any) {
   );
 
   if (strategy === "random" || presetIds.length > 1) {
-    selectedTemplatePresetId.value = TEMPLATE_PRESET_RANDOM_VALUE;
+    slot.presetId = TEMPLATE_PRESET_RANDOM_VALUE;
     return;
   }
 
   if (presetIds.length === 1) {
-    selectedTemplatePresetId.value = presetIds[0];
-    const matched = templateBindingPresets.value.find(
-      (v: any) => String(v?.variantId) === presetIds[0],
-    );
+    slot.presetId = presetIds[0];
+    const matched = presets.find((v: any) => String(v?.variantId) === presetIds[0]);
     if (matched?.config) {
-      templateBindingConfigText.value = formatTemplateBindingConfig(matched.config);
+      slot.configText = formatTemplateBindingConfig(matched.config);
     }
     return;
   }
 
-  selectedTemplatePresetId.value = "";
+  slot.presetId = "";
   if (!binding?.psdTemplateConfig) {
     const legacyCustom = rawConfigs.find(
       (item: any) => item?.source === "custom" && item?.config && typeof item.config === "object",
     );
     if (legacyCustom?.config) {
-      templateBindingConfigText.value = formatTemplateBindingConfig(legacyCustom.config);
+      slot.configText = formatTemplateBindingConfig(legacyCustom.config);
     }
   }
 }
 
-function handleTemplatePresetChange(val: string) {
+function handleSlotPresetChange(slot: TemplateSlotDraft, val: string) {
   if (!val) {
-    if (!templateBindingConfigText.value.trim()) {
-      templateBindingConfigText.value = templateBindingDefaultConfigText.value;
+    if (!slot.configText.trim()) {
+      slot.configText = getSlotDefaultConfigText(slot);
     }
     return;
   }
   if (val === TEMPLATE_PRESET_RANDOM_VALUE) {
     return;
   }
-  const matched = templateBindingPresets.value.find(
-    (v: any) => String(v?.variantId) === val,
-  );
+  const matched = getSlotPresets(slot).find((v: any) => String(v?.variantId) === val);
   if (matched?.config) {
-    templateBindingConfigText.value = formatTemplateBindingConfig(matched.config);
+    slot.configText = formatTemplateBindingConfig(matched.config);
   }
 }
 
-function handleTemplateConfigTextInput() {
-  if (selectedTemplatePresetId.value) {
-    selectedTemplatePresetId.value = "";
+function handleSlotConfigTextInput(slot: TemplateSlotDraft) {
+  if (slot.presetId) {
+    slot.presetId = "";
   }
 }
 
-function buildTemplateBindingForSubmit() {
-  if (!currentTemplateBindingId.value) return undefined;
+function buildSlotTemplateBindingForSubmit(slot?: TemplateSlotDraft | null) {
+  const templateId = String(slot?.template?.id || "").trim();
+  if (!slot || !templateId) return undefined;
+  const presets = getSlotPresets(slot);
 
-  if (selectedTemplatePresetId.value === TEMPLATE_PRESET_RANDOM_VALUE) {
+  if (slot.presetId === TEMPLATE_PRESET_RANDOM_VALUE) {
     return {
-      psdTemplateId: currentTemplateBindingId.value,
+      psdTemplateId: templateId,
       strategy: "random" as const,
-      configs: templateBindingPresets.value.map((v: any) => ({
+      configs: presets.map((v: any) => ({
         source: "preset" as const,
         variantId: String(v.variantId),
         name: v?.name ? String(v.name) : undefined,
@@ -1628,17 +1758,15 @@ function buildTemplateBindingForSubmit() {
     };
   }
 
-  if (selectedTemplatePresetId.value) {
-    const matched = templateBindingPresets.value.find(
-      (v: any) => String(v?.variantId) === selectedTemplatePresetId.value,
-    );
+  if (slot.presetId) {
+    const matched = presets.find((v: any) => String(v?.variantId) === slot.presetId);
     return {
-      psdTemplateId: currentTemplateBindingId.value,
+      psdTemplateId: templateId,
       strategy: "fixed" as const,
       configs: [
         {
           source: "preset" as const,
-          variantId: selectedTemplatePresetId.value,
+          variantId: slot.presetId,
           name: matched?.name ? String(matched.name) : undefined,
         },
       ],
@@ -1647,24 +1775,34 @@ function buildTemplateBindingForSubmit() {
   }
 
   return {
-    psdTemplateId: currentTemplateBindingId.value,
+    psdTemplateId: templateId,
     strategy: "fixed" as const,
     configs: undefined,
-    psdTemplateConfig: parseTemplateBindingConfigText(templateBindingConfigText.value),
+    psdTemplateConfig: parseTemplateBindingConfigText(slot.configText),
   };
 }
 
-async function hydrateTemplateBinding(psdTemplateId?: string | null) {
+function buildTemplateBindingForSubmit() {
+  return buildSlotTemplateBindingForSubmit(activeTemplateSlots.value[0]);
+}
+
+async function hydrateSlotTemplate(slotId: string, psdTemplateId?: string | null) {
+  const findSlot = () => activeTemplateSlots.value.find((item) => item.id === slotId);
   const normalizedId = String(psdTemplateId || "").trim();
+  const initialSlot = findSlot();
+  if (!initialSlot) return;
   if (!normalizedId) {
-    selectedTemplateBinding.value = null;
+    initialSlot.template = null;
+    initialSlot.hydrating = false;
     return;
   }
 
-  templateBindingHydrating.value = true;
+  initialSlot.hydrating = true;
   try {
     const detail = await psdTemplateApi.getPsdTemplateDetail(normalizedId);
-    selectedTemplateBinding.value = normalizeTemplateBindingTemplate(detail) || {
+    const currentSlot = findSlot();
+    if (!currentSlot) return;
+    currentSlot.template = normalizeTemplateBindingTemplate(detail) || {
       id: normalizedId,
       name: t("publishConfig.templateLoadFailed"),
       thumbnail: "",
@@ -1674,14 +1812,16 @@ async function hydrateTemplateBinding(psdTemplateId?: string | null) {
       enabled: false,
       missing: true,
     };
-    if (!templateBindingConfigText.value.trim()) {
-      templateBindingConfigText.value = formatTemplateBindingConfig(
-        selectedTemplateBinding.value?.psdTemplateConfig,
+    if (!currentSlot.configText.trim()) {
+      currentSlot.configText = formatTemplateBindingConfig(
+        currentSlot.template?.psdTemplateConfig,
       );
     }
   } catch (error) {
     console.error("加载绑定模板详情失败:", error);
-    selectedTemplateBinding.value = {
+    const currentSlot = findSlot();
+    if (!currentSlot) return;
+    currentSlot.template = {
       id: normalizedId,
       name: t("publishConfig.templateNotFound"),
       thumbnail: "",
@@ -1692,7 +1832,10 @@ async function hydrateTemplateBinding(psdTemplateId?: string | null) {
       missing: true,
     };
   } finally {
-    templateBindingHydrating.value = false;
+    const currentSlot = findSlot();
+    if (currentSlot) {
+      currentSlot.hydrating = false;
+    }
   }
 }
 
@@ -1718,7 +1861,8 @@ async function loadTemplateBindingDialogTemplates() {
   }
 }
 
-function openTemplateBindingDialog() {
+function openTemplateBindingDialog(targetSlotId?: string) {
+  templateBindingDialogTargetSlotId.value = targetSlotId || "__append__";
   templateBindingDialogVisible.value = true;
   templateBindingDialogPage.value = 1;
   loadTemplateBindingDialogTemplates();
@@ -1753,20 +1897,59 @@ function selectTemplateBinding(template: any) {
     return;
   }
 
-  const isSameTemplate = selectedTemplateBinding.value?.id === normalized.id;
-  selectedTemplateBinding.value = normalized;
-  templateBindingConfigText.value = formatTemplateBindingConfig(normalized.psdTemplateConfig);
-  if (!isSameTemplate) {
-    selectedTemplatePresetId.value = "";
+  const targetId = templateBindingDialogTargetSlotId.value;
+  let resolvedSlotId = "";
+  const existingSlot =
+    targetId && targetId !== "__append__"
+      ? activeTemplateSlots.value.find((item) => item.id === targetId)
+      : undefined;
+  if (!existingSlot) {
+    const nextSlot = createEmptyTemplateSlot();
+    nextSlot.template = normalized;
+    nextSlot.configText = formatTemplateBindingConfig(normalized.psdTemplateConfig);
+    activeTemplateSlots.value = [...activeTemplateSlots.value, nextSlot];
+    resolvedSlotId = nextSlot.id;
+  } else {
+    const isSameTemplate = existingSlot.template?.id === normalized.id;
+    existingSlot.template = normalized;
+    existingSlot.configText = formatTemplateBindingConfig(normalized.psdTemplateConfig);
+    if (!isSameTemplate) {
+      existingSlot.presetId = "";
+    }
+    resolvedSlotId = existingSlot.id;
   }
   templateBindingDialogVisible.value = false;
-  void hydrateTemplateBinding(normalized.id);
+  void hydrateSlotTemplate(resolvedSlotId, normalized.id);
 }
 
-function clearTemplateBinding() {
-  selectedTemplateBinding.value = null;
-  templateBindingConfigText.value = "";
-  selectedTemplatePresetId.value = "";
+function removeTemplateSlot(slotId: string) {
+  activeTemplateSlots.value = activeTemplateSlots.value.filter((item) => item.id !== slotId);
+}
+
+function moveTemplateSlot(index: number, delta: number) {
+  const targetIndex = index + delta;
+  if (targetIndex < 0 || targetIndex >= activeTemplateSlots.value.length) return;
+  const next = [...activeTemplateSlots.value];
+  const [moved] = next.splice(index, 1);
+  next.splice(targetIndex, 0, moved);
+  activeTemplateSlots.value = next;
+}
+
+function getRowTemplateSummary(row: any): { firstId: string; count: number } {
+  const suites = Array.isArray(row?.configData?.imageSuites) ? row.configData.imageSuites : [];
+  const activeSuite =
+    suites.find((s: any) => s?.id === row?.configData?.activeImageSuiteId) || suites[0];
+  if (activeSuite) {
+    const slots = extractSavedSlotsFromRawSuite(activeSuite);
+    if (slots.length > 0) {
+      return {
+        firstId: String(slots[0].templateBinding?.psdTemplateId || ""),
+        count: slots.length,
+      };
+    }
+  }
+  const legacyId = String(row?.configData?.templateBinding?.psdTemplateId || "").trim();
+  return { firstId: legacyId, count: legacyId ? 1 : 0 };
 }
 function resetImageSpecForm() {
   imageSpecForm.ratioMode = "fixed";
@@ -2061,7 +2244,7 @@ const submitForm = async () => {
       }
     }
 
-    if (selectedTemplateBinding.value?.missing) {
+    if (activeTemplateSlots.value.some((slot) => slot.template?.missing)) {
       ElMessage.error(t("publishConfig.templateUnavailable"));
       return;
     }
@@ -2369,14 +2552,14 @@ onMounted(() => {
 
                 <!-- 关联主图模板 -->
                 <template #templateSlot="{ row }">
-                  <el-tag
-                    v-if="row?.configData?.templateBinding?.psdTemplateId"
-                    size="small"
-                    type="warning"
-                    effect="light"
-                  >
-                    PSD #{{ String(row.configData.templateBinding.psdTemplateId).slice(0, 8) }}
-                  </el-tag>
+                  <template v-if="getRowTemplateSummary(row).count > 0">
+                    <el-tag size="small" type="warning" effect="light">
+                      PSD #{{ getRowTemplateSummary(row).firstId.slice(0, 8) }}
+                      <span v-if="getRowTemplateSummary(row).count > 1">
+                        +{{ getRowTemplateSummary(row).count - 1 }}
+                      </span>
+                    </el-tag>
+                  </template>
                   <span v-else class="publish-config-empty-text">-</span>
                 </template>
 
@@ -2668,80 +2851,172 @@ onMounted(() => {
                 class="publish-config-form-item--stacked"
               >
                 <div class="publish-config-template-binding">
-                  <div
-                    v-if="currentTemplateBindingId"
-                    class="publish-config-template-binding__selected"
-                  >
-                    <div class="publish-config-template-option">
-                      <div class="publish-config-template-option__preview">
-                        <el-image
-                          v-if="selectedTemplateBinding?.thumbnail"
-                          :src="selectedTemplateBinding.thumbnail"
-                          :preview-src-list="[selectedTemplateBinding.thumbnail]"
-                          :initial-index="0"
-                          preview-teleported
-                          hide-on-click-modal
-                          fit="cover"
-                          class="publish-config-template-option__image"
-                        />
-                        <div v-else class="publish-config-template-option__preview-placeholder">
-                          {{ t('publishConfig.noImage') }}
-                        </div>
-                      </div>
-                      <div class="publish-config-template-option__main">
-                        <div class="publish-config-template-option__name-row">
+                  <div v-if="activeTemplateSlots.length > 0" class="template-slot-list">
+                    <div
+                      v-for="(slot, slotIndex) in activeTemplateSlots"
+                      :key="slot.id"
+                      class="template-slot-card"
+                    >
+                      <div class="template-slot-card__header">
+                        <div class="template-slot-card__title">
+                          <span class="template-slot-badge">#{{ slotIndex + 1 }}</span>
                           <span class="publish-config-template-option__name">
-                            {{ selectedTemplateBinding?.name || t('publishConfig.unnamedTemplate') }}
+                            {{ slot.template?.name || t('publishConfig.unnamedTemplate') }}
                           </span>
                           <el-tag
-                            v-if="selectedTemplateBinding?.missing"
+                            v-if="slot.template?.missing"
                             size="small"
                             type="danger"
                             effect="plain"
                           >
                             {{ t('publishConfig.unavailable') }}
                           </el-tag>
-                          <el-tag v-else size="small" type="success" effect="plain"
-                            >{{ t('publishConfig.selected') }}</el-tag
+                          <el-tag v-else size="small" type="success" effect="plain">
+                            {{ t('publishConfig.selected') }}
+                          </el-tag>
+                        </div>
+                        <div class="template-slot-card__actions">
+                          <el-button
+                            v-if="activeTemplateSlots.length > 1"
+                            size="small"
+                            plain
+                            :disabled="slotIndex === 0"
+                            title="上移"
+                            @click="moveTemplateSlot(slotIndex, -1)"
                           >
+                            ↑
+                          </el-button>
+                          <el-button
+                            v-if="activeTemplateSlots.length > 1"
+                            size="small"
+                            plain
+                            :disabled="slotIndex === activeTemplateSlots.length - 1"
+                            title="下移"
+                            @click="moveTemplateSlot(slotIndex, 1)"
+                          >
+                            ↓
+                          </el-button>
+                          <el-button
+                            size="small"
+                            type="primary"
+                            plain
+                            :loading="slot.hydrating"
+                            @click="openTemplateBindingDialog(slot.id)"
+                          >
+                            {{ t('publishConfig.replaceTemplate') }}
+                          </el-button>
+                          <el-button
+                            size="small"
+                            :disabled="slot.hydrating"
+                            @click="removeTemplateSlot(slot.id)"
+                          >
+                            {{ activeTemplateSlots.length > 1 ? '移除' : t('common.clear') }}
+                          </el-button>
                         </div>
-                        <div class="publish-config-template-option__id">
-                          {{ t('publishConfig.templateIdLabel', { id: selectedTemplateBinding?.id }) }}
+                      </div>
+
+                      <div class="publish-config-template-option">
+                        <div class="publish-config-template-option__preview">
+                          <el-image
+                            v-if="getPrimaryThumbnail(slot.template?.thumbnails || slot.template?.thumbnail)"
+                            :src="getPrimaryThumbnail(slot.template?.thumbnails || slot.template?.thumbnail)"
+                            :preview-src-list="normalizeThumbnailList(slot.template?.thumbnails || slot.template?.thumbnail)"
+                            :initial-index="0"
+                            preview-teleported
+                            hide-on-click-modal
+                            fit="cover"
+                            class="publish-config-template-option__image"
+                          />
+                          <div v-else class="publish-config-template-option__preview-placeholder">
+                            {{ t('publishConfig.noImage') }}
+                          </div>
                         </div>
-                        <div
-                          v-if="selectedTemplateBinding?.createTime"
-                          class="publish-config-template-option__meta"
-                        >
-                          {{ t('publishConfig.uploadTime', {
-                            time: formatTime(selectedTemplateBinding.createTime, "yyyy-MM-dd HH:mm")
-                          }) }}
+                        <div class="publish-config-template-option__main">
+                          <div class="publish-config-template-option__id">
+                            {{ t('publishConfig.templateIdLabel', { id: slot.template?.id }) }}
+                          </div>
+                          <div
+                            v-if="slot.template?.createTime"
+                            class="publish-config-template-option__meta"
+                          >
+                            {{ t('publishConfig.uploadTime', {
+                              time: formatTime(slot.template.createTime, "yyyy-MM-dd HH:mm")
+                            }) }}
+                          </div>
+                          <div
+                            v-if="slot.template?.description"
+                            class="publish-config-template-option__desc"
+                          >
+                            {{ slot.template.description }}
+                          </div>
                         </div>
-                        <div
-                          v-if="selectedTemplateBinding?.description"
-                          class="publish-config-template-option__desc"
-                        >
-                          {{ selectedTemplateBinding.description }}
+                      </div>
+
+                      <div class="template-slot-card__body">
+                        <div class="template-config-minimal">
+                          <el-select
+                            v-model="slot.presetId"
+                            clearable
+                            class="template-config-minimal__select"
+                            :placeholder="
+                              getSlotPresets(slot).length
+                                ? '选择预定义方案（不选则使用下方自定义 JSON）'
+                                : '当前模板暂无预定义方案，直接在下方填写 JSON'
+                            "
+                            @change="(val: string) => handleSlotPresetChange(slot, val)"
+                          >
+                            <el-option
+                              v-if="getSlotPresets(slot).length > 1"
+                              label="随机（从模板全部预定义方案中随机选 1 个）"
+                              :value="TEMPLATE_PRESET_RANDOM_VALUE"
+                            />
+                            <el-option
+                              v-for="variant in getSlotPresets(slot)"
+                              :key="variant.variantId"
+                              :label="variant.name || '未命名方案'"
+                              :value="String(variant.variantId)"
+                            />
+                          </el-select>
+                          <el-input
+                            v-if="slot.presetId !== TEMPLATE_PRESET_RANDOM_VALUE"
+                            v-model="slot.configText"
+                            type="textarea"
+                            class="template-config-minimal__textarea"
+                            :autosize="{ minRows: 3, maxRows: 10 }"
+                            :placeholder="t('publishConfig.psdConfigPlaceholder')"
+                            @input="handleSlotConfigTextInput(slot)"
+                          />
+                        </div>
+
+                        <div v-if="platformPsdImageIndexesField" class="template-slot-indexes">
+                          <div class="template-slot-indexes__label">
+                            {{ platformPsdImageIndexesField.label }}
+                          </div>
+                          <PsdImageIndexesEditor
+                            v-model="slot.psdImageIndexes"
+                            :placeholder="platformPsdImageIndexesField.placeholder"
+                            :tooltip="platformPsdImageIndexesField.tooltip"
+                          />
                         </div>
                       </div>
                     </div>
-                    <div class="publish-config-template-binding__actions">
+
+                    <div class="template-slot-footer">
                       <el-button
                         size="small"
                         type="primary"
+                        plain
                         :loading="templateBindingHydrating"
-                        @click="openTemplateBindingDialog"
+                        @click="openTemplateBindingDialog('__append__')"
                       >
-                        {{ t('publishConfig.replaceTemplate') }}
+                        + 添加 PSD 模板
                       </el-button>
-                      <el-button
-                        size="small"
-                        :disabled="templateBindingHydrating"
-                        @click="clearTemplateBinding"
-                      >
-                        {{ t('common.clear') }}
-                      </el-button>
+                      <span v-if="mergedOutputSummary" class="template-slot-summary">
+                        最终出图顺序：{{ mergedOutputSummary }}
+                      </span>
                     </div>
                   </div>
+
                   <div v-else class="publish-config-template-binding__empty">
                     <div class="publish-config-template-binding__empty-text">
                       {{ t('publishConfig.noTemplateBound') }}
@@ -2749,65 +3024,12 @@ onMounted(() => {
                     <el-button
                       type="primary"
                       :loading="templateBindingHydrating"
-                      @click="openTemplateBindingDialog"
+                      @click="openTemplateBindingDialog('__append__')"
                     >
                       {{ t('publishConfig.selectTemplate') }}
                     </el-button>
                   </div>
                 </div>
-              </el-form-item>
-              <el-form-item
-                v-if="currentTemplateBindingId"
-                label="套图配置方案"
-                class="publish-config-form-item--stacked"
-              >
-                <div class="template-config-minimal">
-                  <el-select
-                    v-model="selectedTemplatePresetId"
-                    clearable
-                    class="template-config-minimal__select"
-                    :placeholder="
-                      templateBindingPresets.length
-                        ? '选择预定义方案（不选则使用下方自定义 JSON）'
-                        : '当前模板暂无预定义方案，直接在下方填写 JSON'
-                    "
-                    @change="handleTemplatePresetChange"
-                  >
-                    <el-option
-                      v-if="templateBindingPresets.length > 1"
-                      label="随机（从模板全部预定义方案中随机选 1 个）"
-                      :value="TEMPLATE_PRESET_RANDOM_VALUE"
-                    />
-                    <el-option
-                      v-for="variant in templateBindingPresets"
-                      :key="variant.variantId"
-                      :label="variant.name || '未命名方案'"
-                      :value="String(variant.variantId)"
-                    />
-                  </el-select>
-                  <el-input
-                    v-if="selectedTemplatePresetId !== TEMPLATE_PRESET_RANDOM_VALUE"
-                    v-model="templateBindingConfigText"
-                    type="textarea"
-                    class="template-config-minimal__textarea"
-                    :autosize="{ minRows: 5, maxRows: 12 }"
-                    :placeholder="t('publishConfig.psdConfigPlaceholder')"
-                    @input="handleTemplateConfigTextInput"
-                  />
-                </div>
-              </el-form-item>
-              <el-form-item
-                v-if="platformPsdImageIndexesField"
-                :label="platformPsdImageIndexesField.label"
-                :required="platformPsdImageIndexesField.required"
-                class="publish-config-form-item--stacked"
-              >
-                <PsdImageIndexesEditor
-                  v-model="platformConfigData.psdImageIndexes"
-                  :placeholder="platformPsdImageIndexesField.placeholder"
-                  :tooltip="platformPsdImageIndexesField.tooltip"
-                  :error-text="getPsdImageIndexesError('psdImageIndexes')"
-                />
               </el-form-item>
               <el-form-item
                 v-if="platformAppendImageUrlsField"
@@ -3353,8 +3575,8 @@ onMounted(() => {
                                 v-model="platformConfigData[field.key][index].stockMode"
                                 size="small"
                               >
-                                <el-radio-button label="fixed">{{ t('publishConfig.skuStockFixed') }}</el-radio-button>
-                                <el-radio-button label="random">{{ t('publishConfig.skuStockRandom') }}</el-radio-button>
+                                <el-radio-button value="fixed">{{ t('publishConfig.skuStockFixed') }}</el-radio-button>
+                                <el-radio-button value="random">{{ t('publishConfig.skuStockRandom') }}</el-radio-button>
                               </el-radio-group>
                               <el-input-number
                                 v-if="platformConfigData[field.key][index].stockMode === 'fixed'"
@@ -3385,8 +3607,8 @@ onMounted(() => {
                                 v-model="platformConfigData[field.key][index].priceMode"
                                 size="small"
                               >
-                                <el-radio-button label="fixed">{{ t('publishConfig.skuPriceFixed') }}</el-radio-button>
-                                <el-radio-button label="random">{{ t('publishConfig.skuPriceRandom') }}</el-radio-button>
+                                <el-radio-button value="fixed">{{ t('publishConfig.skuPriceFixed') }}</el-radio-button>
+                                <el-radio-button value="random">{{ t('publishConfig.skuPriceRandom') }}</el-radio-button>
                               </el-radio-group>
                               <el-input-number
                                 v-if="platformConfigData[field.key][index].priceMode === 'fixed'"
@@ -3436,8 +3658,8 @@ onMounted(() => {
                                 v-model="platformConfigData[field.key][index].pddGroupPriceMode"
                                 size="small"
                               >
-                                <el-radio-button label="fixed">{{ t('publishConfig.skuPriceFixed') }}</el-radio-button>
-                                <el-radio-button label="random">{{ t('publishConfig.skuPriceRandom') }}</el-radio-button>
+                                <el-radio-button value="fixed">{{ t('publishConfig.skuPriceFixed') }}</el-radio-button>
+                                <el-radio-button value="random">{{ t('publishConfig.skuPriceRandom') }}</el-radio-button>
                               </el-radio-group>
                               <el-input-number
                                 v-if="platformConfigData[field.key][index].pddGroupPriceMode === 'fixed'"
@@ -3672,8 +3894,8 @@ onMounted(() => {
                   <div class="publish-config-ai-grid__main">
                     <el-form-item v-if="supportsFixedTitle" :label="t('publishConfig.titleMode')">
                       <el-radio-group v-model="titleConfigForm.mode">
-                        <el-radio label="fixed">{{ t('publishConfig.fixedTitle') }}</el-radio>
-                        <el-radio label="ai">{{ t('publishConfig.aiGeneration') }}</el-radio>
+                        <el-radio value="fixed">{{ t('publishConfig.fixedTitle') }}</el-radio>
+                        <el-radio value="ai">{{ t('publishConfig.aiGeneration') }}</el-radio>
                       </el-radio-group>
                     </el-form-item>
 
@@ -3808,7 +4030,7 @@ onMounted(() => {
           :loading="titlePromptDialogLoading"
           :data="titlePromptDialogRows"
           :empty-text="t('publishConfig.noTitlePromptFound')"
-          row-id="id"
+          :row-config="{ keyField: 'id' }"
           header-cell-class-name="common-table__header-cell"
           cell-class-name="common-table__body-cell"
         >
@@ -3898,7 +4120,7 @@ onMounted(() => {
             :loading="templateBindingDialogLoading"
             :data="templateBindingDialogRows"
             :empty-text="t('publishConfig.noTemplateFound')"
-            row-id="id"
+            :row-config="{ keyField: 'id' }"
             header-cell-class-name="common-table__header-cell"
             cell-class-name="common-table__body-cell"
             class="publish-config-template-picker__table"
@@ -3907,9 +4129,9 @@ onMounted(() => {
               <template #default="{ row }">
                 <div class="publish-config-template-table-preview">
                   <el-image
-                    v-if="row.thumbnail"
-                    :src="row.thumbnail"
-                    :preview-src-list="[row.thumbnail]"
+                    v-if="getPrimaryThumbnail(row.thumbnail)"
+                    :src="getPrimaryThumbnail(row.thumbnail)"
+                    :preview-src-list="normalizeThumbnailList(row.thumbnail)"
                     :initial-index="0"
                     preview-teleported
                     hide-on-click-modal
@@ -3931,7 +4153,7 @@ onMounted(() => {
                       {{ row.name || t('publishConfig.unnamedTemplate') }}
                     </span>
                     <el-tag
-                      v-if="currentTemplateBindingId === row.id"
+                      v-if="dialogTargetTemplateId === row.id"
                       size="small"
                       type="success"
                       effect="plain"
@@ -3963,11 +4185,11 @@ onMounted(() => {
                 <el-button
                   size="small"
                   type="primary"
-                  :plain="currentTemplateBindingId !== row.id"
+                  :plain="dialogTargetTemplateId !== row.id"
                   @click="selectTemplateBinding(row)"
                 >
                   {{
-                    currentTemplateBindingId === row.id
+                    dialogTargetTemplateId === row.id
                       ? t('publishConfig.selected')
                       : t('publishConfig.select')
                   }}
@@ -5239,6 +5461,110 @@ onMounted(() => {
 .image-suite-hint {
   font-size: 12px;
   color: var(--el-text-color-secondary);
+}
+
+.template-slot-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+}
+
+.template-slot-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 6px;
+  background: var(--el-bg-color);
+
+  :global(html.dark) & {
+    background: rgba(255, 255, 255, 0.03);
+    border-color: rgba(255, 255, 255, 0.1);
+  }
+}
+
+.template-slot-card__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.template-slot-card__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.template-slot-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--el-color-primary);
+  background: color-mix(in srgb, var(--el-color-primary) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--el-color-primary) 30%, transparent);
+
+  :global(html.dark) & {
+    background: color-mix(in srgb, var(--el-color-primary) 20%, transparent);
+    border-color: color-mix(in srgb, var(--el-color-primary) 45%, transparent);
+    color: var(--el-color-primary-light-3);
+  }
+}
+
+.template-slot-card__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.template-slot-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--el-border-color-extra-light);
+
+  :global(html.dark) & {
+    border-top-color: rgba(255, 255, 255, 0.08);
+  }
+}
+
+.template-slot-indexes {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.template-slot-indexes__label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--el-text-color-secondary);
+}
+
+.template-slot-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 2px;
+}
+
+.template-slot-summary {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  line-height: 1.5;
 }
 
 .template-config-minimal {
