@@ -353,6 +353,7 @@ type TemplateSlotDraft = {
 type ImageSuiteDraft = {
   id: string;
   name: string;
+  enabled: boolean;
   templateBinding?: any;
   psdImageIndexes?: string;
   templateBindings?: TemplateSlotSaved[];
@@ -362,9 +363,62 @@ type ImageSuiteDraft = {
 const imageSuites = ref<ImageSuiteDraft[]>([]);
 const activeImageSuiteId = ref("");
 const imageSuiteMode = ref<"fixed" | "random">("fixed");
+const imageOrderMode = ref<"fixed" | "random">("fixed");
 const activeImageSuite = computed(() =>
   imageSuites.value.find((item) => item.id === activeImageSuiteId.value) || imageSuites.value[0] || null,
 );
+const enabledImageSuiteCount = computed(
+  () => imageSuites.value.filter((item) => item.enabled !== false).length,
+);
+const disabledImageSuiteCount = computed(
+  () => imageSuites.value.length - enabledImageSuiteCount.value,
+);
+const imageSuiteFilter = ref<"all" | "enabled" | "disabled">("all");
+const filteredImageSuites = computed(() =>
+  imageSuites.value
+    .map((suite, index) => ({ suite, index }))
+    .filter(({ suite }) => {
+      if (imageSuiteMode.value !== "random") return true;
+      if (imageSuiteFilter.value === "enabled") return suite.enabled !== false;
+      if (imageSuiteFilter.value === "disabled") return suite.enabled === false;
+      return true;
+    }),
+);
+const activeImageSuiteIndex = computed(() =>
+  imageSuites.value.findIndex((item) => item.id === activeImageSuiteId.value),
+);
+
+function getSuiteBriefMeta(suite: ImageSuiteDraft): string {
+  const isCurrent = suite.id === activeImageSuiteId.value;
+  if (isCurrent) {
+    const count = activeTemplateSlots.value.filter((s) => Boolean(s.template?.id)).length;
+    if (!count) return "未绑模板";
+    if (count === 1) {
+      const idxText = String(activeTemplateSlots.value[0]?.psdImageIndexes || "").trim();
+      return idxText ? `1 模板 · ${idxText}` : "1 模板";
+    }
+    return `${count} 模板`;
+  }
+  const slots = Array.isArray(suite.templateBindings) && suite.templateBindings.length
+    ? suite.templateBindings.filter((s) => Boolean(s?.templateBinding?.psdTemplateId))
+    : suite.templateBinding?.psdTemplateId
+      ? [{ templateBinding: suite.templateBinding, psdImageIndexes: suite.psdImageIndexes }]
+      : [];
+  if (!slots.length) return "未绑模板";
+  if (slots.length === 1) {
+    const idxText = String(slots[0]?.psdImageIndexes || suite.psdImageIndexes || "").trim();
+    return idxText ? `1 模板 · ${idxText}` : "1 模板";
+  }
+  return `${slots.length} 模板`;
+}
+
+function stepImageSuite(delta: number) {
+  const nextIdx = activeImageSuiteIndex.value + delta;
+  const target = imageSuites.value[nextIdx];
+  if (target) {
+    switchImageSuite(target.id);
+  }
+}
 const platformPsdImageIndexesField = computed(() =>
   (currentPlatformConfig.value?.fields || []).find((f: any) => f.key === "psdImageIndexes") || null,
 );
@@ -1372,6 +1426,7 @@ function createEmptyImageSuite(index = 1): ImageSuiteDraft {
   return {
     id: `suite_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
     name: `方案 ${index}`,
+    enabled: true,
     templateBinding: undefined,
     psdImageIndexes: "",
     templateBindings: [],
@@ -1387,6 +1442,7 @@ function resetTemplateBindingState() {
   imageSuites.value = [initialSuite];
   activeImageSuiteId.value = initialSuite.id;
   imageSuiteMode.value = "fixed";
+  imageOrderMode.value = "fixed";
 }
 
 function extractSavedSlotsFromRawSuite(raw: any): TemplateSlotSaved[] {
@@ -1499,6 +1555,7 @@ async function addImageSuite(copyCurrent = false) {
     ? {
         id: createEmptyImageSuite(nextIndex).id,
         name: `方案 ${nextIndex}`,
+        enabled: true,
         templateBinding: current.templateBinding
           ? JSON.parse(JSON.stringify(current.templateBinding))
           : undefined,
@@ -1535,6 +1592,7 @@ async function initImageSuitesFromConfigData(configData?: any) {
       return {
         id: String(raw?.id || "").trim() || createEmptyImageSuite(idx + 1).id,
         name: String(raw?.name || "").trim() || `方案 ${idx + 1}`,
+        enabled: raw?.enabled !== false,
         templateBinding: slots[0]?.templateBinding || undefined,
         templateBindings: slots,
         psdImageIndexes: slots.length === 1 ? slots[0].psdImageIndexes || "" : "",
@@ -1544,6 +1602,7 @@ async function initImageSuitesFromConfigData(configData?: any) {
       };
     });
     imageSuiteMode.value = configData.imageSuiteMode === "random" ? "random" : "fixed";
+    imageOrderMode.value = configData.imageOrderMode === "random" ? "random" : "fixed";
     const target =
       imageSuites.value.find((item) => item.id === configData.activeImageSuiteId) ||
       imageSuites.value[0];
@@ -1562,6 +1621,7 @@ async function initImageSuitesFromConfigData(configData?: any) {
   });
   const defaultSuite: ImageSuiteDraft = {
     id: "suite_1",
+    enabled: true,
     name: "方案 1",
     templateBinding: defaultSlots[0]?.templateBinding || undefined,
     templateBindings: defaultSlots,
@@ -1574,6 +1634,7 @@ async function initImageSuitesFromConfigData(configData?: any) {
   };
   imageSuites.value = [defaultSuite];
   imageSuiteMode.value = "fixed";
+  imageOrderMode.value = configData?.imageOrderMode === "random" ? "random" : "fixed";
   await loadSuiteIntoUi(defaultSuite);
 }
 
@@ -1592,6 +1653,7 @@ function buildImageSuitesPayloadForSubmit() {
     return {
       id: suite.id,
       name: String(suite.name || "").trim() || `方案 ${idx + 1}`,
+      enabled: suite.enabled !== false,
       templateBinding: slots[0]?.templateBinding || undefined,
       templateBindings: slots.length > 0 ? slots : undefined,
       psdImageIndexes:
@@ -1606,6 +1668,7 @@ function buildImageSuitesPayloadForSubmit() {
   return {
     imageSuites: cleaned,
     imageSuiteMode: cleaned.length > 1 ? imageSuiteMode.value : ("fixed" as const),
+    imageOrderMode: imageOrderMode.value,
     activeImageSuiteId: activeImageSuiteId.value || cleaned[0]?.id,
   };
 }
@@ -1665,6 +1728,7 @@ function normalizeTemplateBindingTemplate(template: any) {
     thumbnails,
     description: String(template.description || "").trim(),
     psdTemplateConfig: template?.psdTemplateConfig ?? null,
+    psdFileInfo: template?.psdFileInfo ?? null,
     configVariants: rawVariants,
     createTime:
       template?.createTime || template?.uploadTime || template?.createdAt || template?.updateTime,
@@ -1679,6 +1743,136 @@ function getSlotPresets(slot: TemplateSlotDraft): any[] {
 
 function getSlotDefaultConfigText(slot: TemplateSlotDraft): string {
   return formatTemplateBindingConfig(slot?.template?.psdTemplateConfig);
+}
+
+type SlotLayerOverlay = { url: string; style: Record<string, string> };
+type SlotLayerPreviewTile = {
+  key: string;
+  baseUrl: string;
+  overlays: SlotLayerOverlay[];
+  label: string;
+  kind: "layer" | "background";
+};
+
+const slotPreviewLightboxVisible = ref(false);
+const slotPreviewLightboxTitle = ref("");
+const slotPreviewLightboxTiles = ref<SlotLayerPreviewTile[]>([]);
+const slotPreviewLightboxIndex = ref(0);
+
+function isSlotPreviewHttpUrl(val: unknown): boolean {
+  const s = String(val || "").trim();
+  return /^https?:\/\//i.test(s) || /^data:image\//i.test(s) || s.startsWith("/");
+}
+
+function buildSlotOverlayStyle(item: any): Record<string, string> {
+  const pos = item?.position || {};
+  const size = item?.size || {};
+  const posUnit = pos.unit === "px" ? "px" : "%";
+  const sizeUnit = size.unit === "px" ? "px" : "%";
+  const x = Number.isFinite(Number(pos.x)) ? Number(pos.x) : 0;
+  const y = Number.isFinite(Number(pos.y)) ? Number(pos.y) : 0;
+  const width = Number.isFinite(Number(size.width)) ? Number(size.width) : 100;
+  const height = size.height !== undefined && Number.isFinite(Number(size.height)) ? Number(size.height) : undefined;
+  const rawOpacity = item?.opacity !== undefined ? Number(item.opacity) : 100;
+  const opacity = rawOpacity > 1 ? Math.max(0, Math.min(1, rawOpacity / 100)) : Math.max(0, Math.min(1, rawOpacity));
+  const style: Record<string, string> = {
+    left: posUnit === "%" ? `${x}%` : `${x}px`,
+    top: posUnit === "%" ? `${y}%` : `${y}px`,
+    width: sizeUnit === "%" ? `${width}%` : `${width}px`,
+    opacity: String(opacity),
+  };
+  if (height !== undefined) style.height = sizeUnit === "%" ? `${height}%` : `${height}px`;
+  return style;
+}
+
+function resolveSlotPreviewConfig(slot: TemplateSlotDraft): Record<string, any> | null {
+  const presets = getSlotPresets(slot);
+  if (slot.presetId === TEMPLATE_PRESET_RANDOM_VALUE) {
+    const first = presets[0];
+    if (first?.config && typeof first.config === "object") return first.config;
+  } else if (slot.presetId) {
+    const matched = presets.find((v: any) => String(v?.variantId) === slot.presetId);
+    if (matched?.config && typeof matched.config === "object") return matched.config;
+  }
+  const raw = String(slot.configText || "").trim();
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed;
+    } catch {
+      // ignore invalid json while typing
+    }
+  }
+  const fallback = slot?.template?.psdTemplateConfig;
+  return fallback && typeof fallback === "object" && !Array.isArray(fallback) ? fallback : null;
+}
+
+function getSlotLayerPreviewTiles(slot: TemplateSlotDraft): SlotLayerPreviewTile[] {
+  const cfg = resolveSlotPreviewConfig(slot);
+  if (!cfg) return [];
+  const thumbs = normalizeThumbnailList(slot.template?.thumbnails || slot.template?.thumbnail);
+  const defaultThumb = thumbs[0] || "";
+  const tiles: SlotLayerPreviewTile[] = [];
+
+  const smartObjects = Array.isArray(cfg.smart_objects) ? cfg.smart_objects : [];
+  const bgUrls: string[] = [];
+  for (const so of smartObjects) {
+    if (!so || typeof so !== "object") continue;
+    const layerName = String(so.layer_name || so.name || "").toLowerCase();
+    const isBg = Boolean(so.is_background) || layerName.includes("背景") || layerName.includes("bg") || layerName.includes("background") || layerName.includes("桌面");
+    const url = String(so.image_path || so.imageUrl || so.url || "").trim();
+    if (isBg && isSlotPreviewHttpUrl(url) && !bgUrls.includes(url)) bgUrls.push(url);
+  }
+
+  const overlays = Array.isArray(cfg.overlays) ? cfg.overlays : [];
+  const grouped = new Map<string, SlotLayerOverlay[]>();
+  for (const entry of overlays) {
+    if (!entry || typeof entry !== "object") continue;
+    const abKey = entry.artboard !== undefined && entry.artboard !== null && entry.artboard !== ""
+      ? String(entry.artboard)
+      : "1";
+    const items = Array.isArray(entry.images) ? entry.images : [entry];
+    const list = grouped.get(abKey) || [];
+    for (const item of items) {
+      const url = String(item?.image_path || item?.imageUrl || item?.url || "").trim();
+      if (!isSlotPreviewHttpUrl(url)) continue;
+      list.push({ url, style: buildSlotOverlayStyle(item) });
+    }
+    if (list.length) grouped.set(abKey, list);
+  }
+
+  Array.from(grouped.entries()).forEach(([abKey, ovList], idx) => {
+    const abNum = Number(abKey);
+    const baseUrl = (Number.isFinite(abNum) && abNum >= 1 ? thumbs[abNum - 1] : "") || defaultThumb || bgUrls[0] || "";
+    tiles.push({
+      key: `${slot.id}-ab-${abKey}-${idx}`,
+      baseUrl,
+      overlays: ovList,
+      label: `画板 ${abKey}`,
+      kind: "layer",
+    });
+  });
+
+  bgUrls.forEach((bgUrl, bIdx) => {
+    tiles.push({
+      key: `${slot.id}-bg-${bIdx}`,
+      baseUrl: bgUrl,
+      overlays: [],
+      label: bgUrls.length > 1 ? `背景 ${bIdx + 1}` : "背景",
+      kind: "background",
+    });
+  });
+
+  return tiles;
+}
+
+function openSlotPreviewLightbox(slot: TemplateSlotDraft, tileIndex: number) {
+  const tiles = getSlotLayerPreviewTiles(slot);
+  if (!tiles.length) return;
+  slotPreviewLightboxTitle.value = slot.template?.name || "方案预览";
+  slotPreviewLightboxTiles.value = tiles;
+  slotPreviewLightboxIndex.value = Math.max(0, Math.min(tileIndex, tiles.length - 1));
+  slotPreviewLightboxVisible.value = true;
 }
 
 function hydrateSlotTemplateConfigs(slot: TemplateSlotDraft, binding?: any) {
@@ -2210,6 +2404,15 @@ const submitForm = async () => {
 
     if (psdImageIndexesValidation.value.hasError) {
       ElMessage.error(t("publishConfig.psdImageIndexesInvalid"));
+      return;
+    }
+
+    if (
+      imageSuites.value.length > 1 &&
+      imageSuiteMode.value === "random" &&
+      enabledImageSuiteCount.value === 0
+    ) {
+      ElMessage.error("随机抽取方案模式下至少需要开启 1 个图片方案");
       return;
     }
 
@@ -2790,8 +2993,24 @@ onMounted(() => {
 
             <section class="publish-config-panel publish-config-panel--template">
               <div class="publish-config-panel__header">
-                <div>
+                <div class="image-suite-header-title">
                   <div class="publish-config-panel__title">整体图片方案</div>
+                  <span
+                    v-if="imageSuites.length > 1"
+                    class="image-suite-count-pill"
+                    :class="{
+                      'is-fixed': imageSuiteMode === 'fixed',
+                      'is-warning': imageSuiteMode === 'random' && enabledImageSuiteCount === 0,
+                    }"
+                  >
+                    {{
+                      imageSuiteMode === 'fixed'
+                        ? `固定使用：#${String(Math.max(0, activeImageSuiteIndex) + 1).padStart(2, '0')} ${activeImageSuite?.name || ''}`
+                        : enabledImageSuiteCount === 0
+                          ? '0 套开启 · 无法随机'
+                          : `已开启 ${enabledImageSuiteCount} / ${imageSuites.length}`
+                    }}
+                  </span>
                 </div>
                 <div class="image-suite-header-actions">
                   <el-select
@@ -2803,11 +3022,19 @@ onMounted(() => {
                     <el-option label="固定使用当前方案" value="fixed" />
                     <el-option label="随机抽取方案" value="random" />
                   </el-select>
+                  <el-select
+                    v-model="imageOrderMode"
+                    size="small"
+                    class="image-suite-mode-select"
+                  >
+                    <el-option label="固定套图顺序" value="fixed" />
+                    <el-option label="随机套图顺序" value="random" />
+                  </el-select>
                   <el-button size="small" type="primary" plain @click="addImageSuite(false)">
-                    + 新增一套
+                    + 新增方案
                   </el-button>
                   <el-button
-                    v-if="currentTemplateBindingId"
+                    v-if="imageSuites.length <= 1 && currentTemplateBindingId"
                     size="small"
                     plain
                     @click="addImageSuite(true)"
@@ -2816,36 +3043,152 @@ onMounted(() => {
                   </el-button>
                 </div>
               </div>
-              <div class="image-suite-switcher">
-                <div class="image-suite-tabs">
-                  <div
-                    v-for="suite in imageSuites"
-                    :key="suite.id"
-                    class="image-suite-tab"
-                    :class="{ 'is-active': suite.id === activeImageSuiteId }"
-                    @click="switchImageSuite(suite.id)"
-                  >
-                    <span class="image-suite-tab__name">{{ suite.name }}</span>
-                    <span
-                      v-if="imageSuites.length > 1"
-                      class="image-suite-tab__close"
-                      title="删除该方案"
-                      @click.stop="removeImageSuite(suite.id)"
-                    >×</span>
+              <div
+                class="image-suite-workspace"
+                :class="{ 'is-multi': imageSuites.length > 1 }"
+              >
+                <aside v-if="imageSuites.length > 1" class="image-suite-rail">
+                  <div v-if="imageSuiteMode === 'random'" class="image-suite-rail__toolbar">
+                    <div class="image-suite-filter-group">
+                      <button
+                        type="button"
+                        class="image-suite-filter-btn"
+                        :class="{ 'is-active': imageSuiteFilter === 'all' }"
+                        @click="imageSuiteFilter = 'all'"
+                      >
+                        全部 {{ imageSuites.length }}
+                      </button>
+                      <button
+                        type="button"
+                        class="image-suite-filter-btn"
+                        :class="{ 'is-active': imageSuiteFilter === 'enabled' }"
+                        @click="imageSuiteFilter = 'enabled'"
+                      >
+                        已开 {{ enabledImageSuiteCount }}
+                      </button>
+                      <button
+                        type="button"
+                        class="image-suite-filter-btn"
+                        :class="{ 'is-active': imageSuiteFilter === 'disabled' }"
+                        @click="imageSuiteFilter = 'disabled'"
+                      >
+                        已关 {{ disabledImageSuiteCount }}
+                      </button>
+                    </div>
                   </div>
-                </div>
-                <div v-if="imageSuites.length > 1 && activeImageSuite" class="image-suite-meta-row">
-                  <el-input
-                    v-model="activeImageSuite.name"
-                    size="small"
-                    class="image-suite-name-input"
-                    placeholder="方案名称"
-                  />
-                  <span class="image-suite-hint">
-                    每套独立配置 PSD 模板、套图配置、套图图片序号与附加图片
-                  </span>
-                </div>
-              </div>
+                  <div class="image-suite-list">
+                    <div
+                      v-for="{ suite, index } in filteredImageSuites"
+                      :key="suite.id"
+                      class="image-suite-item"
+                      :class="{
+                        'is-active': suite.id === activeImageSuiteId,
+                        'is-fixed-selected': imageSuiteMode === 'fixed' && suite.id === activeImageSuiteId,
+                        'is-disabled': imageSuiteMode === 'random' && suite.enabled === false,
+                      }"
+                      @click="switchImageSuite(suite.id)"
+                    >
+                      <span
+                        v-if="imageSuiteMode === 'fixed'"
+                        class="image-suite-item__radio"
+                        :class="{ 'is-checked': suite.id === activeImageSuiteId }"
+                      />
+                      <span class="image-suite-item__index">{{ String(index + 1).padStart(2, '0') }}</span>
+                      <div class="image-suite-item__content">
+                        <div class="image-suite-item__name">{{ suite.name }}</div>
+                        <div class="image-suite-item__meta">{{ getSuiteBriefMeta(suite) }}</div>
+                      </div>
+                      <span
+                        v-if="imageSuiteMode === 'fixed' && suite.id === activeImageSuiteId"
+                        class="image-suite-item__fixed-badge"
+                      >
+                        使用中
+                      </span>
+                      <div
+                        v-else-if="imageSuiteMode === 'random'"
+                        class="image-suite-item__switch"
+                        @click.stop
+                      >
+                        <el-switch
+                          v-model="suite.enabled"
+                          size="small"
+                        />
+                      </div>
+                    </div>
+                    <div v-if="filteredImageSuites.length === 0" class="image-suite-list__empty">
+                      暂无符合条件的方案
+                    </div>
+                  </div>
+                </aside>
+                <div class="image-suite-detail">
+                  <div
+                    v-if="imageSuites.length > 1 && activeImageSuite"
+                    class="image-suite-detail__bar"
+                  >
+                    <div class="image-suite-detail__bar-left">
+                      <span class="image-suite-detail__index">
+                        #{{ String(activeImageSuiteIndex + 1).padStart(2, '0') }}
+                      </span>
+                      <el-input
+                        v-model="activeImageSuite.name"
+                        size="small"
+                        class="image-suite-name-input"
+                        placeholder="方案名称"
+                      />
+                    </div>
+                    <div class="image-suite-detail__bar-right">
+                      <span
+                        v-if="imageSuiteMode === 'fixed'"
+                        class="image-suite-fixed-pill"
+                      >
+                        <span class="image-suite-fixed-pill__dot" />
+                        当前使用方案
+                      </span>
+                      <div v-else class="image-suite-toggle">
+                        <el-switch
+                          v-model="activeImageSuite.enabled"
+                          size="small"
+                        />
+                        <span
+                          class="image-suite-toggle__label"
+                          :class="{ 'is-off': activeImageSuite.enabled === false }"
+                        >
+                          {{ activeImageSuite.enabled === false ? '已关闭' : '已开启' }}
+                        </span>
+                      </div>
+                      <div class="image-suite-step-group">
+                        <el-button
+                          size="small"
+                          plain
+                          :disabled="activeImageSuiteIndex <= 0"
+                          title="上一套"
+                          @click="stepImageSuite(-1)"
+                        >
+                          ‹
+                        </el-button>
+                        <el-button
+                          size="small"
+                          plain
+                          :disabled="activeImageSuiteIndex < 0 || activeImageSuiteIndex >= imageSuites.length - 1"
+                          title="下一套"
+                          @click="stepImageSuite(1)"
+                        >
+                          ›
+                        </el-button>
+                      </div>
+                      <el-button size="small" plain @click="addImageSuite(true)">
+                        复制
+                      </el-button>
+                      <el-button
+                        size="small"
+                        text
+                        type="danger"
+                        @click="removeImageSuite(activeImageSuite.id)"
+                      >
+                        删除
+                      </el-button>
+                    </div>
+                  </div>
               <el-form-item
                 :label="t('publishConfig.psdTemplate')"
                 class="publish-config-form-item--stacked"
@@ -2977,6 +3320,38 @@ onMounted(() => {
                               :value="String(variant.variantId)"
                             />
                           </el-select>
+                          <div
+                            v-if="getSlotLayerPreviewTiles(slot).length"
+                            class="slot-layer-preview"
+                          >
+                            <div
+                              v-for="(tile, tIdx) in getSlotLayerPreviewTiles(slot)"
+                              :key="tile.key"
+                              class="slot-layer-preview__card"
+                              @click="openSlotPreviewLightbox(slot, tIdx)"
+                            >
+                              <img
+                                v-if="tile.baseUrl"
+                                :src="tile.baseUrl"
+                                class="slot-layer-preview__base"
+                                loading="lazy"
+                              />
+                              <img
+                                v-for="(ov, oIdx) in tile.overlays"
+                                :key="oIdx"
+                                :src="ov.url"
+                                class="slot-layer-preview__overlay"
+                                :style="ov.style"
+                                loading="lazy"
+                              />
+                              <span
+                                class="slot-layer-preview__badge"
+                                :class="`is-${tile.kind}`"
+                              >
+                                {{ tile.label }}
+                              </span>
+                            </div>
+                          </div>
                           <el-input
                             v-if="slot.presetId !== TEMPLATE_PRESET_RANDOM_VALUE"
                             v-model="slot.configText"
@@ -3112,7 +3487,58 @@ onMounted(() => {
                   </div>
                 </div>
               </el-form-item>
+                </div>
+              </div>
             </section>
+
+            <el-dialog
+              v-model="slotPreviewLightboxVisible"
+              :title="slotPreviewLightboxTiles[slotPreviewLightboxIndex] ? `${slotPreviewLightboxTitle} · ${slotPreviewLightboxTiles[slotPreviewLightboxIndex].label}` : slotPreviewLightboxTitle"
+              width="560px"
+              append-to-body
+              destroy-on-close
+            >
+              <div
+                v-if="slotPreviewLightboxTiles[slotPreviewLightboxIndex]"
+                class="slot-layer-lightbox"
+              >
+                <div class="slot-layer-lightbox__stage">
+                  <img
+                    v-if="slotPreviewLightboxTiles[slotPreviewLightboxIndex].baseUrl"
+                    :src="slotPreviewLightboxTiles[slotPreviewLightboxIndex].baseUrl"
+                    class="slot-layer-preview__base"
+                  />
+                  <img
+                    v-for="(ov, oIdx) in slotPreviewLightboxTiles[slotPreviewLightboxIndex].overlays"
+                    :key="oIdx"
+                    :src="ov.url"
+                    class="slot-layer-preview__overlay"
+                    :style="ov.style"
+                  />
+                </div>
+                <div v-if="slotPreviewLightboxTiles.length > 1" class="slot-layer-lightbox__nav">
+                  <el-button
+                    size="small"
+                    plain
+                    :disabled="slotPreviewLightboxIndex <= 0"
+                    @click="slotPreviewLightboxIndex -= 1"
+                  >
+                    上一张
+                  </el-button>
+                  <span class="slot-layer-lightbox__pager">
+                    {{ slotPreviewLightboxIndex + 1 }} / {{ slotPreviewLightboxTiles.length }}
+                  </span>
+                  <el-button
+                    size="small"
+                    plain
+                    :disabled="slotPreviewLightboxIndex >= slotPreviewLightboxTiles.length - 1"
+                    @click="slotPreviewLightboxIndex += 1"
+                  >
+                    下一张
+                  </el-button>
+                </div>
+              </div>
+            </el-dialog>
 
             <!-- 图案与素材规格配置 -->
             <section class="publish-config-panel publish-config-panel--spec">
@@ -5374,93 +5800,414 @@ onMounted(() => {
   }
 }
 
+.image-suite-header-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.image-suite-count-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--el-border-color-lighter);
+  background: var(--el-fill-color-light);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--el-text-color-secondary);
+
+  :global(html.dark) & {
+    background: rgba(255, 255, 255, 0.05);
+    border-color: rgba(255, 255, 255, 0.1);
+  }
+
+  &.is-fixed {
+    color: var(--el-color-primary);
+    border-color: color-mix(in srgb, var(--el-color-primary) 35%, transparent);
+    background: color-mix(in srgb, var(--el-color-primary) 10%, transparent);
+    font-weight: 500;
+  }
+
+  &.is-warning {
+    color: var(--el-color-danger);
+    border-color: color-mix(in srgb, var(--el-color-danger) 35%, transparent);
+    background: color-mix(in srgb, var(--el-color-danger) 10%, transparent);
+  }
+}
+
 .image-suite-header-actions {
   display: flex;
   align-items: center;
   gap: 6px;
+  flex-wrap: wrap;
 }
 
 .image-suite-mode-select {
-  width: 148px;
+  width: 146px;
 }
 
-.image-suite-switcher {
+.image-suite-workspace {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-bottom: 12px;
-  padding: 8px 10px;
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 6px;
-  background: var(--el-fill-color-lighter);
+  width: 100%;
 
-  :global(html.dark) & {
-    background: rgba(255, 255, 255, 0.03);
-    border-color: rgba(255, 255, 255, 0.1);
+  &.is-multi {
+    border: 1px solid var(--el-border-color-lighter);
+    border-radius: 9px;
+    background: var(--el-bg-color);
+    overflow: hidden;
+
+    :global(html.dark) & {
+      background: #141417;
+      border-color: rgba(255, 255, 255, 0.1);
+    }
   }
 }
 
-.image-suite-tabs {
+.image-suite-rail {
+  width: 272px;
+  flex-shrink: 0;
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.image-suite-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  border: 1px solid var(--el-border-color);
-  border-radius: 4px;
-  background: var(--el-bg-color);
-  font-size: 12px;
-  color: var(--el-text-color-regular);
-  cursor: pointer;
-  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+  flex-direction: column;
+  border-right: 1px solid var(--el-border-color-lighter);
+  background: var(--el-fill-color-extra-light);
 
   :global(html.dark) & {
-    background: rgba(255, 255, 255, 0.06);
-    border-color: rgba(255, 255, 255, 0.14);
+    background: #18181c;
+    border-right-color: rgba(255, 255, 255, 0.09);
+  }
+
+  &__toolbar {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px;
+    border-bottom: 1px solid var(--el-border-color-lighter);
+
+    :global(html.dark) & {
+      border-bottom-color: rgba(255, 255, 255, 0.08);
+    }
+  }
+}
+
+.image-suite-filter-group {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2px;
+  padding: 2px;
+  border-radius: 6px;
+  background: var(--el-fill-color-light);
+
+  :global(html.dark) & {
+    background: rgba(255, 255, 255, 0.05);
+  }
+}
+
+.image-suite-filter-btn {
+  height: 24px;
+  padding: 0 4px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--el-text-color-secondary);
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+
+  &:hover {
+    color: var(--el-text-color-primary);
   }
 
   &.is-active {
-    border-color: color-mix(in srgb, var(--el-color-primary) 55%, transparent);
-    color: var(--el-color-primary);
-    background: color-mix(in srgb, var(--el-color-primary) 12%, transparent);
+    background: var(--el-bg-color);
+    color: var(--el-text-color-primary);
     font-weight: 500;
 
     :global(html.dark) & {
-      background: color-mix(in srgb, var(--el-color-primary) 20%, transparent);
-      border-color: color-mix(in srgb, var(--el-color-primary) 50%, transparent);
-      color: var(--el-color-primary-light-3);
-    }
-  }
-
-  &__close {
-    font-size: 14px;
-    line-height: 1;
-    color: var(--el-text-color-placeholder);
-    &:hover {
-      color: var(--el-color-danger);
+      background: rgba(255, 255, 255, 0.1);
     }
   }
 }
 
-.image-suite-meta-row {
+.image-suite-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 620px;
+  overflow-y: auto;
+
+  &__empty {
+    padding: 24px 12px;
+    text-align: center;
+    font-size: 12px;
+    color: var(--el-text-color-placeholder);
+  }
+}
+
+.image-suite-item {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
+  gap: 8px;
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--el-border-color-extra-light);
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+
+  :global(html.dark) & {
+    border-bottom-color: rgba(255, 255, 255, 0.05);
+  }
+
+  &:hover {
+    background: var(--el-fill-color-light);
+
+    :global(html.dark) & {
+      background: rgba(255, 255, 255, 0.04);
+    }
+  }
+
+  &.is-active {
+    background: color-mix(in srgb, var(--el-color-primary) 9%, transparent);
+
+    &::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background: var(--el-color-primary);
+    }
+
+    .image-suite-item__name {
+      color: var(--el-color-primary);
+      font-weight: 500;
+    }
+
+    :global(html.dark) & {
+      background: color-mix(in srgb, var(--el-color-primary) 16%, transparent);
+
+      .image-suite-item__name {
+        color: var(--el-color-primary-light-3);
+      }
+    }
+  }
+
+  &.is-fixed-selected {
+    background: color-mix(in srgb, var(--el-color-primary) 13%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--el-color-primary) 40%, transparent);
+
+    &::before {
+      width: 3px;
+    }
+
+    :global(html.dark) & {
+      background: color-mix(in srgb, var(--el-color-primary) 22%, transparent);
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--el-color-primary) 50%, transparent);
+    }
+  }
+
+  &.is-disabled {
+    .image-suite-item__index,
+    .image-suite-item__content {
+      opacity: 0.48;
+    }
+  }
+
+  &__radio {
+    width: 13px;
+    height: 13px;
+    border-radius: 50%;
+    border: 1.5px solid var(--el-border-color-darker);
+    flex-shrink: 0;
+    position: relative;
+    transition: border-color 0.12s ease, background-color 0.12s ease;
+
+    &.is-checked {
+      border-color: var(--el-color-primary);
+      background: var(--el-color-primary);
+
+      &::after {
+        content: '';
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: 5px;
+        height: 5px;
+        border-radius: 50%;
+        background: #ffffff;
+        transform: translate(-50%, -50%);
+      }
+    }
+  }
+
+  &__fixed-badge {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    height: 20px;
+    padding: 0 7px;
+    border-radius: 5px;
+    background: var(--el-color-primary);
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1;
+  }
+
+  &__index {
+    font-size: 11px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-variant-numeric: tabular-nums;
+    color: var(--el-text-color-placeholder);
+    flex-shrink: 0;
+  }
+
+  &__content {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  &__name {
+    font-size: 12.5px;
+    line-height: 1.35;
+    color: var(--el-text-color-primary);
+    word-break: break-word;
+  }
+
+  &__meta {
+    font-size: 11px;
+    line-height: 1.25;
+    color: var(--el-text-color-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  &__switch {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+  }
+}
+
+.image-suite-detail {
+  flex: 1;
+  min-width: 0;
+
+  .image-suite-workspace.is-multi & {
+    padding: 12px 14px;
+  }
+
+  &__bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--el-border-color-lighter);
+
+    :global(html.dark) & {
+      border-bottom-color: rgba(255, 255, 255, 0.08);
+    }
+  }
+
+  &__bar-left {
+    flex: 1;
+    min-width: 180px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  &__bar-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  &__index {
+    font-size: 12px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-weight: 600;
+    color: var(--el-text-color-secondary);
+    flex-shrink: 0;
+  }
 }
 
 .image-suite-name-input {
-  width: 180px;
+  flex: 1;
+  max-width: 300px;
 }
 
-.image-suite-hint {
+.image-suite-step-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+
+  :deep(.el-button) {
+    padding: 0 7px;
+    margin-left: 0;
+  }
+}
+
+.image-suite-fixed-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--el-color-primary) 35%, transparent);
+  background: color-mix(in srgb, var(--el-color-primary) 10%, transparent);
+  color: var(--el-color-primary);
   font-size: 12px;
-  color: var(--el-text-color-secondary);
+  font-weight: 500;
+
+  &__dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--el-color-primary);
+  }
+}
+
+.image-suite-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+
+  &__label {
+    font-size: 12px;
+    color: var(--el-text-color-regular);
+
+    &.is-off {
+      color: var(--el-text-color-placeholder);
+    }
+  }
+}
+
+@media (max-width: 960px) {
+  .image-suite-workspace.is-multi {
+    flex-direction: column;
+  }
+
+  .image-suite-rail {
+    width: 100%;
+    border-right: none;
+    border-bottom: 1px solid var(--el-border-color-lighter);
+  }
+
+  .image-suite-list {
+    max-height: 220px;
+  }
 }
 
 .template-slot-list {
@@ -5580,6 +6327,100 @@ onMounted(() => {
   &__textarea :deep(textarea) {
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     font-size: 12px;
+  }
+}
+
+.slot-layer-preview {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+
+  &__card {
+    position: relative;
+    width: 108px;
+    height: 108px;
+    border-radius: 6px;
+    overflow: hidden;
+    border: 1px solid var(--el-border-color-lighter);
+    background: var(--el-fill-color-light);
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: border-color 0.12s ease;
+
+    :global(html.dark) & {
+      background: #1c1c21;
+      border-color: rgba(255, 255, 255, 0.1);
+    }
+
+    &:hover {
+      border-color: var(--el-color-primary);
+    }
+  }
+
+  &__base {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  &__overlay {
+    position: absolute;
+    height: auto;
+    pointer-events: none;
+    display: block;
+  }
+
+  &__badge {
+    position: absolute;
+    left: 4px;
+    top: 4px;
+    display: inline-flex;
+    align-items: center;
+    height: 17px;
+    padding: 0 5px;
+    border-radius: 4px;
+    background: rgba(15, 17, 21, 0.68);
+    color: #ffffff;
+    font-size: 10.5px;
+    font-weight: 500;
+    line-height: 1;
+
+    &.is-background {
+      background: rgba(16, 185, 129, 0.82);
+    }
+  }
+}
+
+.slot-layer-lightbox {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+
+  &__stage {
+    position: relative;
+    width: 100%;
+    max-width: 500px;
+    aspect-ratio: 1 / 1;
+    border-radius: 8px;
+    overflow: hidden;
+    border: 1px solid var(--el-border-color-lighter);
+    background: var(--el-fill-color-light);
+  }
+
+  &__nav {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  &__pager {
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    color: var(--el-text-color-secondary);
   }
 }
 

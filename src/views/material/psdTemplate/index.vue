@@ -839,53 +839,21 @@
               </section>
             </div>
 
-            <!-- 右栏：预定义配置方案 + 全高 JSON 编辑器 -->
+            <!-- 右栏：全高工作区（预定义配置方案 / 配置内容 / PSD信息） -->
             <div class="psd-pane psd-pane--right">
-              <!-- 预定义配置方案 -->
-              <section class="psd-pane-section psd-pane-section--variants">
-                <div class="psd-pane-section__head">
-                  <span class="psd-pane-section__title">
-                    预定义配置方案
-                    <span class="variant-count-badge">{{ (form.configVariants || []).length }}</span>
-                  </span>
-                  <div class="psd-pane-section__actions">
-                    <el-button size="small" text type="primary" @click="openAddVariantDialog">
-                      + 新增方案
-                    </el-button>
-                  </div>
-                </div>
-
-                <div v-if="!(form.configVariants && form.configVariants.length)" class="variant-empty-hint">
-                  暂无预设方案
-                </div>
-                <div v-else class="variant-list">
-                  <div
-                    v-for="(variant, vIdx) in form.configVariants"
-                    :key="variant.variantId || vIdx"
-                    class="variant-row"
-                  >
-                    <div class="variant-row__main">
-                      <span class="variant-row__name">{{ variant.name || '未命名方案' }}</span>
-                      <span class="variant-row__meta">
-                        {{ getVariantOverlayCount(variant) }} 个装饰图
-                      </span>
-                      <span v-if="variant.description" class="variant-row__desc">
-                        {{ variant.description }}
-                      </span>
-                    </div>
-                    <div class="variant-row__actions">
-                      <el-button size="small" text type="primary" @click="openEditVariantDialog(Number(vIdx))">编辑</el-button>
-                      <el-button size="small" text @click="duplicateVariant(Number(vIdx))">复制</el-button>
-                      <el-button size="small" text type="danger" @click="removeVariant(Number(vIdx))">删除</el-button>
-                    </div>
-                  </div>
-                </div>
-              </section>
-
-              <!-- JSON 配置（撑满右栏剩余全部高度） -->
               <section class="psd-pane-section psd-pane-section--code">
                 <div class="psd-code-bar">
                   <div class="psd-code-tabs" role="tablist">
+                    <button
+                      type="button"
+                      role="tab"
+                      class="psd-code-tab"
+                      :class="{ 'is-active': activeJsonTab === 'variants' }"
+                      @click="activeJsonTab = 'variants'"
+                    >
+                      预定义配置方案
+                      <span class="variant-count-badge">{{ (form.configVariants || []).length }}</span>
+                    </button>
                     <button
                       type="button"
                       role="tab"
@@ -905,17 +873,138 @@
                       {{ t('psdTemplate.psdInfo') }}
                     </button>
                   </div>
-                  <el-button
-                    size="small"
-                    text
-                    type="primary"
-                    @click="psdTemplateConfigGuideVisible = true"
-                  >
-                    配置教程
-                  </el-button>
+
+                  <div class="psd-code-bar__actions">
+                    <template v-if="activeJsonTab === 'variants'">
+                      <el-input
+                        v-if="(form.configVariants || []).length > 6"
+                        v-model="variantSearchQuery"
+                        size="small"
+                        clearable
+                        placeholder="筛选方案"
+                        class="variant-search-input"
+                      />
+                      <el-button
+                        v-if="(form.configVariants || []).length > 0"
+                        size="small"
+                        text
+                        type="danger"
+                        @click="clearAllVariants"
+                      >
+                        清空
+                      </el-button>
+                      <el-button size="small" type="primary" plain @click="openAddVariantDialog">
+                        + 新增方案
+                      </el-button>
+                    </template>
+                    <el-button
+                      v-else
+                      size="small"
+                      text
+                      type="primary"
+                      @click="psdTemplateConfigGuideVisible = true"
+                    >
+                      配置教程
+                    </el-button>
+                  </div>
                 </div>
 
                 <div class="psd-code-body">
+                  <!-- 全高预定义配置方案工作区 -->
+                  <div v-show="activeJsonTab === 'variants'" class="psd-variants-panel">
+                    <div
+                      v-if="!(form.configVariants && form.configVariants.length)"
+                      class="variant-empty-state"
+                    >
+                      <span class="variant-empty-state__text">暂无预定义配置方案</span>
+                      <el-button size="small" type="primary" plain @click="openAddVariantDialog">
+                        + 新增方案
+                      </el-button>
+                    </div>
+                    <div v-else-if="!filteredConfigVariants.length" class="variant-empty-state">
+                      <span class="variant-empty-state__text">没有匹配的方案</span>
+                    </div>
+                    <div v-else class="variant-grid">
+                      <div
+                        v-for="item in filteredConfigVariants"
+                        :key="item.variant.variantId || item.index"
+                        class="variant-card"
+                        @click="openEditVariantDialog(item.index)"
+                      >
+                        <div class="variant-card__head">
+                          <div class="variant-card__title-wrap">
+                            <span class="variant-card__index">
+                              #{{ String(item.index + 1).padStart(2, '0') }}
+                            </span>
+                            <span class="variant-card__name">
+                              {{ item.variant.name || '未命名方案' }}
+                            </span>
+                          </div>
+                          <div class="variant-card__actions" @click.stop>
+                            <el-button
+                              size="small"
+                              text
+                              type="primary"
+                              @click="openEditVariantDialog(item.index)"
+                            >
+                              编辑
+                            </el-button>
+                            <el-button size="small" text @click="duplicateVariant(item.index)">
+                              复制
+                            </el-button>
+                            <el-button
+                              size="small"
+                              text
+                              type="danger"
+                              @click="removeVariant(item.index)"
+                            >
+                              删除
+                            </el-button>
+                          </div>
+                        </div>
+
+                        <div
+                          v-if="getVariantPreviewItems(item.variant).length"
+                          class="variant-card__thumbs"
+                        >
+                          <div
+                            v-for="(thumb, tIdx) in getVariantPreviewItems(item.variant).slice(0, 4)"
+                            :key="`${thumb.url}_${tIdx}`"
+                            class="variant-thumb"
+                          >
+                            <img
+                              :src="getPreviewImageUrl(thumb.url, { width: 120, height: 120, quality: 80, format: 'webp' })"
+                              class="variant-thumb__img"
+                              loading="lazy"
+                            />
+                            <span class="variant-thumb__badge">{{ thumb.badge }}</span>
+                          </div>
+                          <span
+                            v-if="getVariantPreviewItems(item.variant).length > 4"
+                            class="variant-thumb-more"
+                          >
+                            +{{ getVariantPreviewItems(item.variant).length - 4 }}
+                          </span>
+                        </div>
+
+                        <div class="variant-card__foot">
+                          <span class="variant-card__chip">
+                            {{ getVariantOverlayCount(item.variant) }} 个装饰图
+                          </span>
+                          <span
+                            v-if="getVariantArtboardSummary(item.variant)"
+                            class="variant-card__chip"
+                          >
+                            {{ getVariantArtboardSummary(item.variant) }}
+                          </span>
+                          <span v-if="item.variant.description" class="variant-card__desc">
+                            {{ item.variant.description }}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
                   <el-form-item
                     v-show="activeJsonTab === 'config'"
                     prop="psdTemplateConfig"
@@ -1474,7 +1563,8 @@ const formRef = ref();
 const dialogTitle = ref("");
 const dialogVisible = ref(false);
 const isEdit = ref(true);
-const activeJsonTab = ref<"config" | "fileInfo">("config");
+const activeJsonTab = ref<"variants" | "config" | "fileInfo">("variants");
+const variantSearchQuery = ref("");
 
 const { copy } = useClipboard();
 async function copyId(id: string) {
@@ -1977,7 +2067,8 @@ function applyRowToForm(row: any) {
 
 async function handleEdit(row) {
   isEdit.value = true;
-  activeJsonTab.value = "config";
+  activeJsonTab.value = "variants";
+  variantSearchQuery.value = "";
   dialogVisible.value = true;
   dialogTitle.value = row?.name || t('common.edit');
   // 先用行内数据立即打开，再拉取完整数据（列表为 lite 数据，缺 psdTemplateConfig/psdFileInfo/描述等字段）
@@ -2020,6 +2111,19 @@ const variantEditorTitle = ref("新增配置方案");
 const editingVariantIndex = ref<number>(-1);
 const editingVariantDraft = ref<PsdConfigVariantDraft | null>(null);
 
+const filteredConfigVariants = computed(() => {
+  const list = Array.isArray(form.value.configVariants) ? form.value.configVariants : [];
+  const keyword = variantSearchQuery.value.trim().toLowerCase();
+  return list
+    .map((variant: any, index: number) => ({ variant, index }))
+    .filter(({ variant }) => {
+      if (!keyword) return true;
+      const name = String(variant?.name || "").toLowerCase();
+      const desc = String(variant?.description || "").toLowerCase();
+      return name.includes(keyword) || desc.includes(keyword);
+    });
+});
+
 function getVariantOverlayCount(variant: any): number {
   const overlays = variant?.config?.overlays;
   if (!Array.isArray(overlays)) return 0;
@@ -2029,6 +2133,77 @@ function getVariantOverlayCount(variant: any): number {
     }
     return sum + 1;
   }, 0);
+}
+
+function getVariantPreviewItems(variant: any): Array<{ url: string; badge: string }> {
+  const cfg = variant?.config;
+  if (!cfg || typeof cfg !== "object") return [];
+  const items: Array<{ url: string; badge: string }> = [];
+  const seen = new Set<string>();
+  const pushItem = (rawUrl: unknown, badge: string) => {
+    const url = String(rawUrl || "").trim();
+    if (!url || !/^https?:\/\//i.test(url)) return;
+    const key = `${badge}::${url}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    items.push({ url, badge });
+  };
+  if (Array.isArray(cfg.overlays)) {
+    for (const ov of cfg.overlays) {
+      if (!ov || typeof ov !== "object") continue;
+      const ab = ov.artboard !== undefined && ov.artboard !== null && String(ov.artboard).trim() !== ""
+        ? `画板${ov.artboard}`
+        : "装饰";
+      if (Array.isArray(ov.images)) {
+        for (const img of ov.images) {
+          if (img && typeof img === "object") {
+            pushItem(img.image_path || img.url || img.imageUrl, ab);
+          }
+        }
+      } else {
+        pushItem(ov.image_path || ov.url || ov.imageUrl, ab);
+      }
+    }
+  }
+  if (Array.isArray(cfg.smart_objects)) {
+    for (const so of cfg.smart_objects) {
+      if (!so || typeof so !== "object") continue;
+      const label = String(so.smart_object_name || "背景").slice(0, 6);
+      pushItem(so.fixed_image_url || so.background_image_path, label);
+    }
+  }
+  return items;
+}
+
+function getVariantArtboardSummary(variant: any): string {
+  const overlays = variant?.config?.overlays;
+  if (!Array.isArray(overlays) || !overlays.length) return "";
+  const boards = Array.from(
+    new Set(
+      overlays
+        .map((ov: any) => (ov && ov.artboard !== undefined && ov.artboard !== null ? String(ov.artboard).trim() : ""))
+        .filter(Boolean),
+    ),
+  );
+  if (!boards.length) return "";
+  if (boards.length <= 3) return `画板 ${boards.join(", ")}`;
+  return `画板 ${boards.slice(0, 2).join(", ")} 等 ${boards.length} 个`;
+}
+
+async function clearAllVariants() {
+  const count = Array.isArray(form.value.configVariants) ? form.value.configVariants.length : 0;
+  if (!count) return;
+  try {
+    await ElMessageBox.confirm(`确认清空当前全部 ${count} 个预定义配置方案吗？保存后生效。`, "清空确认", {
+      confirmButtonText: "确认清空",
+      cancelButtonText: "取消",
+      type: "warning",
+    });
+    form.value.configVariants = [];
+    variantSearchQuery.value = "";
+  } catch {
+    // cancel
+  }
 }
 
 function openAddVariantDialog() {
@@ -2140,7 +2315,8 @@ const rules = {
 
 const dialogClose = () => {
   dialogVisible.value = false;
-  activeJsonTab.value = "config";
+  activeJsonTab.value = "variants";
+  variantSearchQuery.value = "";
   psdTemplateConfigGuideVisible.value = false;
   resetSelectedFileState();
   resetThumbnailLocalState();
@@ -3333,7 +3509,7 @@ function handleCutoutModesChange(values: string[]) {
   height: 100%;
   width: 100%;
   display: grid;
-  grid-template-columns: minmax(460px, 0.92fr) minmax(0, 1.08fr);
+  grid-template-columns: minmax(420px, 0.78fr) minmax(0, 1.22fr);
 }
 
 .psd-pane {
@@ -3359,13 +3535,6 @@ function handleCutoutModesChange(values: string[]) {
 
   &--last {
     border-bottom: 0;
-  }
-
-  &--variants {
-    flex-shrink: 0;
-    max-height: 36%;
-    overflow-y: auto;
-    border-bottom: 1px solid var(--el-border-color-lighter);
   }
 
   &--code {
@@ -3463,10 +3632,22 @@ function handleCutoutModesChange(values: string[]) {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  height: 38px;
+  height: 44px;
   padding: 0 16px 0 20px;
-  border-bottom: 1px solid var(--el-border-color-extra-light);
+  border-bottom: 1px solid var(--el-border-color-lighter);
+  background: var(--el-bg-color);
   flex-shrink: 0;
+}
+
+.psd-code-bar__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.variant-search-input {
+  width: 160px !important;
 }
 
 .psd-code-tabs {
@@ -3728,60 +3909,173 @@ function handleCutoutModesChange(values: string[]) {
   padding: 4px 0;
 }
 
-.variant-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+.psd-variants-panel {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 20px;
+  background: var(--el-fill-color-extra-light);
 }
 
-.variant-row {
+.variant-empty-state {
+  height: 100%;
+  min-height: 220px;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
   gap: 10px;
-  padding: 6px 10px;
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 6px;
-  background: var(--el-fill-color-blank);
+  border: 1px dashed var(--el-border-color);
+  border-radius: 9px;
+  background: var(--el-bg-color);
 
-  &__main {
+  &__text {
+    font-size: 13px;
+    color: var(--el-text-color-secondary);
+  }
+}
+
+.variant-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 10px;
+}
+
+.variant-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 9px;
+  background: var(--el-bg-color);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+
+  &:hover {
+    border-color: var(--el-color-primary-light-5);
+  }
+
+  &__head {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
+    justify-content: space-between;
     gap: 8px;
+  }
+
+  &__title-wrap {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
     min-width: 0;
     flex: 1;
   }
 
-  &__name {
-    font-size: 12px;
-    font-weight: 500;
-    color: var(--el-text-color-primary);
-    white-space: nowrap;
+  &__index {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 11px;
+    color: var(--el-text-color-placeholder);
+    flex-shrink: 0;
   }
 
-  &__meta {
+  &__name {
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.4;
+    color: var(--el-text-color-primary);
+    word-break: break-word;
+  }
+
+  &__actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    flex-shrink: 0;
+    margin: -4px -6px 0 0;
+  }
+
+  &__thumbs {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  &__foot {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  &__chip {
     font-size: 11px;
+    line-height: 1.4;
     color: var(--el-text-color-secondary);
     background: var(--el-fill-color-light);
-    padding: 1px 6px;
-    border-radius: 4px;
+    padding: 2px 7px;
+    border-radius: 6px;
     white-space: nowrap;
   }
 
   &__desc {
     font-size: 12px;
+    line-height: 1.4;
     color: var(--el-text-color-secondary);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    max-width: 100%;
+  }
+}
+
+.variant-thumb {
+  position: relative;
+  width: 52px;
+  height: 52px;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid var(--el-border-color-lighter);
+  background-color: var(--el-fill-color-light);
+  background-image:
+    linear-gradient(45deg, rgba(148, 163, 184, 0.16) 25%, transparent 25%),
+    linear-gradient(-45deg, rgba(148, 163, 184, 0.16) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgba(148, 163, 184, 0.16) 75%),
+    linear-gradient(-45deg, transparent 75%, rgba(148, 163, 184, 0.16) 75%);
+  background-size: 10px 10px;
+  background-position: 0 0, 0 5px, 5px -5px, -5px 0;
+  flex-shrink: 0;
+
+  &__img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
   }
 
-  &__actions {
-    display: flex;
-    align-items: center;
-    gap: 2px;
-    flex-shrink: 0;
+  &__badge {
+    position: absolute;
+    left: 2px;
+    bottom: 2px;
+    padding: 0 4px;
+    border-radius: 3px;
+    background: rgba(15, 23, 42, 0.72);
+    color: #fff;
+    font-size: 9px;
+    line-height: 14px;
   }
+}
+
+.variant-thumb-more {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 52px;
+  border-radius: 6px;
+  border: 1px dashed var(--el-border-color);
+  font-size: 11px;
+  color: var(--el-text-color-secondary);
 }
 
 .psd-template-form {

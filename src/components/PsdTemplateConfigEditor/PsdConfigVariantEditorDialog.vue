@@ -2,7 +2,7 @@
   <el-dialog
     :model-value="modelValue"
     :title="dialogTitle"
-    width="1080px"
+    width="min(1280px, 94vw)"
     destroy-on-close
     append-to-body
     class="psd-variant-dialog"
