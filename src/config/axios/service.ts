@@ -174,7 +174,12 @@ const getResponseErrorMessage = (error: AxiosError): string => {
     .filter(Boolean);
 
   if (parts.length) {
-    return status ? `请求失败 ${status}: ${parts.join("; ")}` : parts.join("; ");
+    const text = parts.join("; ");
+    // 4xx 多为业务校验错误（如“请先删除子文件夹”），后端 message 本身就是给用户看的提示，直接展示
+    if (status && status >= 400 && status < 500) {
+      return text;
+    }
+    return status ? `请求失败 ${status}: ${text}` : text;
   }
 
   return "";
