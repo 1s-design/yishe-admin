@@ -100,6 +100,37 @@
                   </el-select>
                 </el-form-item>
               </el-col>
+              <el-col :xs="24" :sm="12" :md="8" :lg="5">
+                <el-form-item :label="t('psdTemplate.printRatio')">
+                  <div style="display: flex; gap: 6px; width: 100%">
+                    <el-input
+                      v-model="queryParams.printRatio"
+                      size="small"
+                      type="number"
+                      step="0.01"
+                      min="0.01"
+                      clearable
+                      style="flex: 1; min-width: 0"
+                      :placeholder="t('psdTemplate.printRatioPlaceholder')"
+                      @keyup.enter="getList"
+                      @clear="getList"
+                    />
+                    <el-select
+                      v-model="queryParams.printRatioTolerancePercent"
+                      size="small"
+                      style="width: 82px; flex-shrink: 0"
+                      @change="handlePrintRatioToleranceChange"
+                    >
+                      <el-option
+                        v-for="opt in printRatioToleranceOptions"
+                        :key="opt.value"
+                        :label="opt.label"
+                        :value="opt.value"
+                      />
+                    </el-select>
+                  </div>
+                </el-form-item>
+              </el-col>
             </el-row>
             <div class="list-page-search-form__actions">
               <el-button
@@ -426,6 +457,13 @@
                     </div>
                   </template>
 
+                  <template #printRatioSlot="{ row }">
+                    <span v-if="formatPrintRatio(row.printRatio)" class="font-mono text-xs">
+                      {{ formatPrintRatio(row.printRatio) }}
+                    </span>
+                    <span v-else class="text-gray-400 text-xs">-</span>
+                  </template>
+
                   <template #pathStatusSlot="{ row }">
                     <el-tag v-if="row.url && row.windowsLocalPath" type="success" size="small"
                       >{{ t('psdTemplate.remoteAndLocal') }}</el-tag
@@ -653,6 +691,20 @@
                           :value="item.value"
                         />
                       </el-select>
+                    </el-form-item>
+
+                    <el-form-item :label="t('psdTemplate.printRatio')" prop="printRatio">
+                      <el-input-number
+                        v-model="form.printRatio"
+                        :min="0.01"
+                        :max="100"
+                        :step="0.05"
+                        :precision="3"
+                        :controls="false"
+                        :value-on-clear="null"
+                        :placeholder="t('psdTemplate.printRatioPlaceholder')"
+                        style="width: 100%"
+                      />
                     </el-form-item>
                   </div>
 
@@ -885,6 +937,14 @@
                         class="variant-search-input"
                       />
                       <el-button
+                        v-if="primaryFormThumbnail && (form.configVariants || []).length > 0"
+                        size="small"
+                        :type="variantBlendOriginal ? 'primary' : 'default'"
+                        @click="variantBlendOriginal = !variantBlendOriginal"
+                      >
+                        叠看原图
+                      </el-button>
+                      <el-button
                         v-if="(form.configVariants || []).length > 0"
                         size="small"
                         text
@@ -931,8 +991,70 @@
                         class="variant-card"
                         @click="openEditVariantDialog(item.index)"
                       >
-                        <div class="variant-card__head">
-                          <div class="variant-card__title-wrap">
+                        <!-- 顶部满幅 1:1 画板合成预览区（背景与描述图直接叠合在同一画板中） -->
+                        <div
+                          class="variant-card__stage"
+                          :class="[
+                            getVariantCompositeTiles(item.variant).length <= 1
+                              ? 'variant-card__stage--single'
+                              : getVariantCompositeTiles(item.variant).length === 2
+                                ? 'variant-card__stage--two'
+                                : 'variant-card__stage--mosaic',
+                          ]"
+                          title="点击查看大图合成预览"
+                          @click.stop="openVariantCompositeLightbox(item.index, 0)"
+                        >
+                          <template v-if="getVariantCompositeTiles(item.variant).length">
+                            <div
+                              v-for="(tile, tIdx) in getVariantCompositeTiles(item.variant).slice(0, 4)"
+                              :key="`${tile.key}_${tIdx}`"
+                              class="variant-thumb"
+                              @click.stop="openVariantCompositeLightbox(item.index, tIdx)"
+                            >
+                              <img
+                                v-if="tile.backdropUrl"
+                                :src="getPreviewImageUrl(tile.backdropUrl, { width: 520, height: 520, quality: 88, format: 'webp' })"
+                                class="variant-thumb__backdrop"
+                                :style="{
+                                  objectFit: tile.backdropFit,
+                                  opacity: variantBlendOriginal && tile.templateThumbUrl ? variantBlendBgOpacity / 100 : 1,
+                                }"
+                                loading="lazy"
+                              />
+                              <img
+                                v-if="variantBlendOriginal && tile.templateThumbUrl"
+                                :src="getPreviewImageUrl(tile.templateThumbUrl, { width: 520, height: 520, quality: 85, format: 'webp' })"
+                                class="variant-thumb__template"
+                                :style="{ opacity: tile.backdropUrl ? variantBlendOrigOpacity / 100 : 1 }"
+                                loading="lazy"
+                              />
+                              <div
+                                v-for="(ov, oIdx) in tile.overlays"
+                                :key="`${ov.url}_${oIdx}`"
+                                class="variant-thumb__overlay"
+                                :style="ov.boxStyle"
+                              >
+                                <img
+                                  :src="getPreviewImageUrl(ov.url, { width: 520, height: 520, quality: 92 })"
+                                  class="variant-thumb__overlay-img"
+                                  loading="lazy"
+                                />
+                              </div>
+                              <span class="variant-thumb__badge">{{ tile.badge }}</span>
+                            </div>
+                            <span
+                              v-if="getVariantCompositeTiles(item.variant).length > 4"
+                              class="variant-stage-more"
+                            >
+                              +{{ getVariantCompositeTiles(item.variant).length - 4 }}
+                            </span>
+                          </template>
+                          <div v-else class="variant-stage-empty">无预览图</div>
+                        </div>
+
+                        <!-- 底部紧凑信息与操作栏 -->
+                        <div class="variant-card__body">
+                          <div class="variant-card__title-wrap" :title="item.variant.name || '未命名方案'">
                             <span class="variant-card__index">
                               #{{ String(item.index + 1).padStart(2, '0') }}
                             </span>
@@ -940,66 +1062,41 @@
                               {{ item.variant.name || '未命名方案' }}
                             </span>
                           </div>
-                          <div class="variant-card__actions" @click.stop>
-                            <el-button
-                              size="small"
-                              text
-                              type="primary"
-                              @click="openEditVariantDialog(item.index)"
-                            >
-                              编辑
-                            </el-button>
-                            <el-button size="small" text @click="duplicateVariant(item.index)">
-                              复制
-                            </el-button>
-                            <el-button
-                              size="small"
-                              text
-                              type="danger"
-                              @click="removeVariant(item.index)"
-                            >
-                              删除
-                            </el-button>
-                          </div>
-                        </div>
 
-                        <div
-                          v-if="getVariantPreviewItems(item.variant).length"
-                          class="variant-card__thumbs"
-                        >
-                          <div
-                            v-for="(thumb, tIdx) in getVariantPreviewItems(item.variant).slice(0, 4)"
-                            :key="`${thumb.url}_${tIdx}`"
-                            class="variant-thumb"
-                          >
-                            <img
-                              :src="getPreviewImageUrl(thumb.url, { width: 120, height: 120, quality: 80, format: 'webp' })"
-                              class="variant-thumb__img"
-                              loading="lazy"
-                            />
-                            <span class="variant-thumb__badge">{{ thumb.badge }}</span>
+                          <div class="variant-card__foot">
+                            <div class="variant-card__meta">
+                              <span class="variant-card__chip">
+                                {{ getVariantOverlayCount(item.variant) }} 装饰
+                              </span>
+                              <span
+                                v-if="getVariantArtboardSummary(item.variant)"
+                                class="variant-card__chip"
+                              >
+                                {{ getVariantArtboardSummary(item.variant) }}
+                              </span>
+                            </div>
+                            <div class="variant-card__actions" @click.stop>
+                              <el-button
+                                size="small"
+                                text
+                                type="primary"
+                                @click="openEditVariantDialog(item.index)"
+                              >
+                                编辑
+                              </el-button>
+                              <el-button size="small" text @click="duplicateVariant(item.index)">
+                                复制
+                              </el-button>
+                              <el-button
+                                size="small"
+                                text
+                                type="danger"
+                                @click="removeVariant(item.index)"
+                              >
+                                删除
+                              </el-button>
+                            </div>
                           </div>
-                          <span
-                            v-if="getVariantPreviewItems(item.variant).length > 4"
-                            class="variant-thumb-more"
-                          >
-                            +{{ getVariantPreviewItems(item.variant).length - 4 }}
-                          </span>
-                        </div>
-
-                        <div class="variant-card__foot">
-                          <span class="variant-card__chip">
-                            {{ getVariantOverlayCount(item.variant) }} 个装饰图
-                          </span>
-                          <span
-                            v-if="getVariantArtboardSummary(item.variant)"
-                            class="variant-card__chip"
-                          >
-                            {{ getVariantArtboardSummary(item.variant) }}
-                          </span>
-                          <span v-if="item.variant.description" class="variant-card__desc">
-                            {{ item.variant.description }}
-                          </span>
                         </div>
                       </div>
                     </div>
@@ -1275,6 +1372,175 @@
       :template-file-info="form.psdFileInfo"
       @confirm="handleVariantEditorConfirm"
     />
+
+    <!-- 预定义方案合成大图预览弹窗（背景 + 描述图同画板直出预览） -->
+    <el-dialog
+      v-model="variantLightboxVisible"
+      width="min(760px, 92vw)"
+      align-center
+      append-to-body
+      destroy-on-close
+      class="variant-lightbox-dialog"
+    >
+      <template #header>
+        <div class="variant-lightbox__header">
+          <div class="variant-lightbox__title-wrap">
+            <span class="variant-lightbox__index">
+              #{{ String(variantLightboxIndex + 1).padStart(2, '0') }}
+            </span>
+            <span class="variant-lightbox__title">
+              {{ currentLightboxVariant?.name || '方案预览' }}
+            </span>
+          </div>
+          <div class="variant-lightbox__modes">
+            <div class="variant-lightbox__seg">
+              <button
+                type="button"
+                class="variant-lightbox__seg-btn"
+                :class="{ 'is-active': variantLightboxMode === 'composite' }"
+                @click="variantLightboxMode = 'composite'"
+              >
+                合成效果
+              </button>
+              <button
+                v-if="currentLightboxTile?.hasCustomBg && currentLightboxTile?.backdropUrl"
+                type="button"
+                class="variant-lightbox__seg-btn"
+                :class="{ 'is-active': variantLightboxMode === 'bg' }"
+                @click="variantLightboxMode = 'bg'"
+              >
+                仅看背景
+              </button>
+              <button
+                v-if="currentLightboxTile?.overlays?.length"
+                type="button"
+                class="variant-lightbox__seg-btn"
+                :class="{ 'is-active': variantLightboxMode === 'overlay' }"
+                @click="variantLightboxMode = 'overlay'"
+              >
+                仅看描述图
+              </button>
+            </div>
+            <button
+              v-if="currentLightboxTile?.templateThumbUrl"
+              type="button"
+              class="variant-lightbox__toggle"
+              :class="{ 'is-active': variantLightboxMode === 'composite' && variantBlendOriginal }"
+              @click="toggleLightboxBlendOriginal"
+            >
+              叠看原图
+            </button>
+          </div>
+        </div>
+      </template>
+
+      <div v-if="currentLightboxTile" class="variant-lightbox__body">
+        <div
+          v-if="currentLightboxTiles.length > 1"
+          class="variant-lightbox__tiles-bar"
+        >
+          <button
+            v-for="(tile, idx) in currentLightboxTiles"
+            :key="tile.key"
+            type="button"
+            class="variant-lightbox__pill"
+            :class="{ 'is-active': variantLightboxTileIndex === idx }"
+            @click="selectLightboxTile(idx)"
+          >
+            {{ tile.badge }}
+          </button>
+        </div>
+
+        <div
+          v-if="variantLightboxMode === 'composite' && variantBlendOriginal && currentLightboxTile.backdropUrl && currentLightboxTile.templateThumbUrl"
+          class="variant-lightbox__blend-bar"
+        >
+          <label class="variant-lightbox__slider-item">
+            <span>背景 {{ variantBlendBgOpacity }}%</span>
+            <input
+              v-model.number="variantBlendBgOpacity"
+              type="range"
+              min="15"
+              max="100"
+              step="5"
+            />
+          </label>
+          <label class="variant-lightbox__slider-item">
+            <span>原图 {{ variantBlendOrigOpacity }}%</span>
+            <input
+              v-model.number="variantBlendOrigOpacity"
+              type="range"
+              min="15"
+              max="100"
+              step="5"
+            />
+          </label>
+        </div>
+
+        <div class="variant-lightbox__canvas">
+          <img
+            v-if="currentLightboxTile.backdropUrl && variantLightboxMode !== 'overlay'"
+            :src="currentLightboxTile.backdropUrl"
+            class="variant-lightbox__backdrop"
+            :style="{
+              objectFit: currentLightboxTile.backdropFit,
+              opacity:
+                variantLightboxMode === 'composite' && variantBlendOriginal && currentLightboxTile.templateThumbUrl
+                  ? variantBlendBgOpacity / 100
+                  : 1,
+            }"
+          />
+          <img
+            v-if="variantLightboxMode === 'composite' && variantBlendOriginal && currentLightboxTile.templateThumbUrl"
+            :src="currentLightboxTile.templateThumbUrl"
+            class="variant-lightbox__template"
+            :style="{ opacity: currentLightboxTile.backdropUrl ? variantBlendOrigOpacity / 100 : 1 }"
+          />
+          <template v-if="variantLightboxMode !== 'bg'">
+            <div
+              v-for="(ov, oIdx) in currentLightboxTile.overlays"
+              :key="`${ov.url}_${oIdx}`"
+              class="variant-lightbox__overlay"
+              :style="ov.boxStyle"
+            >
+              <img :src="ov.url" class="variant-lightbox__overlay-img" />
+            </div>
+          </template>
+        </div>
+      </div>
+
+      <template #footer>
+        <div class="variant-lightbox__footer">
+          <div class="variant-lightbox__nav">
+            <el-button
+              size="small"
+              :disabled="variantLightboxIndex <= 0"
+              @click="stepVariantLightbox(-1)"
+            >
+              上一套
+            </el-button>
+            <el-button
+              size="small"
+              :disabled="variantLightboxIndex >= (form.configVariants || []).length - 1"
+              @click="stepVariantLightbox(1)"
+            >
+              下一套
+            </el-button>
+          </div>
+          <div class="variant-lightbox__actions">
+            <el-button
+              size="small"
+              type="primary"
+              plain
+              @click="variantLightboxVisible = false; openEditVariantDialog(variantLightboxIndex)"
+            >
+              编辑此方案
+            </el-button>
+            <el-button size="small" @click="variantLightboxVisible = false">关闭</el-button>
+          </div>
+        </div>
+      </template>
+    </el-dialog>
   </ContentWrap>
 
   <el-dialog
@@ -1487,8 +1753,18 @@ const queryParams = reactive({
   enabled: undefined as boolean | undefined, // 是否可用筛选
   suitableSizesArray: [] as string[], // 适合尺寸筛选（多选）
   cutoutModesArray: [] as string[], // 抠图支持筛选（多选）
+  printRatio: "", // 印花比例筛选（宽/高数字）
+  printRatioTolerancePercent: 10, // 印花比例搜索误差百分比（默认 ±10%）
   folderId: FOLDER_FILTER.ALL as string | null, // 文件夹ID（默认显示全部）
 });
+
+const printRatioToleranceOptions = computed(() => [
+  { label: t('psdTemplate.printRatioExact'), value: 0 },
+  { label: "±5%", value: 5 },
+  { label: "±10%", value: 10 },
+  { label: "±15%", value: 15 },
+  { label: "±20%", value: 20 },
+]);
 
 const { height } = useWindowSize();
 
@@ -1523,6 +1799,15 @@ const gridOptions = ref<VxeGridProps<any>>({
       showOverflow: false,
       slots: {
         default: "nameSlot",
+      },
+    },
+    {
+      title: t('psdTemplate.printRatio'),
+      field: "printRatio",
+      width: 96,
+      showOverflow: true,
+      slots: {
+        default: "printRatioSlot",
       },
     },
     {
@@ -1662,10 +1947,37 @@ const {
   onDropToFolder: handleFolderDrop,
 });
 
+function normalizePrintRatioInput(value: unknown): number | null {
+  if (value === undefined || value === null || value === "") return null;
+  const num = Number(value);
+  if (!Number.isFinite(num) || num <= 0) return null;
+  return Number(num.toFixed(4));
+}
+
+function formatPrintRatio(value: unknown): string {
+  const num = normalizePrintRatioInput(value);
+  if (num === null) return "";
+  return String(Number(num.toFixed(3)));
+}
+
+function handlePrintRatioToleranceChange() {
+  if (normalizePrintRatioInput(queryParams.printRatio) !== null) {
+    queryParams.currentPage = 1;
+    getList();
+  }
+}
+
 async function getList() {
   loading.value = true;
 
-  const { suitableSizesArray, cutoutModesArray, ...restQueryParams } = queryParams;
+  const {
+    suitableSizesArray,
+    cutoutModesArray,
+    printRatio,
+    printRatioTolerancePercent,
+    ...restQueryParams
+  } = queryParams;
+  const normalizedPrintRatio = normalizePrintRatioInput(printRatio);
 
   let params = {
     ...restQueryParams,
@@ -1673,6 +1985,9 @@ async function getList() {
     folderId: convertFolderIdToApiParam(queryParams.folderId),
     suitableSizes: suitableSizesArray?.length ? suitableSizesArray.join(",") : undefined,
     cutoutModes: cutoutModesArray?.length ? cutoutModesArray.join(",") : undefined,
+    printRatio: normalizedPrintRatio ?? undefined,
+    printRatioTolerancePercent:
+      normalizedPrintRatio !== null ? printRatioTolerancePercent : undefined,
   };
 
   let res = await psdTemplateApi
@@ -2009,6 +2324,7 @@ function handleAdd() {
     size: 0,
     suitableSizesArray: [],
     cutoutModesArray: [],
+    printRatio: null,
   };
   resetSelectedFileState();
   resetThumbnailLocalState();
@@ -2039,6 +2355,7 @@ function applyRowToForm(row: any) {
       : row.cutoutModes
         ? row.cutoutModes.split(",")
         : [],
+    printRatio: normalizePrintRatioInput(row.printRatio),
   };
   resetSelectedFileState();
   // 详情/编辑场景没有重新选择本地文件，需用已落库数据还原「文件信息」展示，
@@ -2103,6 +2420,7 @@ const form = ref<any>({
   enabled: false, // 是否可用，默认不可用
   size: 0,
   cutoutModesArray: [],
+  printRatio: null as number | null,
 });
 
 // 预定义配置方案（configVariants）编辑状态
@@ -2135,44 +2453,271 @@ function getVariantOverlayCount(variant: any): number {
   }, 0);
 }
 
-function getVariantPreviewItems(variant: any): Array<{ url: string; badge: string }> {
-  const cfg = variant?.config;
-  if (!cfg || typeof cfg !== "object") return [];
-  const items: Array<{ url: string; badge: string }> = [];
-  const seen = new Set<string>();
-  const pushItem = (rawUrl: unknown, badge: string) => {
-    const url = String(rawUrl || "").trim();
-    if (!url || !/^https?:\/\//i.test(url)) return;
-    const key = `${badge}::${url}`;
-    if (seen.has(key)) return;
-    seen.add(key);
-    items.push({ url, badge });
+interface VariantCompositeOverlay {
+  url: string;
+  boxStyle: Record<string, string>;
+}
+
+interface VariantCompositeTile {
+  key: string;
+  badge: string;
+  backdropUrl: string;
+  backdropFit: "cover" | "contain" | "fill";
+  hasCustomBg?: boolean;
+  templateThumbUrl?: string;
+  overlays: VariantCompositeOverlay[];
+}
+
+function getFormCanvasDims(): { w: number; h: number } {
+  const info = form.value.psdFileInfo;
+  if (info && typeof info === "object") {
+    if (Number(info.width) > 0 && Number(info.height) > 0) {
+      return { w: Number(info.width), h: Number(info.height) };
+    }
+    const match = String(info.canvas || "").match(/(\d+)\s*[x×*]\s*(\d+)/i);
+    if (match) {
+      const w = Number(match[1]);
+      const h = Number(match[2]);
+      if (w > 0 && h > 0) return { w, h };
+    }
+  }
+  return { w: 1000, h: 1000 };
+}
+
+function buildCompositeOverlayStyle(rawImg: any): Record<string, string> {
+  const dims = getFormCanvasDims();
+  const pos = rawImg?.position && typeof rawImg.position === "object" ? rawImg.position : {};
+  const sz = rawImg?.size && typeof rawImg.size === "object" ? rawImg.size : {};
+  const posUnit = pos.unit === "px" ? "px" : "%";
+  const sizeUnit = sz.unit === "px" ? "px" : "%";
+  const x = Number.isFinite(Number(pos.x)) ? Number(pos.x) : 0;
+  const y = Number.isFinite(Number(pos.y)) ? Number(pos.y) : 0;
+  const width = Number.isFinite(Number(sz.width)) && Number(sz.width) > 0 ? Number(sz.width) : 100;
+  const hasHeight = Number.isFinite(Number(sz.height)) && Number(sz.height) > 0;
+  const opacity = Number.isFinite(Number(rawImg?.opacity))
+    ? Math.max(0, Math.min(100, Number(rawImg.opacity)))
+    : 100;
+  const rotation = Number.isFinite(Number(rawImg?.rotation)) ? Number(rawImg.rotation) : 0;
+
+  const leftPct = posUnit === "px" ? (x / dims.w) * 100 : x;
+  const topPct = posUnit === "px" ? (y / dims.h) * 100 : y;
+  const widthPct = sizeUnit === "px" ? (width / dims.w) * 100 : width;
+  const heightPct = hasHeight
+    ? sizeUnit === "px"
+      ? (Number(sz.height) / dims.h) * 100
+      : Number(sz.height)
+    : undefined;
+
+  const style: Record<string, string> = {
+    left: `${leftPct}%`,
+    top: `${topPct}%`,
+    width: `${widthPct}%`,
+    opacity: String(opacity / 100),
   };
+  if (heightPct !== undefined) style.height = `${heightPct}%`;
+  if (rotation) style.transform = `rotate(${rotation}deg)`;
+  return style;
+}
+
+function findBackgroundSmartObjectSlot(list: any[]): any | null {
+  const enabled = list.filter((s: any) => s && typeof s === "object" && !s.disabled);
+  const getSlotUrl = (s: any) =>
+    String(s?.fixed_image_url || s?.fixed_image_path || s?.image_path || s?.background_image_path || "").trim();
+  const isBgName = (s: any) => {
+    if (s.is_background) return true;
+    const name = String(s.smart_object_name || s.layer_name || "").trim().toLowerCase();
+    return (
+      name.includes("background") ||
+      name.includes("背景") ||
+      /(^|[\s_-])bg($|[\s_-])/i.test(name)
+    );
+  };
+  return (
+    enabled.find((s) => isBgName(s) && Boolean(getSlotUrl(s))) ||
+    enabled.find((s) => Boolean(String(s?.fixed_image_url || s?.fixed_image_path || "").trim())) ||
+    null
+  );
+}
+
+function getFormThumbnailForBoard(boardKey: string): string {
+  const match = String(boardKey || "").match(/(\d+)/);
+  const idx = match ? Math.max(0, Number(match[1]) - 1) : 0;
+  return formThumbnailPreviewList.value[idx] || primaryFormThumbnail.value || "";
+}
+
+function extractVariantBackground(cfg: Record<string, any>): { url: string; fit: "cover" | "contain" | "fill" } | null {
+  const defaults = cfg.defaults && typeof cfg.defaults === "object" ? cfg.defaults : {};
+  const list = Array.isArray(cfg.smart_objects) ? cfg.smart_objects : [];
+  const bgSlot = findBackgroundSmartObjectSlot(list);
+  const rawUrl = String(
+    bgSlot?.fixed_image_url ||
+      bgSlot?.fixed_image_path ||
+      bgSlot?.image_path ||
+      bgSlot?.background_image_path ||
+      defaults.background_image_path ||
+      "",
+  ).trim();
+  if (!rawUrl || !/^https?:\/\//i.test(rawUrl)) return null;
+  const mode = String(bgSlot?.resize_mode || defaults.resize_mode || "cover").toLowerCase();
+  const fit: "cover" | "contain" | "fill" =
+    mode === "contain" ? "contain" : mode === "stretch" ? "fill" : "cover";
+  return { url: rawUrl, fit };
+}
+
+function getVariantCompositeTiles(variant: any): VariantCompositeTile[] {
+  const cfg = variant?.config;
+  const fallbackThumb = primaryFormThumbnail.value || "";
+  if (!cfg || typeof cfg !== "object") {
+    return fallbackThumb
+      ? [{ key: "raw", badge: "原图", backdropUrl: fallbackThumb, backdropFit: "contain", hasCustomBg: false, overlays: [] }]
+      : [];
+  }
+
+  const bg = extractVariantBackground(cfg);
+  const tiles: VariantCompositeTile[] = [];
+  const boardMap = new Map<string, VariantCompositeOverlay[]>();
+  const boardOrder: string[] = [];
+
+  const addOverlay = (boardKey: string, rawImg: any) => {
+    const url = String(rawImg?.image_path || rawImg?.url || rawImg?.imageUrl || "").trim();
+    if (!url || !/^https?:\/\//i.test(url)) return;
+    if (!boardMap.has(boardKey)) {
+      boardMap.set(boardKey, []);
+      boardOrder.push(boardKey);
+    }
+    boardMap.get(boardKey)!.push({
+      url,
+      boxStyle: buildCompositeOverlayStyle(rawImg),
+    });
+  };
+
   if (Array.isArray(cfg.overlays)) {
     for (const ov of cfg.overlays) {
       if (!ov || typeof ov !== "object") continue;
-      const ab = ov.artboard !== undefined && ov.artboard !== null && String(ov.artboard).trim() !== ""
-        ? `画板${ov.artboard}`
-        : "装饰";
+      const rawAb = ov.artboard !== undefined && ov.artboard !== null ? String(ov.artboard).trim() : "";
+      const boardKey = rawAb || "1";
       if (Array.isArray(ov.images)) {
         for (const img of ov.images) {
-          if (img && typeof img === "object") {
-            pushItem(img.image_path || img.url || img.imageUrl, ab);
-          }
+          if (img && typeof img === "object") addOverlay(boardKey, img);
         }
       } else {
-        pushItem(ov.image_path || ov.url || ov.imageUrl, ab);
+        addOverlay(boardKey, ov);
       }
     }
   }
-  if (Array.isArray(cfg.smart_objects)) {
-    for (const so of cfg.smart_objects) {
-      if (!so || typeof so !== "object") continue;
-      const label = String(so.smart_object_name || "背景").slice(0, 6);
-      pushItem(so.fixed_image_url || so.background_image_path, label);
+
+  if (boardOrder.length) {
+    for (const boardKey of boardOrder) {
+      const overlays = boardMap.get(boardKey) || [];
+      const boardMatch = String(boardKey || "").match(/(\d+)/);
+      const boardIdx = boardMatch ? Math.max(0, Number(boardMatch[1]) - 1) : 0;
+      const isPrimaryBoard = boardIdx === 0;
+      const thumbForBoard = getFormThumbnailForBoard(boardKey);
+      let backdropUrl = "";
+      let backdropFit: "cover" | "contain" | "fill" = "cover";
+      let hasCustomBg = false;
+      let badge = `画板${boardKey}`;
+      let templateThumbUrl: string | undefined;
+
+      if (bg && (isPrimaryBoard || boardOrder.length === 1)) {
+        backdropUrl = bg.url;
+        backdropFit = bg.fit;
+        hasCustomBg = true;
+        badge = boardOrder.length === 1 ? "背景 + 描述图" : `背景 · 画板${boardKey}`;
+        if (thumbForBoard) templateThumbUrl = thumbForBoard;
+      } else if (thumbForBoard) {
+        templateThumbUrl = thumbForBoard;
+      }
+
+      tiles.push({
+        key: `ab_${boardKey}`,
+        badge,
+        backdropUrl,
+        backdropFit,
+        hasCustomBg,
+        templateThumbUrl,
+        overlays,
+      });
     }
+  } else if (bg) {
+    tiles.push({
+      key: "bg_only",
+      badge: "纯背景",
+      backdropUrl: bg.url,
+      backdropFit: bg.fit,
+      hasCustomBg: true,
+      templateThumbUrl: fallbackThumb || undefined,
+      overlays: [],
+    });
+  } else if (fallbackThumb) {
+    tiles.push({
+      key: "raw_thumb",
+      badge: "原图",
+      backdropUrl: fallbackThumb,
+      backdropFit: "contain",
+      hasCustomBg: false,
+      overlays: [],
+    });
   }
-  return items;
+
+  return tiles;
+}
+
+// 预定义方案大图合成预览弹窗状态
+const variantLightboxVisible = ref(false);
+const variantLightboxIndex = ref(0);
+const variantLightboxTileIndex = ref(0);
+const variantLightboxMode = ref<"composite" | "bg" | "overlay">("composite");
+const variantBlendOriginal = useLocalStorage("psd_variant_preview_blend_original", true);
+const variantBlendBgOpacity = useLocalStorage("psd_variant_preview_bg_opacity_v2", 100);
+const variantBlendOrigOpacity = useLocalStorage("psd_variant_preview_orig_opacity_v2", 45);
+
+const currentLightboxVariant = computed(() => {
+  const list = Array.isArray(form.value.configVariants) ? form.value.configVariants : [];
+  return list[variantLightboxIndex.value] || null;
+});
+
+const currentLightboxTiles = computed(() =>
+  currentLightboxVariant.value ? getVariantCompositeTiles(currentLightboxVariant.value) : [],
+);
+
+const currentLightboxTile = computed(
+  () => currentLightboxTiles.value[variantLightboxTileIndex.value] || currentLightboxTiles.value[0] || null,
+);
+
+function openVariantCompositeLightbox(variantIdx: number, tileIdx = 0) {
+  variantLightboxIndex.value = variantIdx;
+  variantLightboxTileIndex.value = tileIdx;
+  variantLightboxMode.value = "composite";
+  variantLightboxVisible.value = true;
+}
+
+function selectLightboxTile(idx: number) {
+  variantLightboxTileIndex.value = idx;
+  const tile = currentLightboxTiles.value[idx];
+  if (variantLightboxMode.value === "bg" && !(tile?.hasCustomBg && tile?.backdropUrl)) {
+    variantLightboxMode.value = "composite";
+  } else if (variantLightboxMode.value === "overlay" && !tile?.overlays?.length) {
+    variantLightboxMode.value = "composite";
+  }
+}
+
+function toggleLightboxBlendOriginal() {
+  if (variantLightboxMode.value !== "composite") {
+    variantLightboxMode.value = "composite";
+    variantBlendOriginal.value = true;
+  } else {
+    variantBlendOriginal.value = !variantBlendOriginal.value;
+  }
+}
+
+function stepVariantLightbox(delta: number) {
+  const list = Array.isArray(form.value.configVariants) ? form.value.configVariants : [];
+  const next = variantLightboxIndex.value + delta;
+  if (next < 0 || next >= list.length) return;
+  variantLightboxIndex.value = next;
+  variantLightboxTileIndex.value = 0;
+  variantLightboxMode.value = "composite";
 }
 
 function getVariantArtboardSummary(variant: any): string {
@@ -2365,6 +2910,7 @@ const buildPsdTemplateSubmitSnapshot = () => {
     size: form.value.size,
     suitableSizes: form.value.suitableSizesArray ? form.value.suitableSizesArray.join(",") : "",
     cutoutModes: form.value.cutoutModesArray ? form.value.cutoutModesArray.join(",") : "",
+    printRatio: normalizePrintRatioInput(form.value.printRatio),
     userId: userStore.user?.id,
     userAccount:
       (userStore.user as any)?.account ||
@@ -2442,6 +2988,7 @@ const runPsdTemplateSaveTask = async (
         size: snapshot.size,
         suitableSizes: snapshot.suitableSizes,
         cutoutModes: snapshot.cutoutModes,
+        printRatio: snapshot.printRatio,
       });
     } else {
       await psdTemplateApi.createPsdTemplate({
@@ -2460,6 +3007,7 @@ const runPsdTemplateSaveTask = async (
         size: snapshot.size,
         suitableSizes: snapshot.suitableSizes,
         cutoutModes: snapshot.cutoutModes,
+        printRatio: snapshot.printRatio,
       });
     }
 
@@ -3433,40 +3981,44 @@ function handleCutoutModesChange(values: string[]) {
   }
 }
 
-.psd-template-fullscreen-dialog {
-  :deep(.el-dialog) {
-    display: flex;
-    flex-direction: column;
-    height: 100vh;
-    margin: 0;
-  }
+:global(.el-dialog.psd-template-fullscreen-dialog) {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  max-height: 100vh;
+  margin: 0;
+  overflow: hidden;
+}
 
-  :deep(.el-dialog__header) {
-    padding: 10px 20px;
-    margin-right: 0;
-    border-bottom: 1px solid var(--el-border-color-lighter);
-    background: var(--el-bg-color);
-  }
+:global(.el-dialog.psd-template-fullscreen-dialog .el-dialog__header) {
+  flex-shrink: 0;
+  padding: 10px 20px;
+  margin-right: 0;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+  background: var(--el-bg-color);
+}
 
-  :deep(.el-dialog__headerbtn) {
-    top: 10px;
-    right: 14px;
-    width: 32px;
-    height: 32px;
-  }
+:global(.el-dialog.psd-template-fullscreen-dialog .el-dialog__headerbtn) {
+  top: 10px;
+  right: 14px;
+  width: 32px;
+  height: 32px;
+}
 
-  :deep(.el-dialog__body) {
-    flex: 1;
-    min-height: 0;
-    padding: 0;
-    overflow: hidden;
-  }
+:global(.el-dialog.psd-template-fullscreen-dialog .el-dialog__body) {
+  flex: 1;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
 
-  :deep(.el-dialog__footer) {
-    padding: 10px 20px;
-    border-top: 1px solid var(--el-border-color-lighter);
-    background: var(--el-bg-color);
-  }
+:global(.el-dialog.psd-template-fullscreen-dialog .el-dialog__footer) {
+  flex-shrink: 0;
+  padding: 10px 20px;
+  border-top: 1px solid var(--el-border-color-lighter);
+  background: var(--el-bg-color);
 }
 
 .psd-dialog-header {
@@ -3495,8 +4047,11 @@ function handleCutoutModesChange(values: string[]) {
 }
 
 .psd-template-dialog-layout {
+  flex: 1;
   height: 100%;
+  max-height: 100%;
   min-height: 0;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   background: var(--el-bg-color);
@@ -3507,15 +4062,18 @@ function handleCutoutModesChange(values: string[]) {
   flex: 1;
   min-height: 0;
   height: 100%;
+  max-height: 100%;
   width: 100%;
+  overflow: hidden;
   display: grid;
-  grid-template-columns: minmax(420px, 0.78fr) minmax(0, 1.22fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .psd-pane {
   min-width: 0;
   min-height: 0;
   height: 100%;
+  max-height: 100%;
 }
 
 .psd-pane--left {
@@ -3694,6 +4252,7 @@ function handleCutoutModesChange(values: string[]) {
 .psd-code-body {
   flex: 1;
   min-height: 0;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
 }
@@ -3937,38 +4496,64 @@ function handleCutoutModesChange(values: string[]) {
 
 .variant-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
 }
 
 .variant-card {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 12px 14px;
+  overflow: hidden;
   border: 1px solid var(--el-border-color-lighter);
   border-radius: 9px;
   background: var(--el-bg-color);
   cursor: pointer;
-  transition: border-color 0.15s ease, background-color 0.15s ease;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 
   &:hover {
     border-color: var(--el-color-primary-light-5);
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
   }
 
-  &__head {
+  &__stage {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    display: grid;
+    gap: 2px;
+    background: #1f2530;
+    border-bottom: 1px solid var(--el-border-color-extra-light);
+    overflow: hidden;
+
+    &--single {
+      grid-template-columns: 1fr;
+      grid-template-rows: 1fr;
+    }
+
+    &--two {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-rows: 1fr;
+    }
+
+    &--mosaic {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-rows: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  &__body {
     display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 8px;
+    flex-direction: column;
+    gap: 6px;
+    padding: 9px 10px 8px;
+    min-width: 0;
   }
 
   &__title-wrap {
     display: flex;
-    align-items: baseline;
-    gap: 6px;
+    align-items: center;
+    gap: 5px;
     min-width: 0;
-    flex: 1;
   }
 
   &__index {
@@ -3979,103 +4564,383 @@ function handleCutoutModesChange(values: string[]) {
   }
 
   &__name {
-    font-size: 13px;
+    font-size: 12px;
     font-weight: 600;
-    line-height: 1.4;
+    line-height: 1.35;
     color: var(--el-text-color-primary);
-    word-break: break-word;
-  }
-
-  &__actions {
-    display: inline-flex;
-    align-items: center;
-    gap: 2px;
-    flex-shrink: 0;
-    margin: -4px -6px 0 0;
-  }
-
-  &__thumbs {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    flex-wrap: wrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   &__foot {
     display: flex;
     align-items: center;
-    flex-wrap: wrap;
-    gap: 6px;
+    justify-content: space-between;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  &__meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    overflow: hidden;
   }
 
   &__chip {
     font-size: 11px;
-    line-height: 1.4;
+    line-height: 1.3;
     color: var(--el-text-color-secondary);
     background: var(--el-fill-color-light);
-    padding: 2px 7px;
-    border-radius: 6px;
+    padding: 1px 6px;
+    border-radius: 5px;
     white-space: nowrap;
   }
 
-  &__desc {
-    font-size: 12px;
-    line-height: 1.4;
-    color: var(--el-text-color-secondary);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    max-width: 100%;
+  &__actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 0;
+    flex-shrink: 0;
+    margin-right: -6px;
+
+    :deep(.el-button) {
+      padding: 2px 5px;
+      height: 22px;
+      font-size: 11px;
+    }
   }
 }
 
 .variant-thumb {
   position: relative;
-  width: 52px;
-  height: 52px;
-  border-radius: 6px;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
   overflow: hidden;
-  border: 1px solid var(--el-border-color-lighter);
-  background-color: var(--el-fill-color-light);
+  cursor: zoom-in;
+  background-color: #252b36;
   background-image:
-    linear-gradient(45deg, rgba(148, 163, 184, 0.16) 25%, transparent 25%),
-    linear-gradient(-45deg, rgba(148, 163, 184, 0.16) 25%, transparent 25%),
-    linear-gradient(45deg, transparent 75%, rgba(148, 163, 184, 0.16) 75%),
-    linear-gradient(-45deg, transparent 75%, rgba(148, 163, 184, 0.16) 75%);
-  background-size: 10px 10px;
-  background-position: 0 0, 0 5px, 5px -5px, -5px 0;
-  flex-shrink: 0;
+    linear-gradient(45deg, rgba(255, 255, 255, 0.08) 25%, transparent 25%),
+    linear-gradient(-45deg, rgba(255, 255, 255, 0.08) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgba(255, 255, 255, 0.08) 75%),
+    linear-gradient(-45deg, transparent 75%, rgba(255, 255, 255, 0.08) 75%);
+  background-size: 14px 14px;
+  background-position: 0 0, 0 7px, 7px -7px, -7px 0;
 
-  &__img {
+  &__backdrop {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    pointer-events: none;
+    transition: opacity 0.15s ease;
+  }
+
+  &__template {
+    position: absolute;
+    inset: 0;
     width: 100%;
     height: 100%;
     object-fit: contain;
     display: block;
+    z-index: 1;
+    pointer-events: none;
+    transition: opacity 0.15s ease;
+  }
+
+  &__overlay {
+    position: absolute;
+    z-index: 2;
+    pointer-events: none;
+    transform-origin: center center;
+  }
+
+  &__overlay-img {
+    width: 100%;
+    height: 100%;
+    display: block;
+    object-fit: contain;
   }
 
   &__badge {
     position: absolute;
-    left: 2px;
-    bottom: 2px;
-    padding: 0 4px;
-    border-radius: 3px;
-    background: rgba(15, 23, 42, 0.72);
+    z-index: 3;
+    left: 6px;
+    bottom: 6px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: rgba(15, 23, 42, 0.78);
     color: #fff;
-    font-size: 9px;
-    line-height: 14px;
+    font-size: 10px;
+    line-height: 15px;
+    pointer-events: none;
   }
 }
 
-.variant-thumb-more {
+.variant-lightbox__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-right: 28px;
+}
+
+.variant-lightbox__title-wrap {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 52px;
-  border-radius: 6px;
-  border: 1px dashed var(--el-border-color);
-  font-size: 11px;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+
+.variant-lightbox__index {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  color: var(--el-text-color-placeholder);
+  flex-shrink: 0;
+}
+
+.variant-lightbox__title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.variant-lightbox__modes {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.variant-lightbox__seg {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 7px;
+  background: var(--el-fill-color-light);
+  border: 1px solid var(--el-border-color-lighter);
+  gap: 2px;
+}
+
+.variant-lightbox__seg-btn {
+  height: 24px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
   color: var(--el-text-color-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: all 0.15s ease;
+
+  &:hover:not(.is-active) {
+    color: var(--el-text-color-primary);
+  }
+
+  &.is-active {
+    background: var(--el-bg-color);
+    color: var(--el-text-color-primary);
+    font-weight: 500;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+  }
+}
+
+.variant-lightbox__toggle {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid var(--el-border-color);
+  background: var(--el-bg-color);
+  color: var(--el-text-color-regular);
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: all 0.15s ease;
+
+  &:hover:not(.is-active) {
+    border-color: var(--el-color-primary-light-5);
+    color: var(--el-color-primary);
+  }
+
+  &.is-active {
+    border-color: var(--el-color-primary);
+    background: var(--el-color-primary);
+    color: #fff;
+    font-weight: 500;
+  }
+}
+
+.variant-lightbox__tiles-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.variant-lightbox__pill {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid var(--el-border-color-light);
+  background: var(--el-fill-color-extra-light);
+  color: var(--el-text-color-regular);
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+
+  &:hover {
+    border-color: var(--el-border-color);
+    color: var(--el-text-color-primary);
+  }
+
+  &.is-active {
+    border-color: var(--el-color-primary);
+    background: var(--el-color-primary-light-9);
+    color: var(--el-color-primary);
+    font-weight: 500;
+  }
+}
+
+.variant-lightbox__body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.variant-lightbox__canvas {
+  position: relative;
+  width: min(640px, 78vh, 100%);
+  aspect-ratio: 1 / 1;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid var(--el-border-color-lighter);
+  background-color: #252b36;
+  background-image:
+    linear-gradient(45deg, rgba(255, 255, 255, 0.08) 25%, transparent 25%),
+    linear-gradient(-45deg, rgba(255, 255, 255, 0.08) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgba(255, 255, 255, 0.08) 75%),
+    linear-gradient(-45deg, transparent 75%, rgba(255, 255, 255, 0.08) 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+}
+
+.variant-lightbox__blend-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 6px 12px;
+  border-radius: 6px;
+  background: var(--el-fill-color-lighter);
+  border: 1px solid var(--el-border-color-lighter);
+}
+
+.variant-lightbox__slider-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  user-select: none;
+
+  span {
+    min-width: 64px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  input[type='range'] {
+    width: 110px;
+    accent-color: var(--el-color-primary);
+    cursor: pointer;
+  }
+}
+
+.variant-lightbox__backdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+
+.variant-lightbox__template {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  z-index: 1;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+
+.variant-lightbox__overlay {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  transform-origin: center center;
+}
+
+.variant-lightbox__overlay-img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+}
+
+.variant-lightbox__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.variant-lightbox__nav,
+.variant-lightbox__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.variant-stage-more {
+  position: absolute;
+  z-index: 3;
+  right: 6px;
+  bottom: 6px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(15, 23, 42, 0.82);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+  pointer-events: none;
+}
+
+.variant-stage-empty {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.45);
 }
 
 .psd-template-form {
@@ -4321,7 +5186,8 @@ function handleCutoutModesChange(values: string[]) {
 
   .psd-pane--right {
     height: auto;
-    overflow: visible;
+    max-height: 70vh;
+    overflow: hidden;
   }
 
   .psd-pane-section--variants {

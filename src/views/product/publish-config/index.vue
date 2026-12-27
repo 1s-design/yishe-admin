@@ -345,7 +345,7 @@ type TemplateSlotDraft = {
   id: string;
   template: any | null;
   configText: string;
-  presetId: string;
+  presetIds: string[];
   psdImageIndexes: string;
   hydrating?: boolean;
 };
@@ -1416,7 +1416,7 @@ function createEmptyTemplateSlot(): TemplateSlotDraft {
     id: `slot_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
     template: null,
     configText: "",
-    presetId: "",
+    presetIds: [],
     psdImageIndexes: "",
     hydrating: false,
   };
@@ -1513,7 +1513,7 @@ async function loadSuiteIntoUi(suite: ImageSuiteDraft) {
     id: saved.id || createEmptyTemplateSlot().id,
     template: null,
     configText: "",
-    presetId: "",
+    presetIds: [],
     psdImageIndexes: saved.psdImageIndexes || "",
     hydrating: true,
   }));
@@ -1787,11 +1787,11 @@ function buildSlotOverlayStyle(item: any): Record<string, string> {
 
 function resolveSlotPreviewConfig(slot: TemplateSlotDraft): Record<string, any> | null {
   const presets = getSlotPresets(slot);
-  if (slot.presetId === TEMPLATE_PRESET_RANDOM_VALUE) {
-    const first = presets[0];
-    if (first?.config && typeof first.config === "object") return first.config;
-  } else if (slot.presetId) {
-    const matched = presets.find((v: any) => String(v?.variantId) === slot.presetId);
+  const selectedIds = Array.isArray(slot.presetIds)
+    ? slot.presetIds.filter((id) => id && id !== TEMPLATE_PRESET_RANDOM_VALUE)
+    : [];
+  if (selectedIds.length > 0) {
+    const matched = presets.find((v: any) => String(v?.variantId) === selectedIds[0]);
     if (matched?.config && typeof matched.config === "object") return matched.config;
   }
   const raw = String(slot.configText || "").trim();
@@ -1875,8 +1875,16 @@ function openSlotPreviewLightbox(slot: TemplateSlotDraft, tileIndex: number) {
   slotPreviewLightboxVisible.value = true;
 }
 
+function isAllSlotPresetsSelected(slot: TemplateSlotDraft): boolean {
+  const presets = getSlotPresets(slot);
+  if (!presets.length) return false;
+  const selected = new Set((slot.presetIds || []).filter((id) => id && id !== TEMPLATE_PRESET_RANDOM_VALUE));
+  return presets.every((v: any) => selected.has(String(v?.variantId)));
+}
+
 function hydrateSlotTemplateConfigs(slot: TemplateSlotDraft, binding?: any) {
   const presets = getSlotPresets(slot);
+  const validPresetIdSet = new Set(presets.map((v: any) => String(v?.variantId)));
   const strategy = String(binding?.strategy || "fixed");
   const rawConfigs = Array.isArray(binding?.configs) ? binding.configs : [];
   const presetIds: string[] = Array.from(
@@ -1885,15 +1893,20 @@ function hydrateSlotTemplateConfigs(slot: TemplateSlotDraft, binding?: any) {
         .filter((item: any) => item?.source === "preset" && item?.variantId)
         .map((item: any) => String(item.variantId)),
     ),
-  );
+  ).filter((id) => !validPresetIdSet.size || validPresetIdSet.has(id));
 
-  if (strategy === "random" || presetIds.length > 1) {
-    slot.presetId = TEMPLATE_PRESET_RANDOM_VALUE;
+  if (presetIds.length > 1) {
+    slot.presetIds = presetIds;
+    return;
+  }
+
+  if (strategy === "random" && presets.length > 0 && presetIds.length === 0) {
+    slot.presetIds = presets.map((v: any) => String(v.variantId));
     return;
   }
 
   if (presetIds.length === 1) {
-    slot.presetId = presetIds[0];
+    slot.presetIds = [presetIds[0]];
     const matched = presets.find((v: any) => String(v?.variantId) === presetIds[0]);
     if (matched?.config) {
       slot.configText = formatTemplateBindingConfig(matched.config);
@@ -1901,7 +1914,7 @@ function hydrateSlotTemplateConfigs(slot: TemplateSlotDraft, binding?: any) {
     return;
   }
 
-  slot.presetId = "";
+  slot.presetIds = [];
   if (!binding?.psdTemplateConfig) {
     const legacyCustom = rawConfigs.find(
       (item: any) => item?.source === "custom" && item?.config && typeof item.config === "object",
@@ -1912,25 +1925,36 @@ function hydrateSlotTemplateConfigs(slot: TemplateSlotDraft, binding?: any) {
   }
 }
 
-function handleSlotPresetChange(slot: TemplateSlotDraft, val: string) {
-  if (!val) {
+function handleSlotPresetChange(slot: TemplateSlotDraft, val: string[]) {
+  const presets = getSlotPresets(slot);
+  const rawList = Array.isArray(val) ? val : [];
+  if (rawList.includes(TEMPLATE_PRESET_RANDOM_VALUE)) {
+    const realSelected = rawList.filter((id) => id && id !== TEMPLATE_PRESET_RANDOM_VALUE);
+    const allIds = presets.map((v: any) => String(v.variantId));
+    const alreadyAll = allIds.length > 0 && allIds.every((id) => realSelected.includes(id));
+    slot.presetIds = alreadyAll ? [] : allIds;
+  } else {
+    slot.presetIds = rawList.filter(Boolean);
+  }
+
+  if (slot.presetIds.length === 0) {
     if (!slot.configText.trim()) {
       slot.configText = getSlotDefaultConfigText(slot);
     }
     return;
   }
-  if (val === TEMPLATE_PRESET_RANDOM_VALUE) {
-    return;
-  }
-  const matched = getSlotPresets(slot).find((v: any) => String(v?.variantId) === val);
-  if (matched?.config) {
-    slot.configText = formatTemplateBindingConfig(matched.config);
+
+  if (slot.presetIds.length === 1) {
+    const matched = presets.find((v: any) => String(v?.variantId) === slot.presetIds[0]);
+    if (matched?.config) {
+      slot.configText = formatTemplateBindingConfig(matched.config);
+    }
   }
 }
 
 function handleSlotConfigTextInput(slot: TemplateSlotDraft) {
-  if (slot.presetId) {
-    slot.presetId = "";
+  if (slot.presetIds.length > 0) {
+    slot.presetIds = [];
   }
 }
 
@@ -1938,29 +1962,39 @@ function buildSlotTemplateBindingForSubmit(slot?: TemplateSlotDraft | null) {
   const templateId = String(slot?.template?.id || "").trim();
   if (!slot || !templateId) return undefined;
   const presets = getSlotPresets(slot);
+  const selectedIds = Array.from(
+    new Set(
+      (Array.isArray(slot.presetIds) ? slot.presetIds : []).filter(
+        (id) => id && id !== TEMPLATE_PRESET_RANDOM_VALUE,
+      ),
+    ),
+  );
 
-  if (slot.presetId === TEMPLATE_PRESET_RANDOM_VALUE) {
+  if (selectedIds.length > 1) {
     return {
       psdTemplateId: templateId,
       strategy: "random" as const,
-      configs: presets.map((v: any) => ({
-        source: "preset" as const,
-        variantId: String(v.variantId),
-        name: v?.name ? String(v.name) : undefined,
-      })),
+      configs: selectedIds.map((id) => {
+        const matched = presets.find((v: any) => String(v?.variantId) === id);
+        return {
+          source: "preset" as const,
+          variantId: id,
+          name: matched?.name ? String(matched.name) : undefined,
+        };
+      }),
       psdTemplateConfig: undefined,
     };
   }
 
-  if (slot.presetId) {
-    const matched = presets.find((v: any) => String(v?.variantId) === slot.presetId);
+  if (selectedIds.length === 1) {
+    const matched = presets.find((v: any) => String(v?.variantId) === selectedIds[0]);
     return {
       psdTemplateId: templateId,
       strategy: "fixed" as const,
       configs: [
         {
           source: "preset" as const,
-          variantId: slot.presetId,
+          variantId: selectedIds[0],
           name: matched?.name ? String(matched.name) : undefined,
         },
       ],
@@ -2108,7 +2142,7 @@ function selectTemplateBinding(template: any) {
     existingSlot.template = normalized;
     existingSlot.configText = formatTemplateBindingConfig(normalized.psdTemplateConfig);
     if (!isSameTemplate) {
-      existingSlot.presetId = "";
+      existingSlot.presetIds = [];
     }
     resolvedSlotId = existingSlot.id;
   }
@@ -3298,19 +3332,28 @@ onMounted(() => {
                       <div class="template-slot-card__body">
                         <div class="template-config-minimal">
                           <el-select
-                            v-model="slot.presetId"
+                            v-model="slot.presetIds"
+                            multiple
+                            filterable
                             clearable
+                            collapse-tags
+                            collapse-tags-tooltip
+                            :max-collapse-tags="3"
                             class="template-config-minimal__select"
                             :placeholder="
                               getSlotPresets(slot).length
-                                ? '选择预定义方案（不选则使用下方自定义 JSON）'
+                                ? '选择预定义方案（单选固定 / 多选随机 / 不选则用下方 JSON）'
                                 : '当前模板暂无预定义方案，直接在下方填写 JSON'
                             "
-                            @change="(val: string) => handleSlotPresetChange(slot, val)"
+                            @change="(val: string[]) => handleSlotPresetChange(slot, val)"
                           >
                             <el-option
                               v-if="getSlotPresets(slot).length > 1"
-                              label="随机（从模板全部预定义方案中随机选 1 个）"
+                              :label="
+                                isAllSlotPresetsSelected(slot)
+                                  ? '取消全选'
+                                  : `全选全部 ${getSlotPresets(slot).length} 个方案（随机）`
+                              "
                               :value="TEMPLATE_PRESET_RANDOM_VALUE"
                             />
                             <el-option
@@ -3353,7 +3396,7 @@ onMounted(() => {
                             </div>
                           </div>
                           <el-input
-                            v-if="slot.presetId !== TEMPLATE_PRESET_RANDOM_VALUE"
+                            v-if="slot.presetIds.length <= 1"
                             v-model="slot.configText"
                             type="textarea"
                             class="template-config-minimal__textarea"

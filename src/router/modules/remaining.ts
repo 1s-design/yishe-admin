@@ -876,6 +876,16 @@ const remainingRouter: AppRouteRecordRaw[] = [
         },
       },
       {
+        path: "google-art",
+        redirect: "/external/image-collect?tab=google-art",
+        name: "ExternalGoogleArt",
+        meta: {
+          hidden: true,
+          noTagsView: true,
+          canTo: true,
+        },
+      },
+      {
         path: "media-collect",
         component: () => import("@/views/external/media-collect/index.vue"),
         name: "ExternalMediaCollect",
@@ -883,136 +893,6 @@ const remainingRouter: AppRouteRecordRaw[] = [
           title: "router.mediaCollect",
           icon: "lucide:image-down",
         },
-      },
-      {
-        path: "google-art",
-        redirect: "/external/image-collect?tab=google-art",
-        meta: { hidden: true },
-      },
-      {
-        path: "pinterest",
-        redirect: "/external/image-collect?tab=pinterest",
-        meta: { hidden: true },
-      },
-      {
-        path: "wikimedia",
-        redirect: "/external/image-collect?tab=wikimedia",
-        meta: { hidden: true },
-      },
-      {
-        path: "pexels",
-        redirect: "/external/image-collect?tab=pexels",
-        meta: { hidden: true },
-      },
-      {
-        path: "pixabay",
-        redirect: "/external/image-collect?tab=pixabay",
-        meta: { hidden: true },
-      },
-      {
-        path: "rawpixel",
-        redirect: "/external/image-collect?tab=rawpixel",
-        meta: { hidden: true },
-      },
-      {
-        path: "openverse",
-        redirect: "/external/image-collect?tab=openverse",
-        meta: { hidden: true },
-      },
-      {
-        path: "kaboompics",
-        redirect: "/external/image-collect?tab=kaboompics",
-        meta: { hidden: true },
-      },
-      {
-        path: "openclipart",
-        redirect: "/external/image-collect?tab=openclipart",
-        meta: { hidden: true },
-      },
-      {
-        path: "undraw",
-        redirect: "/external/image-collect?tab=undraw",
-        meta: { hidden: true },
-      },
-      {
-        path: "iconify",
-        redirect: "/external/image-collect?tab=iconify",
-        meta: { hidden: true },
-      },
-      {
-        path: "nounproject",
-        redirect: "/external/image-collect?tab=nounproject",
-        meta: { hidden: true },
-      },
-      {
-        path: "vecteezy",
-        redirect: "/external/image-collect?tab=vecteezy",
-        meta: { hidden: true },
-      },
-      {
-        path: "openmoji",
-        redirect: "/external/image-collect?tab=openmoji",
-        meta: { hidden: true },
-      },
-      {
-        path: "googleicons",
-        redirect: "/external/image-collect?tab=googleicons",
-        meta: { hidden: true },
-      },
-      {
-        path: "emojipedia",
-        redirect: "/external/image-collect?tab=emojipedia",
-        meta: { hidden: true },
-      },
-      {
-        path: "baidu",
-        redirect: "/external/image-collect?tab=baidu",
-        meta: { hidden: true },
-      },
-      {
-        path: "bing",
-        redirect: "/external/image-collect?tab=bing",
-        meta: { hidden: true },
-      },
-      {
-        path: "duckduckgo",
-        redirect: "/external/image-collect?tab=duckduckgo",
-        meta: { hidden: true },
-      },
-      {
-        path: "sogou",
-        redirect: "/external/image-collect?tab=sogou",
-        meta: { hidden: true },
-      },
-      {
-        path: "so",
-        redirect: "/external/image-collect?tab=so",
-        meta: { hidden: true },
-      },
-      {
-        path: "wallhaven",
-        redirect: "/external/image-collect?tab=wallhaven",
-        meta: { hidden: true },
-      },
-      {
-        path: "unsplash",
-        redirect: "/external/image-collect?tab=unsplash",
-        meta: { hidden: true },
-      },
-      {
-        path: "flickr",
-        redirect: "/external/image-collect?tab=flickr",
-        meta: { hidden: true },
-      },
-      {
-        path: "googleimages",
-        redirect: "/external/image-collect?tab=googleimages",
-        meta: { hidden: true },
-      },
-      {
-        path: "yandex",
-        redirect: "/external/image-collect?tab=yandex",
-        meta: { hidden: true },
       },
       {
         path: "news",

@@ -142,6 +142,7 @@ export type NodeType =
   | 'hotsearch_toutiao_web'
   | 'hotsearch_thepaper'
   | 'hotsearch_netease_hot'
+  | 'collect_source_run'
   | 'google_arts_culture'
   | 'pinterest_culture'
   | 'wikimedia_culture'
@@ -1592,6 +1593,69 @@ export const NODE_MANIFEST_REGISTRY: NodeManifest[] = [
       { field: 'sentAt', label: '发送时间', type: 'string' },
     ],
   },
+  // ─── 通用素材采集源执行节点 ────────────────────────────
+  {
+    type: 'collect_source_run',
+    name: '执行素材采集源',
+    category: 'material',
+    description:
+      '执行「采集源管理」中配置的一个或多个采集源，自动抓取、质检、去重并入库，输出熔断与0产出告警字段',
+    icon: 'ep:collection',
+    color: '#0ea5e9',
+    badge: '通用采集',
+    requirements: [],
+    defaultData: {
+      name: '执行素材采集源',
+      config: {
+        collectSourceIds: [],
+        maxItemsPerSource: 20,
+        force: false,
+        timeoutMs: 300000,
+      },
+    },
+    inputSchema: [
+      {
+        field: 'collectSourceIds',
+        label: '目标采集源',
+        type: 'multi_select',
+        required: false,
+        description:
+          '留空则自动执行全部「启用且未处于冷却期」的采集源；已停用或已删除的源会自动过滤',
+      },
+      {
+        field: 'maxItemsPerSource',
+        label: '单源单次最大入库数',
+        type: 'number',
+        required: false,
+        defaultValue: 20,
+        description: '覆盖采集源默认的单次入库上限，防止单轮采集耗时过长',
+      },
+      {
+        field: 'force',
+        label: '忽略冷却期强行执行',
+        type: 'boolean',
+        required: false,
+        defaultValue: false,
+        description: '开启后即使采集源处于熔断冷却期也会尝试执行',
+      },
+    ],
+    outputSchema: [
+      { field: 'success', label: '是否成功', type: 'boolean' },
+      { field: 'totalSources', label: '匹配采集源总数', type: 'number' },
+      { field: 'executedSources', label: '实际执行源数', type: 'number' },
+      { field: 'skippedCooldownSources', label: '跳过冷却源数', type: 'number' },
+      { field: 'totalCollected', label: '本轮累计入库数', type: 'number' },
+      { field: 'totalRejected', label: '本轮质检拦截数', type: 'number' },
+      { field: 'totalDuplicate', label: '本轮重复跳过数', type: 'number' },
+      { field: 'sourceResults', label: '各源执行明细', type: 'array' },
+      { field: 'trippedSources', label: '本轮触发熔断的源', type: 'array' },
+      { field: 'zeroOutputSources', label: '连续0产出的源', type: 'array' },
+      { field: 'hasAlert', label: '是否存在告警', type: 'boolean' },
+      { field: 'summary', label: '一句话摘要', type: 'string' },
+      { field: 'reportMarkdown', label: '执行日报(Markdown)', type: 'string' },
+    ],
+  },
+
   // ─── Google Art 高清素材采集 ────────────────────────────
   {
     type: 'google_arts_culture',

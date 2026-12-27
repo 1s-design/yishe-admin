@@ -20,10 +20,10 @@
             type="button"
             class="psd-sim-preview__seg-btn"
             :class="{ 'is-active': subjectMode === 'ghost' }"
-            title="半透明叠加模板缩略图，同时看清背景和商品占位轮廓"
+            title="背景与模板原图双半透明叠加，看清实际合成位置"
             @click="subjectMode = 'ghost'"
           >
-            模板半透
+            双半透叠看
           </button>
           <button
             type="button"
@@ -65,6 +65,7 @@
         <div
           v-if="backgroundLayer"
           class="psd-sim-preview__bg-layer"
+          :class="{ 'is-ghost-bg': templateThumbnail && subjectMode === 'ghost' }"
           :style="backgroundLayer.boxStyle"
         >
           <img
@@ -324,13 +325,22 @@ const backgroundLayer = computed(() => {
   if (!cfg || typeof cfg !== "object") return null;
   const defaults = cfg.defaults && typeof cfg.defaults === "object" ? cfg.defaults : {};
   const list = Array.isArray(cfg.smart_objects) ? cfg.smart_objects : [];
-  const bgSlot = list.find(
-    (s: any) =>
-      s &&
-      typeof s === "object" &&
-      !s.disabled &&
-      String(s.smart_object_name || s.layer_name || "").trim().toLowerCase() === "background",
-  );
+  const enabledSlots = list.filter((s: any) => s && typeof s === "object" && !s.disabled);
+  const getSlotUrl = (s: any) =>
+    String(s?.fixed_image_url || s?.fixed_image_path || s?.image_path || s?.background_image_path || "").trim();
+  const isBgName = (s: any) => {
+    if (s.is_background) return true;
+    const name = String(s.smart_object_name || s.layer_name || "").trim().toLowerCase();
+    return (
+      name.includes("background") ||
+      name.includes("背景") ||
+      /(^|[\s_-])bg($|[\s_-])/i.test(name)
+    );
+  };
+  const bgSlot =
+    enabledSlots.find((s) => isBgName(s) && Boolean(getSlotUrl(s))) ||
+    enabledSlots.find((s) => Boolean(String(s?.fixed_image_url || s?.fixed_image_path || "").trim())) ||
+    null;
   const url = String(
     bgSlot?.fixed_image_url ||
       bgSlot?.fixed_image_path ||
@@ -383,13 +393,12 @@ const backgroundLayer = computed(() => {
   };
 });
 
-// Auto-pick sensible default subject opacity when background toggles on/off
+// When both background and template thumbnail exist, default to dual semi-transparent
+// ghost overlay so both the background scene and product silhouette are visible together.
 watch(
   () => Boolean(backgroundLayer.value),
   (hasBg) => {
-    if (subjectMode.value !== "hidden") {
-      subjectMode.value = hasBg ? "ghost" : "solid";
-    }
+    subjectMode.value = hasBg ? "ghost" : "solid";
   },
   { immediate: true },
 );
@@ -778,6 +787,11 @@ onBeforeUnmount(() => {
   position: absolute;
   overflow: hidden;
   pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+
+.psd-sim-preview__bg-layer.is-ghost-bg {
+  opacity: 1;
 }
 
 .psd-sim-preview__bg-img {
@@ -811,7 +825,6 @@ onBeforeUnmount(() => {
 
 .psd-sim-preview__subject-img.is-ghost {
   opacity: 0.45;
-  mix-blend-mode: screen;
 }
 
 .psd-sim-preview__guides {

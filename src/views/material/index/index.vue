@@ -1589,6 +1589,24 @@
                       <el-option :label="t('material.nonCutout')" value="NON_CUTOUT" />
                     </el-select>
 
+                    <!-- 印花比例过滤 -->
+                    <el-input v-model="psdSetTemplatePageParams.printRatio" type="number" step="0.01" min="0.01"
+                      :placeholder="t('material.printRatioPlaceholder')" clearable style="max-width: 132px"
+                      @keyup.enter="() => { psdSetTemplatePageParams.currentPage = 1; loadPsdTemplatesForPsdSet(); }"
+                      @clear="() => { psdSetTemplatePageParams.currentPage = 1; loadPsdTemplatesForPsdSet(); }" />
+                    <el-select v-model="psdSetTemplatePageParams.printRatioTolerancePercent" style="width: 88px" @change="() => {
+                        if (psdSetTemplatePageParams.printRatio !== '' && Number(psdSetTemplatePageParams.printRatio) > 0) {
+                          psdSetTemplatePageParams.currentPage = 1;
+                          loadPsdTemplatesForPsdSet();
+                        }
+                      }">
+                      <el-option :label="t('material.printRatioExact')" :value="0" />
+                      <el-option label="±5%" :value="5" />
+                      <el-option label="±10%" :value="10" />
+                      <el-option label="±15%" :value="15" />
+                      <el-option label="±20%" :value="20" />
+                    </el-select>
+
                     <el-button size="default" class="psd-template-toolbar-button" @click="handlePsdTemplateSelectAll">
                       {{ isAllPsdTemplatesSelected ? t('material.deselectAll') : t('material.selectAll') }}
                     </el-button>
@@ -1646,6 +1664,10 @@
                                   </el-tag>
                                 </div>
                                 <span v-else class="path-empty">{{ t('material.none') }}</span>
+                              </div>
+                              <div v-if="tpl.printRatio !== null && tpl.printRatio !== undefined && tpl.printRatio !== ''" class="path-row">
+                                <span class="path-label">{{ t('material.printRatio') }}：</span>
+                                <el-tag size="small" type="success">{{ Number(Number(tpl.printRatio).toFixed(3)) }}</el-tag>
                               </div>
                             </div>
                           </div>
@@ -4555,6 +4577,8 @@ const psdSetTemplatePageParams = reactive({
   total: 0,
   suitableSizesArray: [] as string[], // 适用尺寸筛选
   cutoutModesArray: [] as string[], // 抠图模式筛选
+  printRatio: "", // 印花比例筛选
+  printRatioTolerancePercent: 10, // 印花比例误差百分比（默认 ±10%）
 });
 
 // 批量详细配置相关状态
@@ -7316,6 +7340,8 @@ function resetPsdSetState() {
   psdSetTemplatePageParams.total = 0;
   psdSetTemplatePageParams.suitableSizesArray = [];
   psdSetTemplatePageParams.cutoutModesArray = [];
+  psdSetTemplatePageParams.printRatio = "";
+  psdSetTemplatePageParams.printRatioTolerancePercent = 10;
   selectedPsdFolderId.value = "__root__";
   psdSetAutomationActions.value = psdSetAutomationActions.value.map((action) => ({
     ...action,
@@ -7476,6 +7502,18 @@ async function loadPsdTemplatesForPsdSet() {
       cutoutModes: psdSetTemplatePageParams.cutoutModesArray?.length
         ? psdSetTemplatePageParams.cutoutModesArray.join(",")
         : undefined,
+      printRatio:
+        psdSetTemplatePageParams.printRatio !== "" &&
+        Number.isFinite(Number(psdSetTemplatePageParams.printRatio)) &&
+        Number(psdSetTemplatePageParams.printRatio) > 0
+          ? Number(psdSetTemplatePageParams.printRatio)
+          : undefined,
+      printRatioTolerancePercent:
+        psdSetTemplatePageParams.printRatio !== "" &&
+        Number.isFinite(Number(psdSetTemplatePageParams.printRatio)) &&
+        Number(psdSetTemplatePageParams.printRatio) > 0
+          ? psdSetTemplatePageParams.printRatioTolerancePercent
+          : undefined,
       enabled: true,
       folderId:
         selectedPsdFolderId.value === "__all__"

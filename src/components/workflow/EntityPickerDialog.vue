@@ -54,6 +54,9 @@ const visible = computed({
 const keyword = ref("");
 const draft = ref<string[]>([]);
 const draftQuantities = ref<Record<string, number>>({});
+const staleRemovedCount = ref(0);
+
+const validValueSet = computed(() => new Set(props.items.map((item) => item.value)));
 
 const clampQty = (val: unknown) => {
   const n = Number(val);
@@ -61,11 +64,31 @@ const clampQty = (val: unknown) => {
   return Math.max(props.minQuantity, Math.min(props.maxQuantity, Math.floor(n)));
 };
 
+const pruneStaleDraft = () => {
+  if (props.loading) return;
+  const validSet = validValueSet.value;
+  const deduped = Array.from(new Set(draft.value));
+  const valid = deduped.filter((v) => validSet.has(v));
+  const removed = deduped.length - valid.length;
+  if (removed > 0 || valid.length !== draft.value.length) {
+    draft.value = valid;
+    const nextQty: Record<string, number> = {};
+    for (const v of valid) {
+      nextQty[v] = clampQty(draftQuantities.value[v] ?? props.quantities?.[v] ?? props.defaultQuantity);
+    }
+    draftQuantities.value = nextQty;
+    if (removed > 0) {
+      staleRemovedCount.value += removed;
+    }
+  }
+};
+
 watch(
   () => props.modelValue,
   (open) => {
     if (open) {
-      const next = [...(props.selectedValues || []).map(String)];
+      staleRemovedCount.value = 0;
+      const next = Array.from(new Set((props.selectedValues || []).map(String)));
       draft.value = next;
       const qtyMap: Record<string, number> = {};
       for (const v of next) {
@@ -73,9 +96,16 @@ watch(
       }
       draftQuantities.value = qtyMap;
       keyword.value = "";
+      pruneStaleDraft();
     }
   },
 );
+
+watch([() => props.items, () => props.loading], () => {
+  if (props.modelValue && !props.loading) {
+    pruneStaleDraft();
+  }
+});
 
 const selectedSet = computed(() => new Set(draft.value));
 
@@ -125,6 +155,7 @@ const clearAll = () => {
 };
 
 const handleConfirm = () => {
+  pruneStaleDraft();
   const resultQuantities: Record<string, number> = {};
   for (const val of draft.value) {
     resultQuantities[val] = getQty(val);
@@ -196,6 +227,7 @@ const handleConfirm = () => {
         <div class="ep-footer__left">
           <span class="ep-footer__count">
             已选 {{ draft.length }} 项<template v-if="showQuantity && draft.length"> · 共 {{ totalQuantity }} {{ quantityUnit }}</template>
+            <span v-if="staleRemovedCount > 0" class="ep-footer__pruned">（已过滤 {{ staleRemovedCount }} 项失效配置）</span>
           </span>
           <button v-if="draft.length" type="button" class="ep-footer__clear" @click="clearAll">
             清空
@@ -325,6 +357,12 @@ const handleConfirm = () => {
 .ep-footer__count {
   font-size: 12px;
   color: var(--el-text-color-secondary);
+}
+
+.ep-footer__pruned {
+  margin-left: 4px;
+  font-size: 11px;
+  color: var(--el-color-warning);
 }
 
 .ep-footer__clear {

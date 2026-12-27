@@ -13,6 +13,7 @@ import {
 import { getMessagePushList, type MessagePushConfig } from "@/api/messagePush";
 import request from "@/config/axios";
 import { getPublishConfigPageApi } from "@/api/product/publishConfig";
+import { listCollectSources, type CollectSourceItem } from "@/api/external/collect-source";
 import { useWorkflowNodeManifest } from "@/composables/useWorkflowNodeManifest";
 import { getWorkflowVariableKey } from "@/views/workflow/editor/config/workflowVariableKey";
 
@@ -270,6 +271,7 @@ const handleUpdateEdgeCondition = () => {
 const publishConfigOptions = ref<Array<{ label: string; value: string }>>([]);
 const publishConfigItems = ref<EntityPickerItem[]>([]);
 const publishConfigLoading = ref(false);
+const publishConfigLoaded = ref(false);
 
 const loadPublishConfigOptions = async () => {
   publishConfigLoading.value = true;
@@ -319,16 +321,45 @@ const loadPublishConfigOptions = async () => {
       label: it.title,
       value: it.value,
     }));
+    publishConfigLoaded.value = true;
 
     const currentIds = form.value.config?.publishConfigIds;
-    if (
-      Array.isArray(currentIds) &&
-      currentIds.length > 0 &&
-      (!Array.isArray(form.value.config?.publishConfigNames) || !form.value.config.publishConfigNames.length)
-    ) {
+    if (Array.isArray(currentIds) && currentIds.length > 0) {
       const titleMap = new Map(publishConfigItems.value.map((it) => [it.value, it.title]));
-      form.value.config.publishConfigNames = currentIds.map((id: any) => titleMap.get(String(id)) || `#${id}`);
-      handleDataChange();
+      const normalizedIds = Array.from(new Set(currentIds.map((id: any) => String(id))));
+      const validIds = normalizedIds.filter((id) => titleMap.has(id));
+      const validNames = validIds.map((id) => titleMap.get(id)!);
+      const rawQuotas =
+        form.value.config?.publishConfigQuotas &&
+        typeof form.value.config.publishConfigQuotas === "object" &&
+        !Array.isArray(form.value.config.publishConfigQuotas)
+          ? form.value.config.publishConfigQuotas
+          : {};
+      const nextQuotas: Record<string, number> = {};
+      for (const id of validIds) {
+        const q = Number(rawQuotas[id]);
+        nextQuotas[id] = Number.isFinite(q) && q >= 1 ? Math.min(50, Math.floor(q)) : 1;
+      }
+
+      const prevNames = Array.isArray(form.value.config?.publishConfigNames)
+        ? form.value.config.publishConfigNames
+        : [];
+      const idsChanged =
+        validIds.length !== currentIds.length ||
+        validIds.some((id, idx) => String(currentIds[idx]) !== id);
+      const namesChanged =
+        validNames.length !== prevNames.length ||
+        validNames.some((name, idx) => prevNames[idx] !== name);
+      const quotasChanged =
+        Object.keys(rawQuotas).length !== Object.keys(nextQuotas).length ||
+        validIds.some((id) => rawQuotas[id] !== nextQuotas[id]);
+
+      if (idsChanged || namesChanged || quotasChanged) {
+        form.value.config.publishConfigIds = validIds;
+        form.value.config.publishConfigNames = validNames;
+        form.value.config.publishConfigQuotas = nextQuotas;
+        handleDataChange();
+      }
     }
   } catch (e) {
     console.warn("加载发布配置列表失败:", e);
@@ -337,10 +368,90 @@ const loadPublishConfigOptions = async () => {
   }
 };
 
+// 采集源列表（用于 collect_source_run 节点多选）
+const collectSourceOptions = ref<Array<{ label: string; value: string }>>([]);
+const collectSourceItems = ref<EntityPickerItem[]>([]);
+const collectSourceLoading = ref(false);
+const collectSourceLoaded = ref(false);
+
+const DRIVER_MODE_LABELS: Record<string, string> = {
+  rule: "规则提取",
+  cdp_smart: "CDP智能捞图",
+  api_script: "API/脚本",
+};
+
+const SOURCE_STATUS_LABELS: Record<string, string> = {
+  active: "启用",
+  cooldown: "冷却中",
+  disabled: "已停用",
+};
+
+const loadCollectSourceOptions = async () => {
+  collectSourceLoading.value = true;
+  try {
+    const res: any = await listCollectSources({ onlyAvailable: true });
+    const list: CollectSourceItem[] = Array.isArray(res?.list)
+      ? res.list
+      : Array.isArray(res?.data?.list)
+        ? res.data.list
+        : Array.isArray(res)
+          ? res
+          : [];
+    const activeList = list.filter((item) => item?.enabled && item?.status !== "disabled");
+
+    collectSourceItems.value = activeList.map((item) => {
+      const driverLabel = DRIVER_MODE_LABELS[item.driverMode] || item.driverMode;
+      const statusLabel = SOURCE_STATUS_LABELS[item.status] || item.status;
+      const queueLen = Array.isArray(item.queue) ? item.queue.length : 0;
+      const meta = `${driverLabel} · ${queueLen}项队列 · ${statusLabel}`;
+      return {
+        value: String(item.id),
+        title: item.name || item.siteKey,
+        meta,
+        searchText: `${item.name} ${item.siteKey} ${driverLabel} ${statusLabel}`,
+      };
+    });
+
+    collectSourceOptions.value = collectSourceItems.value.map((it) => ({
+      label: it.title,
+      value: it.value,
+    }));
+    collectSourceLoaded.value = true;
+
+    const currentIds = form.value.config?.collectSourceIds;
+    if (Array.isArray(currentIds) && currentIds.length > 0) {
+      const titleMap = new Map(collectSourceItems.value.map((it) => [it.value, it.title]));
+      const normalizedIds = Array.from(new Set(currentIds.map((id: any) => String(id))));
+      const validIds = normalizedIds.filter((id) => titleMap.has(id));
+      const validNames = validIds.map((id) => titleMap.get(id)!);
+      const prevNames = Array.isArray(form.value.config?.collectSourceNames)
+        ? form.value.config.collectSourceNames
+        : [];
+      const idsChanged =
+        validIds.length !== currentIds.length ||
+        validIds.some((id, idx) => String(currentIds[idx]) !== id);
+      const namesChanged =
+        validNames.length !== prevNames.length ||
+        validNames.some((name, idx) => prevNames[idx] !== name);
+      if (idsChanged || namesChanged) {
+        form.value.config.collectSourceIds = validIds;
+        form.value.config.collectSourceNames = validNames;
+        handleDataChange();
+      }
+    }
+  } catch (e) {
+    console.warn("加载采集源列表失败:", e);
+  } finally {
+    collectSourceLoading.value = false;
+  }
+};
+
 const openEntityPicker = (field: NodeIOSchemaField) => {
   activePickerField.value = field;
-  if (field.field === "publishConfigIds" && !publishConfigItems.value.length) {
+  if (field.field === "publishConfigIds") {
     loadPublishConfigOptions();
+  } else if (field.field === "collectSourceIds") {
+    loadCollectSourceOptions();
   }
   entityPickerVisible.value = true;
 };
@@ -349,6 +460,7 @@ const activePickerItems = computed<EntityPickerItem[]>(() => {
   const field = activePickerField.value;
   if (!field) return [];
   if (field.field === "publishConfigIds") return publishConfigItems.value;
+  if (field.field === "collectSourceIds") return collectSourceItems.value;
   return (field.options || []).map((opt) => ({
     value: String(opt.value),
     title: opt.label,
@@ -371,16 +483,26 @@ const activePickerQuantities = computed<Record<string, number>>(() => {
 const handleEntityPickerConfirm = (values: string[], quantities?: Record<string, number>) => {
   const fieldName = activePickerField.value?.field;
   if (!fieldName) return;
-  form.value.config[fieldName] = values;
   if (fieldName === "publishConfigIds") {
     const titleMap = new Map(publishConfigItems.value.map((it) => [it.value, it.title]));
-    form.value.config.publishConfigNames = values.map((v) => titleMap.get(v) || `#${v}`);
+    const deduped = Array.from(new Set(values.map(String)));
+    const validValues = publishConfigLoaded.value ? deduped.filter((v) => titleMap.has(v)) : deduped;
+    form.value.config[fieldName] = validValues;
+    form.value.config.publishConfigNames = validValues.map((v) => titleMap.get(v) || `#${v}`);
     const nextQuotas: Record<string, number> = {};
-    for (const v of values) {
+    for (const v of validValues) {
       const q = Number(quantities?.[v]);
       nextQuotas[v] = Number.isFinite(q) && q >= 1 ? Math.min(50, Math.floor(q)) : 1;
     }
     form.value.config.publishConfigQuotas = nextQuotas;
+  } else if (fieldName === "collectSourceIds") {
+    const titleMap = new Map(collectSourceItems.value.map((it) => [it.value, it.title]));
+    const deduped = Array.from(new Set(values.map(String)));
+    const validValues = collectSourceLoaded.value ? deduped.filter((v) => titleMap.has(v)) : deduped;
+    form.value.config[fieldName] = validValues;
+    form.value.config.collectSourceNames = validValues.map((v) => titleMap.get(v) || `#${v}`);
+  } else {
+    form.value.config[fieldName] = values;
   }
   handleDataChange();
 };
@@ -389,7 +511,9 @@ const getMultiSelectSummary = (field: NodeIOSchemaField) => {
   const raw = form.value.config?.[field.field];
   const values: string[] = Array.isArray(raw) ? raw.map((v: any) => String(v)) : [];
   if (!values.length) {
-    return field.field === "publishConfigIds" ? "全部启用配置（各 1 张）" : (field.placeholder || "点击选择");
+    if (field.field === "publishConfigIds") return "全部启用配置（各 1 张）";
+    if (field.field === "collectSourceIds") return "全部启用且未冷却的采集源";
+    return field.placeholder || "点击选择";
   }
   if (field.field === "publishConfigIds") {
     const titleMap = new Map(publishConfigItems.value.map((it) => [it.value, it.title]));
@@ -397,8 +521,14 @@ const getMultiSelectSummary = (field: NodeIOSchemaField) => {
       ? form.value.config.publishConfigNames
       : [];
     const quotas: Record<string, any> = form.value.config?.publishConfigQuotas || {};
+    const effectiveValues = publishConfigLoaded.value
+      ? Array.from(new Set(values)).filter((val) => titleMap.has(val))
+      : values;
+    if (!effectiveValues.length) {
+      return "全部启用配置（各 1 张）";
+    }
     let totalCount = 0;
-    const formatted = values.map((val, idx) => {
+    const formatted = effectiveValues.map((val, idx) => {
       const name = titleMap.get(val) || savedNames[idx] || `#${val}`;
       const q = Number(quotas[val]);
       const qty = Number.isFinite(q) && q >= 1 ? Math.floor(q) : 1;
@@ -408,6 +538,20 @@ const getMultiSelectSummary = (field: NodeIOSchemaField) => {
     return formatted.length === 1
       ? formatted[0]
       : `已选 ${formatted.length} 项 · 共 ${totalCount} 张：${formatted.join("、")}`;
+  }
+  if (field.field === "collectSourceIds") {
+    const titleMap = new Map(collectSourceItems.value.map((it) => [it.value, it.title]));
+    const savedNames: string[] = Array.isArray(form.value.config?.collectSourceNames)
+      ? form.value.config.collectSourceNames
+      : [];
+    const effectiveValues = collectSourceLoaded.value
+      ? Array.from(new Set(values)).filter((val) => titleMap.has(val))
+      : values;
+    if (!effectiveValues.length) {
+      return "全部启用且未冷却的采集源";
+    }
+    const names = effectiveValues.map((val, idx) => titleMap.get(val) || savedNames[idx] || `#${val}`);
+    return names.length === 1 ? names[0] : `已选 ${names.length} 个采集源：${names.join("、")}`;
   }
   const optMap = new Map((field.options || []).map((o) => [String(o.value), o.label]));
   const names = values.map((val) => optMap.get(val) || val);
@@ -537,6 +681,7 @@ const SERVER_ONLY_NODE_TYPES = new Set([
   "notify_message_send",
   "crawler_material_ai_audit",
   "auto_publish_match",
+  "collect_source_run",
   "tts_synthesis",
 ]);
 
@@ -588,6 +733,13 @@ const resolvedInputSchema = computed<NodeIOSchemaField[]>(() => {
         ...field,
         type: "multi_select",
         options: publishConfigOptions.value,
+      };
+    }
+    if (field.field === "collectSourceIds") {
+      return {
+        ...field,
+        type: "multi_select",
+        options: collectSourceOptions.value,
       };
     }
     if (field.field === "channelId") {
@@ -682,6 +834,16 @@ watch(
             : [];
       }
       loadPublishConfigOptions();
+    }
+    if (resolvedInputSchema.value.some((f) => f.field === "collectSourceIds")) {
+      if (!Array.isArray(form.value.config.collectSourceIds)) {
+        const raw = form.value.config.collectSourceIds;
+        form.value.config.collectSourceIds =
+          typeof raw === "string" && raw.trim()
+            ? raw.split(/[\s,;，；\n\r]+/).filter(Boolean)
+            : [];
+      }
+      loadCollectSourceOptions();
     }
     if (hasClientField) {
       if (form.value.config.targetConnectionId === undefined) {
@@ -1453,7 +1615,7 @@ const removeInputParam = (index: number) => {
       :title="activePickerField ? `选择${activePickerField.label}` : '选择项目'"
       :selected-values="activePickerSelectedValues"
       :items="activePickerItems"
-      :loading="activePickerField?.field === 'publishConfigIds' ? publishConfigLoading : false"
+      :loading="activePickerField?.field === 'publishConfigIds' ? publishConfigLoading : activePickerField?.field === 'collectSourceIds' ? collectSourceLoading : false"
       :show-quantity="activePickerField?.field === 'publishConfigIds'"
       :quantities="activePickerQuantities"
       search-placeholder="搜索..."
