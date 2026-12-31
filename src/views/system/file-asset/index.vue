@@ -5,17 +5,17 @@
         <div class="list-page-filter list-page-filter--flat">
           <el-form :model="query" label-position="top" class="list-page-search-form" @submit.prevent="loadList">
             <el-row :gutter="12" class="list-page-search-form__row">
-              <el-col :xs="24" :sm="12" :md="8" :lg="6">
+              <el-col :xs="24" :sm="12" :md="8" :lg="6" class="list-page-search-form__col--wide">
                 <el-form-item label="关键词">
                   <el-input v-model="query.keyword" size="small" clearable placeholder="文件名或对象路径" @keyup.enter="loadList" />
                 </el-form-item>
               </el-col>
-              <el-col :xs="24" :sm="12" :md="8" :lg="5">
+              <el-col :xs="24" :sm="12" :md="8" :lg="5" class="list-page-search-form__col--narrow">
                 <el-form-item label="来源应用">
                   <el-input v-model="query.sourceApp" size="small" clearable placeholder="例如 yishe-client" @keyup.enter="loadList" />
                 </el-form-item>
               </el-col>
-              <el-col :xs="24" :sm="12" :md="8" :lg="5">
+              <el-col :xs="24" :sm="12" :md="8" :lg="5" class="list-page-search-form__col--narrow">
                 <el-form-item label="存储提供商">
                   <el-input v-model="query.provider" size="small" clearable placeholder="例如 tencent-cos" @keyup.enter="loadList" />
                 </el-form-item>
@@ -55,19 +55,18 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from "vue";
-import { useWindowSize } from "@vueuse/core";
+import { computed, onMounted, reactive, ref, shallowRef } from "vue";
 import { Search } from "@element-plus/icons-vue";
 import ContentWrap from "@/components/ContentWrap/src/ContentWrap.vue";
 import ListPageLayout from "@/components/ListPageLayout/index.vue";
-import { commonGridOptions } from "@/common/table";
+import { commonGridOptions, useSharedWindowSize } from "@/common/table";
 import { getFileAssetPageApi, type FileAssetItem } from "@/api/file-asset";
 
 const loading = ref(false);
-const list = ref<FileAssetItem[]>([]);
+const list = shallowRef<FileAssetItem[]>([]);
 const total = ref(0);
 const query = reactive({ page: 1, pageSize: 20, keyword: "", sourceApp: "", provider: "" });
-const { height: windowHeight } = useWindowSize();
+const { height: windowHeight } = useSharedWindowSize();
 
 const gridOptions = computed(() => ({
   ...commonGridOptions,

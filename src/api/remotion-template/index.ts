@@ -6,6 +6,7 @@ export interface RemotionTemplateItem {
   code: string;
   name: string;
   description?: string;
+  assetRole?: 'template' | 'block' | 'sfx';
   category: string;
   tags: string[];
   compositionId: string;
@@ -15,7 +16,7 @@ export interface RemotionTemplateItem {
   durationInFrames: number;
   defaultProps?: Record<string, any>;
   propsSchema?: Record<string, any>;
-  implementationKind: 'structure' | 'component' | 'builtin';
+  implementationKind: 'structure' | 'component' | 'builtin' | 'hyperframes';
   structure?: Record<string, any>;
   builtinKey?: string;
   paramHints?: Array<Record<string, any>>;
@@ -38,12 +39,24 @@ export function getRemotionTemplatePage(params: {
   category?: string;
   scope?: string;
   implementationKind?: string;
+  assetRole?: string;
   tag?: string;
 }) {
   return request.get({
     url: '/remotion-template/page',
     params,
   }) as unknown as Promise<{ list: RemotionTemplateItem[]; total: number }>;
+}
+
+export function getRemotionTemplateAgentCatalog() {
+  return request.get({
+    url: '/remotion-template/agent-catalog',
+  }) as unknown as Promise<{
+    templates: Array<Record<string, any>>;
+    blocks: Array<Record<string, any>>;
+    sfx: Array<Record<string, any>>;
+    counts: { templates: number; blocks: number; sfx: number; total: number };
+  }>;
 }
 
 export function getRemotionTemplate(id: string) {

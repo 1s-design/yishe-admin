@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import { defineComponent, h, markRaw } from "vue";
 import { useAppStore } from "@/store/modules/app";
 import { useTagsViewStore } from "@/store/modules/tagsView";
 import { Icon } from "@/components/Icon";
@@ -14,16 +15,64 @@ const tagsViewStore = useTagsViewStore();
 const route = useRoute();
 
 const footer = computed(() => appStore.getFooter);
-const keepAliveMax = Number(import.meta.env.VITE_APP_KEEP_ALIVE_MAX || 12);
+// 限制同时驻留内存的重页面数量，避免长时间切换后 DOM 与表格实例无限累积
+const keepAliveMax = Number(import.meta.env.VITE_APP_KEEP_ALIVE_MAX || 5);
+const cachedViews = computed(() => tagsViewStore.getCachedViews);
 
-const shouldCacheRoute = (route: any): boolean => {
-  return route?.meta?.noCache !== true;
+const shouldCacheRoute = (targetRoute: any): boolean => {
+  return targetRoute?.meta?.noCache !== true;
 };
 
-// 基于 refreshViewMap 生成动态 key，刷新时 key 变化会触发 keep-alive 创建新组件实例
-const getComponentKey = (route: any): string => {
-  const refreshCount = tagsViewStore.refreshViewMap[route.name] || 0;
-  return refreshCount > 0 ? `${route.fullPath}__refresh_${refreshCount}` : route.fullPath;
+const getRouteCacheName = (targetRoute: any): string => {
+  const rawName = targetRoute?.name;
+  if (!rawName || typeof rawName === "symbol") return "";
+  return `RouteKeepAlive__${String(rawName)}`;
+};
+
+const wrapperComponentMap = new Map<
+  string,
+  { rawType: any; wrapper: ReturnType<typeof defineComponent> }
+>();
+
+const getRenderComponent = (component: any, targetRoute: any) => {
+  if (!component) return null;
+  if (!shouldCacheRoute(targetRoute)) return component;
+  const cacheName = getRouteCacheName(targetRoute);
+  if (!cacheName) return component;
+  // <router-view v-slot="{ Component }"> 传入的 Component 是 VNode，每次渲染都会生成新对象；
+  // 必须提取其真实的组件定义 component.type，不能直接拿 VNode 比较或传给 h(component)
+  const rawType =
+    typeof component === "object" && component !== null && "type" in component
+      ? component.type
+      : component;
+  if (!rawType || typeof rawType === "symbol") return component;
+  const existing = wrapperComponentMap.get(cacheName);
+  if (existing && existing.rawType === rawType) {
+    return existing.wrapper;
+  }
+  const wrapper = markRaw(
+    defineComponent({
+      name: cacheName,
+      inheritAttrs: false,
+      render() {
+        return h(rawType, this.$attrs);
+      },
+    }),
+  );
+  // 防止极端情况下 wrapper 定义映射无限增长（仅存轻量组件定义，不持有实例）
+  if (wrapperComponentMap.size > 100) {
+    wrapperComponentMap.clear();
+  }
+  wrapperComponentMap.set(cacheName, { rawType, wrapper });
+  return wrapper;
+};
+
+// 缓存路由按 path（不含 query）作为 key，避免筛选参数变化重复创建缓存实例；
+// 刷新时 refreshViewMap 变化仍会重建实例
+const getComponentKey = (targetRoute: any): string => {
+  const refreshCount = tagsViewStore.refreshViewMap[targetRoute.name] || 0;
+  const baseKey = shouldCacheRoute(targetRoute) ? targetRoute.path : targetRoute.fullPath;
+  return refreshCount > 0 ? `${baseKey}__refresh_${refreshCount}` : baseKey;
 };
 
 // 全屏功能
@@ -115,19 +164,15 @@ provide("reload", reload);
     </button>
 
     <router-view v-if="routerAlive" v-slot="{ Component, route }">
-      <!-- 单出口 + key 强制切换；keep-alive 仅缓存 include 命中的路由组件 -->
-      <keep-alive :max="keepAliveMax">
+      <!-- 单出口 + key 强制切换；keep-alive 仅缓存 include 命中的 RouteKeepAlive__* 包装组件，不缓存路由保持原组件直接卸载 -->
+      <keep-alive :include="cachedViews" :max="keepAliveMax">
         <component
-          :is="Component"
-          v-if="shouldCacheRoute(route)"
+          v-if="Component"
+          :is="getRenderComponent(Component, route)"
+          v-bind="shouldCacheRoute(route) ? Component?.props : undefined"
           :key="getComponentKey(route)"
         />
       </keep-alive>
-      <component
-        :is="Component"
-        v-if="!shouldCacheRoute(route)"
-        :key="`${getComponentKey(route)}::${String(route.name || '')}`"
-      />
     </router-view>
   </section>
 </template>

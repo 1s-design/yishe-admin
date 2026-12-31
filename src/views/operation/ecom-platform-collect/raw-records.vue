@@ -5,7 +5,7 @@
         <div class="list-page-filter list-page-filter--flat">
           <el-form :model="filters" label-position="top" class="list-page-search-form">
             <el-row :gutter="12" class="list-page-search-form__row">
-              <el-col :xs="24" :sm="12" :md="8" :lg="7">
+              <el-col :xs="24" :sm="12" :md="8" :lg="7" class="list-page-search-form__col--wide">
                 <el-form-item :label="t('operation.runIdOrTaskName')">
                   <el-input
                     v-model="filters.keyword"
@@ -15,7 +15,7 @@
                   />
                 </el-form-item>
               </el-col>
-              <el-col :xs="24" :sm="12" :md="8" :lg="5">
+              <el-col :xs="24" :sm="12" :md="8" :lg="5" class="list-page-search-form__col--narrow">
                 <el-form-item :label="t('operation.platform')">
                   <el-select
                     v-model="filters.platform"
@@ -32,7 +32,7 @@
                   </el-select>
                 </el-form-item>
               </el-col>
-              <el-col :xs="24" :sm="12" :md="8" :lg="5">
+              <el-col :xs="24" :sm="12" :md="8" :lg="5" class="list-page-search-form__col--base">
                 <el-form-item :label="t('operation.taskType')">
                   <el-select
                     v-model="filters.taskType"
@@ -49,12 +49,12 @@
                   </el-select>
                 </el-form-item>
               </el-col>
-              <el-col :xs="24" :sm="12" :md="8" :lg="4">
+              <el-col :xs="24" :sm="12" :md="8" :lg="4" class="list-page-search-form__col--xs">
                 <el-form-item :label="t('operation.taskId')">
                   <el-input v-model="filters.taskId" clearable :placeholder="t('operation.taskId')" />
                 </el-form-item>
               </el-col>
-              <el-col :xs="24" :sm="12" :md="8" :lg="4">
+              <el-col :xs="24" :sm="12" :md="8" :lg="4" class="list-page-search-form__col--xs">
                 <el-form-item :label="t('operation.runId')">
                   <el-input v-model="filters.runId" clearable :placeholder="t('operation.runId')" />
                 </el-form-item>
@@ -98,12 +98,12 @@
 
                 <template #platformSceneSlot="{ row }">
                   <div class="inline-chip-list">
-                    <span class="info-chip info-chip--platform">
+                    <AppTag type="primary">
                       {{ getPlatformLabel(catalog, getRawPlatform(row)) }}
-                    </span>
-                    <span class="info-chip info-chip--task mono-text">
+                    </AppTag>
+                    <AppTag mono>
                       {{ getRawTaskType(row) || "-" }}
-                    </span>
+                    </AppTag>
                   </div>
                 </template>
 
@@ -112,26 +112,20 @@
                 </template>
 
                 <template #recordsSlot="{ row }">
-                  <span
-                    class="metric-badge"
-                    :class="{ 'metric-badge--success': getRawRecordsCount(row) > 0 }"
-                  >
+                  <AppTag :type="getRawRecordsCount(row) > 0 ? 'success' : 'neutral'" round>
                     {{ getRawRecordsCount(row) }}
-                  </span>
+                  </AppTag>
                 </template>
 
                 <template #snapshotsSlot="{ row }">
-                  <span
-                    class="metric-badge metric-badge--muted"
-                    :class="{ 'metric-badge--success': getSnapshotCount(row.snapshotData || row.collectData) > 0 }"
-                  >
+                  <AppTag :type="getSnapshotCount(row.snapshotData || row.collectData) > 0 ? 'success' : 'neutral'" round>
                     {{ getSnapshotCount(row.snapshotData || row.collectData) }}
-                  </span>
+                  </AppTag>
                 </template>
 
                 <template #operationSlot="{ row }">
                   <div class="flex justify-start">
-                    <el-dropdown
+                    <el-dropdown :persistent="false"
                       class="operation-dropdown"
                       placement="bottom-end"
                       @command="(command) => handleOperationCommand(String(command), row)"
@@ -246,7 +240,6 @@
 
 <script setup lang="ts">
 import { computed, onActivated, onMounted, reactive, ref, watch, watchEffect } from "vue";
-import { useWindowSize } from "@vueuse/core";
 import { useI18n } from 'vue-i18n';
 import { useRoute } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
@@ -262,7 +255,7 @@ import {
 import JsonPrettyViewer from "@/components/JsonPrettyViewer.vue";
 import ListPageLayout from "@/components/ListPageLayout/index.vue";
 import Pagination from "@/components/Pagination/index.vue";
-import { buildOperationColumn, buildTimeColumn, commonGridOptions } from "@/common/table";
+import { buildOperationColumn, buildTimeColumn, commonGridOptions, useSharedWindowSize } from "@/common/table";
 import {
   createEmptyEcomCollectCatalog,
   formatDateTime,
@@ -330,7 +323,7 @@ const tableData = computed(() => {
   return list.value.slice(start, start + filters.pageSize);
 });
 
-const { height } = useWindowSize();
+const { height } = useSharedWindowSize();
 
 const gridOptions = ref<VxeGridProps<EcomPlatformRawRecord>>({
   ...(commonGridOptions as VxeGridProps<EcomPlatformRawRecord>),
@@ -665,57 +658,7 @@ onActivated(() => {
   min-width: 0;
 }
 
-.info-chip {
-  display: inline-flex;
-  max-width: 100%;
-  min-height: 20px;
-  padding: 0 7px;
-  font-size: 11px;
-  line-height: 1.2;
-  color: var(--el-text-color-regular);
-  white-space: nowrap;
-  background: color-mix(in srgb, var(--el-fill-color-light) 72%, transparent);
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 6px;
-  align-items: center;
-}
 
-.info-chip--platform {
-  font-weight: 600;
-  color: var(--el-color-primary);
-  background: color-mix(in srgb, var(--el-color-primary) 12%, transparent);
-  border-color: color-mix(in srgb, var(--el-color-primary) 34%, var(--el-border-color));
-}
-
-.info-chip--task {
-  overflow: hidden;
-  color: var(--el-text-color-secondary);
-  text-overflow: ellipsis;
-}
-
-.metric-badge {
-  display: inline-flex;
-  height: 22px;
-  min-width: 28px;
-  padding: 0 8px;
-  font-size: 12px;
-  font-weight: 700;
-  line-height: 1;
-  color: var(--el-text-color-secondary);
-  background: color-mix(in srgb, var(--el-fill-color) 76%, transparent);
-  border-radius: 999px;
-  align-items: center;
-  justify-content: center;
-}
-
-.metric-badge--success {
-  color: var(--el-color-success);
-  background: color-mix(in srgb, var(--el-color-success) 12%, transparent);
-}
-
-.metric-badge--muted {
-  color: var(--el-text-color-secondary);
-}
 
 .summary-line {
   display: inline-block;

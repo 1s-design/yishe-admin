@@ -5,7 +5,7 @@
         <div class="list-page-filter list-page-filter--flat product-page__filter">
           <el-form :model="queryParams" label-position="top" class="list-page-search-form">
             <el-row :gutter="12" class="list-page-search-form__row">
-              <el-col class="list-page-search-form__col--narrow" :xs="24" :sm="12" :md="8" :lg="4">
+              <el-col class="list-page-search-form__col--xs" :xs="24" :sm="12" :md="8" :lg="4">
                 <el-form-item :label="t('product.searchById')">
                   <el-input
                     v-model="queryParams.id"
@@ -17,7 +17,7 @@
                   />
                 </el-form-item>
               </el-col>
-              <el-col class="list-page-search-form__col--base" :xs="24" :sm="12" :md="8" :lg="4">
+              <el-col class="list-page-search-form__col--narrow" :xs="24" :sm="12" :md="8" :lg="4">
                 <el-form-item :label="t('product.searchByCode')">
                   <el-input
                     v-model="queryParams.code"
@@ -29,7 +29,7 @@
                   />
                 </el-form-item>
               </el-col>
-              <el-col class="list-page-search-form__col--base" :xs="24" :sm="12" :md="8" :lg="4">
+              <el-col class="list-page-search-form__col--narrow" :xs="24" :sm="12" :md="8" :lg="4">
                 <el-form-item :label="t('product.searchBySku')">
                   <el-input
                     v-model="queryParams.sku"
@@ -66,14 +66,14 @@
                   />
                 </el-form-item>
               </el-col>
-              <el-col class="list-page-search-form__col--narrow" :xs="24" :sm="12" :md="8" :lg="3">
+              <el-col class="list-page-search-form__col--xs" :xs="24" :sm="12" :md="8" :lg="3">
                 <el-form-item :label="t('product.randomOrder')">
                   <div class="product-page__switch">
                     <el-switch v-model="queryParams.random" size="small" @change="handleSearch" />
                   </div>
                 </el-form-item>
               </el-col>
-              <el-col class="list-page-search-form__col--narrow" :xs="24" :sm="12" :md="8" :lg="3">
+              <el-col class="list-page-search-form__col--xs" :xs="24" :sm="12" :md="8" :lg="3">
                 <el-form-item :label="t('product.showRelations')">
                   <div class="product-page__switch">
                     <el-switch
@@ -86,7 +86,7 @@
               </el-col>
             </el-row>
             <el-row :gutter="12" class="list-page-search-form__row">
-              <el-col class="list-page-search-form__col--base" :xs="24" :sm="12" :md="8" :lg="4">
+              <el-col class="list-page-search-form__col--narrow" :xs="24" :sm="12" :md="8" :lg="4">
                 <el-form-item :label="t('product.category')">
                   <el-select
                     v-model="queryParams.categoryId"
@@ -106,7 +106,7 @@
                   </el-select>
                 </el-form-item>
               </el-col>
-              <el-col class="list-page-search-form__col--base" :xs="24" :sm="12" :md="8" :lg="4">
+              <el-col class="list-page-search-form__col--narrow" :xs="24" :sm="12" :md="8" :lg="4">
                 <el-form-item :label="t('product.productType')">
                   <el-input
                     v-model="queryParams.type"
@@ -119,7 +119,7 @@
                   />
                 </el-form-item>
               </el-col>
-              <el-col class="list-page-search-form__col--base" :xs="24" :sm="12" :md="8" :lg="4">
+              <el-col class="list-page-search-form__col--narrow" :xs="24" :sm="12" :md="8" :lg="4">
                 <el-form-item :label="t('product.brand')">
                   <el-input
                     v-model="queryParams.brand"
@@ -131,7 +131,7 @@
                   />
                 </el-form-item>
               </el-col>
-              <el-col class="list-page-search-form__col--base" :xs="24" :sm="12" :md="8" :lg="4">
+              <el-col class="list-page-search-form__col--narrow" :xs="24" :sm="12" :md="8" :lg="4">
                 <el-form-item :label="t('product.productStatus')">
                   <el-select
                     v-model="queryParams.status"
@@ -150,7 +150,7 @@
                   </el-select>
                 </el-form-item>
               </el-col>
-              <el-col class="list-page-search-form__col--base" :xs="24" :sm="12" :md="8" :lg="4">
+              <el-col class="list-page-search-form__col--narrow" :xs="24" :sm="12" :md="8" :lg="4">
                 <el-form-item :label="t('product.inventoryStatus')">
                   <el-select
                     v-model="queryParams.inventoryStatus"
@@ -169,7 +169,7 @@
                   </el-select>
                 </el-form-item>
               </el-col>
-              <el-col class="list-page-search-form__col--base" :xs="24" :sm="12" :md="8" :lg="4">
+              <el-col class="list-page-search-form__col--narrow" :xs="24" :sm="12" :md="8" :lg="4">
                 <el-form-item :label="t('product.publishStatus')">
                   <el-select
                     v-model="queryParams.isPublish"
@@ -184,7 +184,7 @@
                   </el-select>
                 </el-form-item>
               </el-col>
-              <el-col class="list-page-search-form__col--base" :xs="24" :sm="12" :md="8" :lg="4">
+              <el-col class="list-page-search-form__col--wide" :xs="24" :sm="12" :md="8" :lg="4">
                 <el-form-item :label="t('product.priceRange')">
                   <div class="flex gap-1 items-center">
                     <el-input-number
@@ -209,7 +209,7 @@
                   </div>
                 </el-form-item>
               </el-col>
-              <el-col class="list-page-search-form__col--narrow" :xs="24" :sm="12" :md="8" :lg="3">
+              <el-col class="list-page-search-form__col--xs" :xs="24" :sm="12" :md="8" :lg="3">
                 <el-form-item :label="t('product.featuredProducts')">
                   <div class="product-page__switch">
                     <el-switch
@@ -220,28 +220,28 @@
                   </div>
                 </el-form-item>
               </el-col>
-              <el-col class="list-page-search-form__col--narrow" :xs="24" :sm="12" :md="8" :lg="3">
+              <el-col class="list-page-search-form__col--xs" :xs="24" :sm="12" :md="8" :lg="3">
                 <el-form-item :label="t('product.newProduct')">
                   <div class="product-page__switch">
                     <el-switch v-model="queryParams.isNew" size="small" @change="handleSearch" />
                   </div>
                 </el-form-item>
               </el-col>
-              <el-col class="list-page-search-form__col--narrow" :xs="24" :sm="12" :md="8" :lg="3">
+              <el-col class="list-page-search-form__col--xs" :xs="24" :sm="12" :md="8" :lg="3">
                 <el-form-item :label="t('product.hotSale')">
                   <div class="product-page__switch">
                     <el-switch v-model="queryParams.isHot" size="small" @change="handleSearch" />
                   </div>
                 </el-form-item>
               </el-col>
-              <el-col class="list-page-search-form__col--narrow" :xs="24" :sm="12" :md="8" :lg="3">
+              <el-col class="list-page-search-form__col--xs" :xs="24" :sm="12" :md="8" :lg="3">
                 <el-form-item :label="t('product.onSale')">
                   <div class="product-page__switch">
                     <el-switch v-model="queryParams.isOnSale" size="small" @change="handleSearch" />
                   </div>
                 </el-form-item>
               </el-col>
-              <el-col class="list-page-search-form__col--base" :xs="24" :sm="12" :md="8" :lg="4">
+              <el-col class="list-page-search-form__col--narrow" :xs="24" :sm="12" :md="8" :lg="4">
                 <el-form-item :label="t('product.sort')">
                   <el-select
                     v-model="queryParams.sortBy"
@@ -364,7 +364,7 @@
                 </template>
 
                 <template #operationDefaultSlot="{ row }">
-                  <el-dropdown
+                  <el-dropdown :persistent="false"
                     class="operation-dropdown"
                     placement="bottom-end"
                     @command="(command) => handleOperationCommand(String(command), row)"
@@ -465,8 +465,8 @@
                       class="custom-carousel table-preview-carousel"
                     >
                       <el-carousel-item v-for="(url, index) in row.images" :key="index">
-                        <el-image
-                          :src="url"
+                        <el-image lazy
+                          :src="getFastPreviewImageUrl(url, { width: 160 }) || (url)"
                           :preview-src-list="row.images"
                           :initial-index="index"
                           :preview-teleported="true"
@@ -750,9 +750,9 @@
                                 :key="idx"
                                 class="relation-thumb-wrapper"
                               >
-                                <el-image
+                                <el-image lazy
                                   v-if="img"
-                                  :src="img"
+                                  :src="getFastPreviewImageUrl(img, { width: 160 }) || (img)"
                                   :preview-src-list="getPsdSetImages(psdRow)"
                                   :initial-index="idx"
                                   :preview-teleported="true"
@@ -1883,7 +1883,7 @@
           >
             <template #customModelThumbnailSlot="{ row }">
               <div class="flex items-center justify-center p-2">
-                <el-image
+                <el-image lazy
                   v-if="row.thumbnail"
                   :src="
                     getPreviewImageUrl(row.thumbnail, { width: 200, quality: 80, format: 'webp' })
@@ -1951,9 +1951,9 @@
           >
             <template #stickerImageSlot="{ row }">
               <div class="flex items-center justify-center p-2">
-                <el-image
+                <el-image lazy
                   v-if="row.url"
-                  :src="row.url"
+                  :src="getFastPreviewImageUrl(row.url, { width: 160 }) || (row.url)"
                   :preview-src-list="[row.url]"
                   :initial-index="0"
                   style="
@@ -2006,9 +2006,9 @@
                   :key="idx"
                   class="relation-thumb-wrapper"
                 >
-                  <el-image
+                  <el-image lazy
                     v-if="img"
-                    :src="img"
+                    :src="getFastPreviewImageUrl(img, { width: 160 }) || (img)"
                     :preview-src-list="getPsdSetImages(row)"
                     :initial-index="idx"
                     :preview-teleported="true"
@@ -2623,7 +2623,7 @@
 <script setup lang="tsx">
 import { ref, reactive, computed, watchEffect, nextTick } from "vue";
 import { useI18n } from "@/hooks/web/useI18n";
-import { buildOperationColumn, commonGridOptions } from "@/common/table";
+import { buildOperationColumn, commonGridOptions, useSharedWindowSize } from "@/common/table";
 import { formatTimestamp } from "@/common/date";
 import { useUserStore } from "@/store/modules/user";
 const userStore = useUserStore();
@@ -2656,7 +2656,7 @@ import {
   InfoFilled,
   Lock,
 } from "@element-plus/icons-vue";
-import { useWindowSize, useLocalStorage } from "@vueuse/core";
+import { useLocalStorage } from "@vueuse/core";
 import { downloadImageEnhanced } from "@/common/download";
 import {
   createProduct,
@@ -2678,7 +2678,7 @@ import { createTask } from "@/api/system/queue";
 import { getDesignModel } from "@/api/designModel";
 import request from "@/config/axios";
 import { normalizeProductType } from "@/utils/product-type";
-import { getPreviewImageUrl } from "@/utils/image";
+import { getPreviewImageUrl, getFastPreviewImageUrl } from "@/utils/image";
 import FolderTree from "@/components/material/FolderTree.vue";
 import TableRowDragHandle from "@/components/TableRowDragHandle/index.vue";
 import DateRangePicker from "@/components/DateRangePicker.vue";
@@ -3042,7 +3042,7 @@ const relationGridOptions = {
   cellClassName: "relation-sub-grid__cell",
 } as const;
 
-const { height } = useWindowSize();
+const { height } = useSharedWindowSize();
 const gridMaxHeight = ref<number>(0);
 
 watchEffect(() => {

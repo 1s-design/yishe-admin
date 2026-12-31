@@ -115,9 +115,9 @@
               >
                 <template #previewDefaultSlot="{ row }">
                   <div class="table-media-cell table-file-cell p-2">
-                    <img
+                    <img decoding="async" loading="lazy"
                       v-if="row.thumbnail"
-                      :src="row.thumbnail"
+                      :src="getFastPreviewImageUrl(row.thumbnail, { width: 160 }) || (row.thumbnail)"
                       :alt="row.name || '3D素材'"
                       class="table-file-cell__image"
                       @click="openPreview(row)"
@@ -132,7 +132,7 @@
 
                 <template #operationDefaultSlot="{ row }">
                   <div class="flex items-center">
-                    <el-dropdown
+                    <el-dropdown :persistent="false"
                       class="operation-dropdown"
                       placement="bottom-end"
                       @command="(command) => handleOperationCommand(String(command), row)"
@@ -467,8 +467,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, ref, onMounted, watchEffect } from "vue";
-import { useWindowSize } from "@vueuse/core";
+import { getFastPreviewImageUrl } from "@/utils/image";
+import { computed, reactive, ref, onMounted, watchEffect, shallowRef } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import type { UploadFile } from "element-plus";
 import { Box, Connection, Delete, DocumentCopy, Download, Edit, MagicStick, Search, Share, ArrowDown, User, TopRight, UploadFilled } from "@element-plus/icons-vue";
@@ -487,13 +487,13 @@ import { ResourceLibraryApi } from "@/api/resource-library";
 import { getUserList } from "@/api/user";
 import { uploadToCOS, initCOS } from "@/api/cos";
 import { useUserStore } from "@/store/modules/user";
-import { buildOperationColumn, commonGridOptions } from "@/common/table";
+import { buildOperationColumn, commonGridOptions, useSharedWindowSize } from "@/common/table";
 import request from "@/config/axios";
 import { isQueuedAiTaskResult, notifyQueuedAiTask, unwrapAiTaskResult } from "@/utils/aiTask";
 import { formatTimestamp } from "@/common/date";
 
 const userStore = useUserStore();
-const { height } = useWindowSize();
+const { height } = useSharedWindowSize();
 
 const queryParams = reactive({
   currentPage: 1,
@@ -554,7 +554,7 @@ watchEffect(() => {
   gridOptions.value.maxHeight = Math.max(height.value - 280, 360);
 });
 
-const dataSource = ref<any[]>([]);
+const dataSource = shallowRef<any[]>([]);
 const loading = ref(false);
 const ids = ref<string[]>([]);
 const total = ref(0);

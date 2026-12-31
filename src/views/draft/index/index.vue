@@ -73,9 +73,9 @@
             </div>
           </div>
           <!-- 图片预览 -->
-          <el-image 
+          <el-image lazy 
             v-else
-            :src="row.url" 
+            :src="getFastPreviewImageUrl(row.url, { width: 160 }) || (row.url)" 
             fit="cover" 
             class="w-20 h-20 rounded cursor-pointer"
             :preview-src-list="[row.url]"
@@ -96,7 +96,7 @@
 
         <template #operationDefaultSlot="{ row }">
           <div class="flex justify-end">
-            <el-dropdown
+            <el-dropdown :persistent="false"
               class="operation-dropdown"
               placement="bottom-end"
               @command="(command) => handleOperationCommand(command, row)"
@@ -171,10 +171,10 @@
 </template>
 
 <script setup lang="tsx">
-import { ref, reactive, watchEffect, computed } from 'vue'
-import { buildOperationColumn, commonGridOptions } from '@/common/table'
+import { getFastPreviewImageUrl } from "@/utils/image";
+import { ref, reactive, watchEffect, computed, shallowRef } from 'vue'
+import { buildOperationColumn, commonGridOptions, useSharedWindowSize } from '@/common/table'
 import { formatTimestamp } from '@/common/date'
-import { useWindowSize } from '@vueuse/core'
 import { defaultSortingValue } from '@/common/sort'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
@@ -205,7 +205,7 @@ const queryParams = reactive({
 })
 
 const gridRef = ref()
-const { height } = useWindowSize()
+const { height } = useSharedWindowSize()
 
 const gridOptions = ref({
   ...commonGridOptions,
@@ -270,7 +270,7 @@ watchEffect(() => {
   gridOptions.value.maxHeight = Math.max(height.value - 280, 360);
 })
 
-const dataSource = ref([])
+const dataSource = shallowRef([])
 const loading = ref(false)
 const ids = ref([])
 const total = ref(0)

@@ -18,10 +18,9 @@
         <span class="option-dot" :class="item.isOnline ? 'is-online' : 'is-offline'" />
       </el-option>
     </el-select>
-    <span v-if="selectedClient" class="status-badge" :class="isAvailable ? 'is-online' : 'is-offline'">
-      <span class="status-dot" />
+    <AppTag v-if="selectedClient" :type="isAvailable ? 'success' : 'neutral'" size="md" dot>
       {{ isAvailable ? '服务就绪' : '服务离线' }}
-    </span>
+    </AppTag>
     <div class="selector-spacer" />
     <el-button size="small" :icon="Refresh" circle @click="handleRefresh" title="刷新节点" />
   </div>
@@ -104,32 +103,7 @@ defineExpose({
   flex: 1;
 }
 
-.status-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  border-radius: 12px;
-  font-size: 12px;
-  font-weight: 500;
-}
 
-.status-badge.is-online {
-  background: var(--el-color-success-light-9);
-  color: var(--el-color-success);
-}
-
-.status-badge.is-offline {
-  background: var(--el-color-info-light-9);
-  color: var(--el-color-info);
-}
-
-.status-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
-}
 
 .option-label {
   flex: 1;

@@ -5,7 +5,7 @@
         <div class="list-page-filter list-page-filter--flat">
           <el-form :model="queryParams" label-position="top" class="list-page-search-form">
             <el-row :gutter="12" class="list-page-search-form__row">
-              <el-col class="list-page-search-form__col--wide" :xs="24" :sm="12" :md="8" :lg="5">
+              <el-col class="list-page-search-form__col--base" :xs="24" :sm="12" :md="8" :lg="5">
                 <el-form-item :label="t('collectFile.searchByName')">
                   <el-input
                     v-model="queryParams.searchText"
@@ -24,7 +24,7 @@
                   </el-select>
                 </el-form-item>
               </el-col>
-              <el-col class="list-page-search-form__col--narrow" :xs="24" :sm="12" :md="8" :lg="4">
+              <el-col class="list-page-search-form__col--xs" :xs="24" :sm="12" :md="8" :lg="4">
                 <el-form-item :label="t('collectFile.fileType')">
                   <el-select v-model="queryParams.fileType" size="small" :placeholder="t('collectFile.selectFileTypePlaceholder')" clearable @change="getList">
                     <el-option :label="t('collectFile.all')" value="" />
@@ -36,7 +36,7 @@
                   </el-select>
                 </el-form-item>
               </el-col>
-              <el-col class="list-page-search-form__col--narrow" :xs="24" :sm="12" :md="8" :lg="3">
+              <el-col class="list-page-search-form__col--xs" :xs="24" :sm="12" :md="8" :lg="3">
                 <el-form-item :label="t('collectFile.suffix')">
                   <el-select v-model="queryParams.suffix" size="small" :placeholder="t('collectFile.selectSuffixPlaceholder')" clearable @change="getList">
                     <el-option :label="t('collectFile.all')" value="" />
@@ -110,9 +110,9 @@
                       controls
                       preload="metadata"
                     />
-                    <img
+                    <img decoding="async" loading="lazy"
                       v-else-if="row.url && isImageFile(row.suffix)"
-                      :src="row.url"
+                      :src="getFastPreviewImageUrl(row.url, { width: 160 }) || (row.url)"
                       :alt="row.name || t('collectFile.collectFile')"
                       class="table-file-cell__image"
                       @click="openFilePreview(row)"
@@ -156,7 +156,7 @@
 
                 <template #operationDefaultSlot="{ row }">
                   <div class="flex items-center">
-                    <el-dropdown trigger="click" @command="(cmd) => handleOperationCommand(cmd, row)" class="operation-dropdown">
+                    <el-dropdown :persistent="false" trigger="click" @command="(cmd) => handleOperationCommand(cmd, row)" class="operation-dropdown">
                       <el-button type="primary" link size="small" class="operation-trigger-button">
                         {{ t('collectFile.operation') }}
                       </el-button>
@@ -220,13 +220,13 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, watchEffect } from "vue";
+import { getFastPreviewImageUrl } from "@/utils/image";
+import { ref, reactive, watchEffect, shallowRef } from "vue";
 import { CollectFileApi, type CollectFileItem } from "@/api/collect-file";
 import { createFileResource, getFileResourceList } from "@/api/file-resource";
-import { buildOperationColumn, commonGridOptions } from "@/common/table";
+import { buildOperationColumn, commonGridOptions, useSharedWindowSize } from "@/common/table";
 import { formatTimestamp } from "@/common/date";
 import { downloadFileByElement } from "@/common/download";
-import { useWindowSize } from "@vueuse/core";
 import VideoPreview from "../file-resource/VideoPreview.vue";
 import DateRangePicker from "@/components/DateRangePicker.vue";
 import Pagination from "@/components/Pagination/index.vue";
@@ -250,7 +250,7 @@ defineOptions({ name: "CollectFile" });
 const { t } = useI18n();
 
 const loading = ref(false);
-const dataSource = ref<CollectFileItem[]>([]);
+const dataSource = shallowRef<CollectFileItem[]>([]);
 const total = ref(0);
 const ids = ref<any[]>([]);
 
@@ -276,7 +276,7 @@ function resetCheckStatus() {
   ids.value = [];
 }
 
-const { height } = useWindowSize();
+const { height } = useSharedWindowSize();
 
 const gridOptions = ref({
   ...commonGridOptions,

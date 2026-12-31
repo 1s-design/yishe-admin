@@ -262,7 +262,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from "vue";
 import {
   getMyOnlineRuntimeConnectionViews,
   type WebsocketConnectionVO,
@@ -439,6 +439,7 @@ const startAutoRefresh = () => {
   }
 
   refreshTimer.value = window.setInterval(() => {
+    if (typeof document !== "undefined" && document.hidden) return;
     void refreshConnections({ force: true });
   }, AUTO_REFRESH_INTERVAL_MS);
 };
@@ -450,6 +451,14 @@ watch(autoRefresh, () => {
 onMounted(() => {
   void refreshConnections({ force: true });
   startAutoRefresh();
+});
+
+onActivated(() => {
+  startAutoRefresh();
+});
+
+onDeactivated(() => {
+  stopAutoRefresh();
 });
 
 onBeforeUnmount(() => {

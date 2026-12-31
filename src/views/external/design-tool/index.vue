@@ -502,7 +502,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from "vue";
 import { Loading } from "@element-plus/icons-vue";
 import {
   getMyOnlineRuntimeConnectionViews,
@@ -1001,10 +1001,10 @@ const onRuntimeConnectionChanged = (evt: RuntimeConnectionChangedEvent) => {
 };
 const startTimer = () => {
   stopTimer();
-  refreshTimer.value = window.setInterval(
-    () => refreshConnections({ polling: true }),
-    AUTO_REFRESH_INTERVAL_MS,
-  );
+  refreshTimer.value = window.setInterval(() => {
+    if (typeof document !== "undefined" && document.hidden) return;
+    void refreshConnections({ polling: true });
+  }, AUTO_REFRESH_INTERVAL_MS);
 };
 
 // ── 远程命令 ──
@@ -1677,6 +1677,15 @@ onMounted(() => {
   wsUnsubscribe = () => websocketClient.events.off("runtimeConnectionChanged", handler as any);
   websocketClient.events.on("serviceCommandResult", onServiceCommandResult);
   (websocketClient.events as any).on("remote-result", resultHandler);
+});
+
+onActivated(() => {
+  startTimer();
+  void refreshConnections({ polling: true });
+});
+
+onDeactivated(() => {
+  stopTimer();
 });
 
 onBeforeUnmount(() => {

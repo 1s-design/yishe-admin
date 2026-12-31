@@ -6,7 +6,7 @@
         <div class="list-page-filter list-page-filter--flat">
           <el-form :model="queryParams" label-position="top" class="list-page-search-form">
             <el-row :gutter="12" class="list-page-search-form__row">
-              <el-col :xs="24" :sm="12" :md="8" :lg="5" :xl="4">
+              <el-col :xs="24" :sm="12" :md="8" :lg="5" :xl="4" class="list-page-search-form__col--wide">
                 <el-form-item label="关键词">
                   <el-input
                     v-model="queryParams.keyword"
@@ -88,12 +88,11 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
-import { useWindowSize } from '@vueuse/core'
+import { computed, onMounted, reactive, ref, shallowRef } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Search, Refresh, Plus, Delete } from '@element-plus/icons-vue'
 import ListPageLayout from '@/components/ListPageLayout/index.vue'
-import { buildOperationColumn, commonGridOptions } from '@/common/table'
+import { buildOperationColumn, commonGridOptions, useSharedWindowSize } from '@/common/table'
 import {
   getInspirationPage,
   createInspiration,
@@ -104,7 +103,7 @@ import {
 
 const loading = ref(false)
 const saving = ref(false)
-const list = ref<Inspiration[]>([])
+const list = shallowRef<Inspiration[]>([])
 const total = ref(0)
 const selectedIds = ref<Array<string | number>>([])
 const queryParams = reactive({
@@ -117,7 +116,7 @@ const dialogVisible = ref(false)
 const dialogTitle = ref('新增灵感')
 
 const gridRef = ref<any>()
-const { height: windowHeight } = useWindowSize()
+const { height: windowHeight } = useSharedWindowSize()
 const gridOptions = computed(() => ({
   ...commonGridOptions,
   maxHeight: Math.max(windowHeight.value - 320, 360),

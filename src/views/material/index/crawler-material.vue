@@ -7,7 +7,7 @@
         <div class="list-page-filter list-page-filter--flat">
           <el-form :model="queryParams" label-position="top" class="list-page-search-form">
             <el-row :gutter="12" class="list-page-search-form__row">
-              <el-col class="list-page-search-form__col--wide" :xs="24" :sm="12" :md="8" :lg="5">
+              <el-col class="list-page-search-form__col--base" :xs="24" :sm="12" :md="8" :lg="5">
                 <el-form-item label="按名称搜索">
                   <el-input
                     v-model="queryParams.imageName"
@@ -19,7 +19,7 @@
                   />
                 </el-form-item>
               </el-col>
-              <el-col class="list-page-search-form__col--narrow" :xs="24" :sm="12" :md="8" :lg="3">
+              <el-col class="list-page-search-form__col--xs" :xs="24" :sm="12" :md="8" :lg="3">
                 <el-form-item label="ID精确查询">
                   <el-input
                     v-model="queryParams.id"
@@ -31,7 +31,7 @@
                   />
                 </el-form-item>
               </el-col>
-              <el-col class="list-page-search-form__col--narrow" :xs="24" :sm="12" :md="8" :lg="4">
+              <el-col class="list-page-search-form__col--wide" :xs="24" :sm="12" :md="8" :lg="4">
                 <el-form-item label="图片链接">
                   <el-input
                     v-model="queryParams.url"
@@ -56,7 +56,7 @@
                   </el-select>
                 </el-form-item>
               </el-col>
-              <el-col class="list-page-search-form__col--narrow" :xs="24" :sm="12" :md="8" :lg="4">
+              <el-col class="list-page-search-form__col--xs" :xs="24" :sm="12" :md="8" :lg="4">
                 <el-form-item label="后缀">
                   <el-select
                     v-model="queryParams.suffix"
@@ -94,7 +94,7 @@
 
             <!-- 第二行：比例搜索 + 抠图筛选 -->
             <el-row :gutter="12" class="list-page-search-form__row">
-              <el-col class="list-page-search-form__col--narrow" :xs="24" :sm="12" :md="8" :lg="3">
+              <el-col class="list-page-search-form__col--xs" :xs="24" :sm="12" :md="8" :lg="3">
                 <el-form-item label="是否抠图">
                   <el-select
                     v-model="queryParams.isCutout"
@@ -110,7 +110,7 @@
                 </el-form-item>
               </el-col>
 
-              <el-col class="list-page-search-form__col--base" :xs="24" :sm="12" :md="16" :lg="9">
+              <el-col class="list-page-search-form__col--wide" :xs="24" :sm="12" :md="16" :lg="9">
                 <el-form-item label="尺寸形状（比例）">
                   <el-select
                     v-model="queryParams.sizeShape"
@@ -396,7 +396,7 @@
             </template>
             <template #operationDefaultSlot="{ row }">
               <div class="flex items-center">
-                <el-dropdown
+                <el-dropdown :persistent="false"
                   trigger="click"
                   @command="(command) => handleOperationCommand(command, row)"
                   class="operation-dropdown"
@@ -440,7 +440,7 @@
             </template>
             <template #originUrlSlot="{ row }">
               <div v-if="row.originUrl" class="origin-url-cell">
-                <img
+                <img decoding="async"
                   :key="`${row.id}_origin_p${queryParams.currentPage}`"
                   :src="row.originUrl"
                   :alt="row.name || '原始图片'"
@@ -609,7 +609,7 @@ import BlacklistPanel from "@/views/material/blacklist/index.vue";
 
 // 采集模块主 Tab：素材审核 / 图片采集灵感 / 采集黑名单
 const activeMainTab = ref("material");
-import { buildOperationColumn, commonGridOptions } from "@/common/table";
+import { buildOperationColumn, commonGridOptions, useSharedWindowSize } from "@/common/table";
 import { formatTimestamp } from "@/common/date";
 import { ElNotification, ElMessage, ElMessageBox } from "element-plus";
 import {
@@ -622,7 +622,7 @@ import {
   Close,
   Aim,
 } from "@element-plus/icons-vue";
-import { useWindowSize, useLocalStorage } from "@vueuse/core";
+import { useLocalStorage } from "@vueuse/core";
 import { downloadImage } from "@/common/download";
 import { getFastPreviewImageUrl } from "@/utils/image";
 import { useUserStore } from "@/store/modules/user";
@@ -755,7 +755,7 @@ function handleFilterChange() {
   getList();
 }
 
-const { height } = useWindowSize();
+const { height } = useSharedWindowSize();
 const maxHeight = ref(Math.max(height.value - 280, 360));
 
 watchEffect(() => {

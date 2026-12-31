@@ -67,7 +67,7 @@
                 <span v-else>-</span>
               </template>
               <template #operationSlot="{ row }">
-                <el-dropdown
+                <el-dropdown :persistent="false"
                   class="operation-dropdown"
                   placement="bottom-end"
                   @command="(cmd) => handleOperation(row, String(cmd))"
@@ -319,7 +319,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onActivated, onMounted, onUnmounted, reactive, ref, watch, watchEffect, nextTick } from 'vue'
+import { computed, onActivated, onMounted, onUnmounted, reactive, ref, watch, watchEffect, nextTick, shallowRef } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Delete, Refresh, Edit } from '@element-plus/icons-vue'
 import {
@@ -341,9 +341,8 @@ import {
 } from '@/api/ai/tts'
 import { getFileResourceList } from '@/api/file-resource'
 import { TtsParameterForm } from '@/components/TtsParameterForm'
-import { buildOperationColumn, commonGridOptions } from '@/common/table'
+import { buildOperationColumn, commonGridOptions, useSharedWindowSize } from '@/common/table'
 import { useI18n } from '@/hooks/web/useI18n'
-import { useWindowSize } from '@vueuse/core'
 import ContentWrap from '@/components/ContentWrap/src/ContentWrap.vue'
 import ListPageLayout from '@/components/ListPageLayout/index.vue'
 import Pagination from '@/components/Pagination/index.vue'
@@ -372,7 +371,7 @@ const submitLoading = ref(false)
 const dialogVisible = ref(false)
 const dialogTitle = ref('')
 const total = ref(0)
-const dataSource = ref<any[]>([])
+const dataSource = shallowRef<any[]>([])
 const formRef = ref()
 const selectedRows = ref<any[]>([]) // 多选行
 
@@ -576,7 +575,7 @@ const queryParams = reactive({
   search: ''
 })
 
-const { height } = useWindowSize()
+const { height } = useSharedWindowSize()
 const gridOptions = ref<any>({
   ...commonGridOptions,
   maxHeight: Math.max(height.value - 280, 360),

@@ -30,9 +30,9 @@
               >
         <template #logoSlot="{ row }">
           <div class="flex items-center">
-            <el-image
+            <el-image lazy
               v-if="row.logo"
-              :src="row.logo"
+              :src="getFastPreviewImageUrl(row.logo, { width: 160 }) || (row.logo)"
               fit="contain"
               :preview-src-list="[row.logo]"
               preview-teleported
@@ -45,10 +45,10 @@
         <template #carouselSlot="{ row }">
           <div class="flex items-center gap-2">
             <template v-if="row.carousel?.length">
-              <el-image
+              <el-image lazy
                 v-for="image in row.carousel.slice(0, 3)"
                 :key="image"
-                :src="image"
+                :src="getFastPreviewImageUrl(image, { width: 160 }) || (image)"
                 fit="cover"
                 :preview-src-list="row.carousel"
                 preview-teleported
@@ -107,7 +107,7 @@
 
         <template #operationSlot="{ row }">
           <div class="flex justify-start">
-            <el-dropdown
+            <el-dropdown :persistent="false"
               class="operation-dropdown"
               placement="bottom-end"
               @command="(command) => handleOperationCommand(String(command), row)"
@@ -138,20 +138,20 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref, watchEffect } from 'vue'
+import { getFastPreviewImageUrl } from "@/utils/image";
+import { onMounted, ref, watchEffect, shallowRef } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { buildOperationColumn, buildTimeColumn, commonGridOptions } from '@/common/table'
+import { buildOperationColumn, buildTimeColumn, commonGridOptions, useSharedWindowSize } from '@/common/table'
 import { batchDeleteShop, deleteShop, getShopList } from '@/api/shop'
 import ShopDialog from './components/ShopDialog.vue'
 import { formatDate } from '@/utils/formatTime'
 import ListPageLayout from '@/components/ListPageLayout/index.vue'
 import { useI18n } from 'vue-i18n'
-import { useWindowSize } from '@vueuse/core'
 
 const { t } = useI18n()
 
 const loading = ref(false)
-const list = ref<any[]>([])
+const list = shallowRef<any[]>([])
 const dialogRef = ref()
 const selectedIds = ref<number[]>([])
 
@@ -159,7 +159,7 @@ const updateSelectedIds = (records: any[]) => {
   selectedIds.value = (records || []).map((item) => Number(item.id)).filter((id) => Number.isInteger(id) && id > 0)
 }
 
-const { height } = useWindowSize()
+const { height } = useSharedWindowSize()
 
 const gridOptions = ref({
   ...commonGridOptions,

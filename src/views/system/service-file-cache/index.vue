@@ -5,7 +5,7 @@
         <div class="list-page-filter list-page-filter--flat">
           <el-form label-position="top" class="list-page-search-form" @submit.prevent>
             <el-row :gutter="12" class="list-page-search-form__row">
-              <el-col :xs="24" :sm="18" :md="16" :lg="14" :xl="12">
+              <el-col :xs="24" :sm="18" :md="16" :lg="14" :xl="12" class="list-page-search-form__col--xl">
                 <el-form-item label="HTTP 文件地址">
                   <el-input
                     v-model="cacheUrl"
@@ -16,7 +16,7 @@
                   />
                 </el-form-item>
               </el-col>
-              <el-col :xs="24" :sm="6" :md="5" :lg="4" :xl="3">
+              <el-col :xs="24" :sm="6" :md="5" :lg="4" :xl="3" class="list-page-search-form__col--narrow">
                 <el-form-item label="缓存文件">
                   <el-button
                     class="w-full"
@@ -108,11 +108,11 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
-import { useLocalStorage, useWindowSize } from "@vueuse/core";
+import { computed, onMounted, ref, shallowRef } from "vue";
+import { useLocalStorage } from "@vueuse/core";
 import { Delete, FolderAdd, Refresh } from "@element-plus/icons-vue";
 import { ElMessage, ElMessageBox } from "element-plus";
-import { buildOperationColumn, commonGridOptions } from "@/common/table";
+import { buildOperationColumn, commonGridOptions, useSharedWindowSize } from "@/common/table";
 import {
   clearServiceFileCache,
   ensureServiceFileCache,
@@ -123,13 +123,13 @@ import ContentWrap from "@/components/ContentWrap/src/ContentWrap.vue";
 import ListPageLayout from "@/components/ListPageLayout/index.vue";
 
 const cacheUrl = useLocalStorage("system:service-file-cache:url", "");
-const items = ref<ServiceFileCacheItem[]>([]);
+const items = shallowRef<ServiceFileCacheItem[]>([]);
 const totalSize = ref(0);
 const cacheDir = ref("");
 const loading = ref(false);
 const ensuring = ref(false);
 const clearing = ref(false);
-const { height } = useWindowSize();
+const { height } = useSharedWindowSize();
 
 const total = computed(() => items.value.length);
 

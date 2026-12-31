@@ -18,7 +18,7 @@
       <article v-for="section in MAINTENANCE_SECTIONS" :key="section.key" class="mnt-card">
         <div class="mnt-card__head">
           <span class="mnt-card__title">{{ section.title }}</span>
-          <span class="mnt-badge">待接入</span>
+          <AppTag size="xs">待接入</AppTag>
         </div>
         <p class="mnt-card__desc">{{ section.description }}</p>
         <div class="mnt-card__metrics">

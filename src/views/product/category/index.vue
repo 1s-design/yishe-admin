@@ -1,21 +1,20 @@
 
 <script setup lang="ts">
-import { ref, reactive, onMounted, computed, watchEffect } from 'vue'
+import { ref, reactive, onMounted, computed, watchEffect, shallowRef } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { productCategoryApi } from '@/api/product-category'
 import ContentWrap from '@/components/ContentWrap/src/ContentWrap.vue'
 import ListPageLayout from '@/components/ListPageLayout/index.vue'
 import { useI18n } from '@/hooks/web/useI18n'
 import { formatTime } from '@/utils'
-import { buildOperationColumn, commonGridOptions } from "@/common/table"
-import { useWindowSize } from "@vueuse/core"
+import { buildOperationColumn, commonGridOptions, useSharedWindowSize } from "@/common/table"
 
 const { t } = useI18n()
 
 const loading = ref(false)
 const submitLoading = ref(false)
 const deleteLoading = ref(false)
-const tableData = ref([])
+const tableData = shallowRef([])
 const total = ref(0)
 const queryParams = reactive({
   page: 1,
@@ -24,7 +23,7 @@ const queryParams = reactive({
   searchText: undefined
 })
 
-const { height } = useWindowSize()
+const { height } = useSharedWindowSize()
 const gridMaxHeight = ref<number>(0)
 
 watchEffect(() => {
@@ -179,7 +178,7 @@ onMounted(() => {
         <div class="list-page-filter list-page-filter--flat">
           <el-form :model="queryParams" label-position="top" class="list-page-search-form">
             <el-row :gutter="12" class="list-page-search-form__row">
-              <el-col :xs="24" :sm="12" :md="8" :lg="6" :xl="5">
+              <el-col :xs="24" :sm="12" :md="8" :lg="6" :xl="5" class="list-page-search-form__col--wide">
                 <el-form-item label="关键词">
                   <el-input
                     v-model="queryParams.searchText"
@@ -211,7 +210,7 @@ onMounted(() => {
                 :loading="loading"
               >
                 <template #action="{ row }">
-                  <el-dropdown class="operation-dropdown" placement="bottom-end">
+                  <el-dropdown :persistent="false" class="operation-dropdown" placement="bottom-end">
                     <el-button type="primary" link size="small" class="operation-trigger-button">操作</el-button>
                     <template #dropdown>
                       <el-dropdown-menu class="operation-menu-compact">

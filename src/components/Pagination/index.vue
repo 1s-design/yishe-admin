@@ -50,7 +50,7 @@
       v-model:current-page="currentPage"
       v-model:page-size="pageSize"
       :background="true"
-      :page-sizes="[10, 20, 30, 50, 100, 200, 500, 1000]"
+      :page-sizes="pageSizes"
       :pager-count="responsivePagerCount"
       :total="total"
       class="yishe-pagination__control"
@@ -87,6 +87,10 @@ const props = defineProps({
   pagerCount: {
     type: Number,
     default: typeof document !== 'undefined' && document.body.clientWidth < 992 ? 5 : 7
+  },
+  pageSizes: {
+    type: Array as () => number[],
+    default: () => [10, 20, 30, 50, 100, 200, 500, 1000]
   }
 })
 

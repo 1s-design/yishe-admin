@@ -69,9 +69,9 @@
                 :loading="loading"
               >
                 <template #coverSlot="{ row }">
-                  <el-image
+                  <el-image lazy
                     v-if="row.coverUrl"
-                    :src="row.coverUrl"
+                    :src="getFastPreviewImageUrl(row.coverUrl, { width: 160 }) || (row.coverUrl)"
                     :preview-src-list="[row.coverUrl]"
                     preview-teleported
                     fit="cover"
@@ -165,7 +165,7 @@
 
                 <template #operationSlot="{ row }">
                   <div class="flex justify-start">
-                    <el-dropdown
+                    <el-dropdown :persistent="false"
                       class="operation-dropdown"
                       placement="bottom-end"
                       @command="(cmd) => handleCommand(String(cmd), row)"
@@ -214,10 +214,10 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref, watchEffect } from 'vue'
+import { getFastPreviewImageUrl } from "@/utils/image";
+import { onMounted, reactive, ref, watchEffect, shallowRef } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { useWindowSize } from '@vueuse/core'
-import { buildOperationColumn, buildTimeColumn, commonGridOptions } from '@/common/table'
+import { buildOperationColumn, buildTimeColumn, commonGridOptions, useSharedWindowSize } from '@/common/table'
 import { formatDate } from '@/utils/formatTime'
 import ListPageLayout from '@/components/ListPageLayout/index.vue'
 import { MEDIA_PLATFORM_OPTIONS } from '@/api/media-account'
@@ -234,7 +234,7 @@ import MediaContentDialog from './components/MediaContentDialog.vue'
 import MediaContentDetailDrawer from './components/MediaContentDetailDrawer.vue'
 
 const loading = ref(false)
-const list = ref<MediaContentItem[]>([])
+const list = shallowRef<MediaContentItem[]>([])
 const total = ref(0)
 const dialogRef = ref()
 const detailRef = ref()
@@ -247,7 +247,7 @@ const query = reactive({
   keyword: '',
 })
 
-const { height } = useWindowSize()
+const { height } = useSharedWindowSize()
 
 const gridOptions = ref({
   ...commonGridOptions,

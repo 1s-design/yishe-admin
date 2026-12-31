@@ -108,7 +108,7 @@
         </template>
         <template #operationDefaultSlot="{ row }">
           <div class="flex justify-start">
-            <el-dropdown class="operation-dropdown" placement="bottom-end">
+            <el-dropdown :persistent="false" class="operation-dropdown" placement="bottom-end">
               <el-button type="primary" link size="small" class="operation-trigger-button">操作</el-button>
               <template #dropdown>
                 <el-dropdown-menu class="operation-menu-compact">
@@ -269,12 +269,12 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, onMounted, watchEffect, nextTick } from 'vue'
+import { ref, reactive, onMounted, watchEffect, nextTick, shallowRef } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Delete, Plus, Search, DArrowLeft, DArrowRight } from '@element-plus/icons-vue'
 import { getCommonUrlList, createCommonUrl, updateCommonUrl, deleteCommonUrl, batchMoveCommonUrl } from '@/api/commonUrl'
-import { buildOperationColumn, buildTimeColumn, commonGridOptions } from '@/common/table'
-import { useWindowSize, useLocalStorage } from '@vueuse/core'
+import { buildOperationColumn, buildTimeColumn, commonGridOptions, useSharedWindowSize } from '@/common/table'
+import { useLocalStorage } from '@vueuse/core'
 import ContentWrap from '@/components/ContentWrap/src/ContentWrap.vue'
 import ListPageLayout from '@/components/ListPageLayout/index.vue'
 import Pagination from '@/components/Pagination/index.vue'
@@ -300,7 +300,7 @@ const queryParams = reactive({
 })
 
 // 获取窗口尺寸
-const { height } = useWindowSize()
+const { height } = useSharedWindowSize()
 
 const gridOptions = ref({
   ...commonGridOptions,
@@ -335,7 +335,7 @@ watchEffect(() => {
   gridOptions.value.maxHeight = Math.max(height.value - 280, 360)
 })
 
-const dataSource = ref([])
+const dataSource = shallowRef([])
 const loading = ref(false)
 const ids = ref([])
 const total = ref(0)

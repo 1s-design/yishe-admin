@@ -5,7 +5,7 @@
         <div class="list-page-filter list-page-filter--flat">
           <el-form :model="filters" label-position="top" class="list-page-search-form">
             <el-row :gutter="12" class="list-page-search-form__row">
-              <el-col :xs="24" :sm="12" :md="8" :lg="5">
+              <el-col :xs="24" :sm="12" :md="8" :lg="5" class="list-page-search-form__col--narrow">
                 <el-form-item :label="t('operation.platform')">
                   <el-select
                     v-model="filters.platform"
@@ -22,7 +22,7 @@
                   </el-select>
                 </el-form-item>
               </el-col>
-              <el-col :xs="24" :sm="12" :md="8" :lg="6">
+              <el-col :xs="24" :sm="12" :md="8" :lg="6" class="list-page-search-form__col--base">
                 <el-form-item :label="t('operation.taskType')">
                   <el-select
                     v-model="filters.taskType"
@@ -39,7 +39,7 @@
                   </el-select>
                 </el-form-item>
               </el-col>
-              <el-col :xs="24" :sm="12" :md="8" :lg="5">
+              <el-col :xs="24" :sm="12" :md="8" :lg="5" class="list-page-search-form__col--xs">
                 <el-form-item :label="t('operation.runStatus')">
                   <el-select v-model="filters.status" clearable :placeholder="t('operation.runStatus')">
                     <el-option :label="t('operation.queued')" value="queued" />
@@ -91,24 +91,19 @@
 
                 <template #platformSceneSlot="{ row }">
                   <div class="inline-chip-list">
-                    <span class="info-chip info-chip--platform">
+                    <AppTag type="primary">
                       {{ getPlatformLabel(catalog, row.platform) }}
-                    </span>
-                    <span class="info-chip info-chip--task mono-text">
+                    </AppTag>
+                    <AppTag mono>
                       {{ row.taskType || "-" }}
-                    </span>
+                    </AppTag>
                   </div>
                 </template>
 
                 <template #statusSlot="{ row }">
-                  <el-tag
-                    size="small"
-                    effect="plain"
-                    class="status-pill"
-                    :type="getRunStatusTagType(row.status)"
-                  >
+                  <AppTag :type="getRunStatusTagType(row.status)" dot>
                     {{ getRunStatusLabel(row.status) }}
-                  </el-tag>
+                  </AppTag>
                 </template>
 
                 <template #machineSlot="{ row }">
@@ -116,12 +111,9 @@
                 </template>
 
                 <template #recordsSlot="{ row }">
-                  <span
-                    class="metric-badge"
-                    :class="{ 'metric-badge--success': getRunRecordsCount(row) > 0 }"
-                  >
+                  <AppTag :type="getRunRecordsCount(row) > 0 ? 'success' : 'neutral'" round>
                     {{ getRunRecordsCount(row) }}
-                  </span>
+                  </AppTag>
                 </template>
 
                 <template #summarySlot="{ row }">
@@ -132,7 +124,7 @@
 
                 <template #operationSlot="{ row }">
                   <div class="flex justify-start">
-                    <el-dropdown
+                    <el-dropdown :persistent="false"
                       class="operation-dropdown"
                       placement="bottom-end"
                       @command="(command) => handleOperationCommand(String(command), row)"
@@ -264,7 +256,6 @@
 
 <script setup lang="ts">
 import { computed, onActivated, onMounted, reactive, ref, watchEffect } from "vue";
-import { useWindowSize } from "@vueuse/core";
 import { useI18n } from 'vue-i18n';
 import { ElMessage, ElMessageBox } from "element-plus";
 import { Delete, View } from "@element-plus/icons-vue";
@@ -278,7 +269,7 @@ import {
 } from "@/api/operation/ecomPlatformCollect";
 import ListPageLayout from "@/components/ListPageLayout/index.vue";
 import Pagination from "@/components/Pagination/index.vue";
-import { buildOperationColumn, buildTimeColumn, commonGridOptions } from "@/common/table";
+import { buildOperationColumn, buildTimeColumn, commonGridOptions, useSharedWindowSize } from "@/common/table";
 import {
   createEmptyEcomCollectCatalog,
   formatDateTime,
@@ -342,7 +333,7 @@ const tableData = computed(() => {
   return list.value.slice(start, start + filters.pageSize);
 });
 
-const { height } = useWindowSize();
+const { height } = useSharedWindowSize();
 
 const gridOptions = ref<VxeGridProps<EcomPlatformCollectRun>>({
   ...(commonGridOptions as VxeGridProps<EcomPlatformCollectRun>),
@@ -646,57 +637,7 @@ onActivated(() => {
   min-width: 0;
 }
 
-.info-chip {
-  display: inline-flex;
-  max-width: 100%;
-  min-height: 20px;
-  padding: 0 7px;
-  font-size: 11px;
-  line-height: 1.2;
-  color: var(--el-text-color-regular);
-  white-space: nowrap;
-  background: color-mix(in srgb, var(--el-fill-color-light) 72%, transparent);
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 6px;
-  align-items: center;
-}
 
-.info-chip--platform {
-  font-weight: 600;
-  color: var(--el-color-primary);
-  background: color-mix(in srgb, var(--el-color-primary) 12%, transparent);
-  border-color: color-mix(in srgb, var(--el-color-primary) 34%, var(--el-border-color));
-}
-
-.info-chip--task {
-  overflow: hidden;
-  color: var(--el-text-color-secondary);
-  text-overflow: ellipsis;
-}
-
-.status-pill {
-  font-weight: 600;
-}
-
-.metric-badge {
-  display: inline-flex;
-  height: 22px;
-  min-width: 28px;
-  padding: 0 8px;
-  font-size: 12px;
-  font-weight: 700;
-  line-height: 1;
-  color: var(--el-text-color-secondary);
-  background: color-mix(in srgb, var(--el-fill-color) 76%, transparent);
-  border-radius: 999px;
-  align-items: center;
-  justify-content: center;
-}
-
-.metric-badge--success {
-  color: var(--el-color-success);
-  background: color-mix(in srgb, var(--el-color-success) 12%, transparent);
-}
 
 .summary-line {
   display: inline-block;

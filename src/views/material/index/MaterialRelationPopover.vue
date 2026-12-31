@@ -5,6 +5,7 @@
     :width="420"
     :show-after="260"
     :hide-after="140"
+    :persistent="false"
     popper-class="material-relation-popper"
     :popper-style="{ padding: '12px 14px', borderRadius: '8px' }"
     @before-enter="load"
@@ -39,6 +40,7 @@
                 :initial-index="previewIndex(item, idx)"
                 :preview-teleported="true"
                 :hide-on-click-modal="true"
+                lazy
                 fit="contain"
                 class="relation-card__thumb"
               >

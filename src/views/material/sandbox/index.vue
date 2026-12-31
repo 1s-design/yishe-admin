@@ -315,8 +315,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, onMounted, computed, watchEffect } from 'vue'
-import { useWindowSize } from '@vueuse/core'
+import { ref, reactive, onMounted, computed, watchEffect, shallowRef } from 'vue'
+import { useSharedWindowSize } from '@/common/table'
 import Pagination from '@/components/Pagination/index.vue'
 import { Refresh, Document, ArrowDown } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -423,14 +423,14 @@ function handleClear() {
 }
 
 // ─── 运行历史 ──────────────────────────────────────────────
-const runList = ref<any[]>([])
+const runList = shallowRef<any[]>([])
 const runLoading = ref(false)
 const selectedIds = ref<number[]>([])
 const currentPage = ref(1)
 const pageSize = ref(20)
 const total = ref(0)
 
-const { height } = useWindowSize()
+const { height } = useSharedWindowSize()
 
 const runGridOptions = reactive({
   border: true,

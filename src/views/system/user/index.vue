@@ -6,7 +6,7 @@
           <el-form :model="queryParams" label-position="top" class="list-page-search-form">
             <el-row :gutter="12" class="list-page-search-form__row">
               <el-col
-                class="list-page-search-form__col--base"
+                class="list-page-search-form__col--narrow"
                 :xs="24"
                 :sm="12"
                 :md="8"
@@ -28,7 +28,7 @@
                 </el-form-item>
               </el-col>
               <el-col
-                class="list-page-search-form__col--base"
+                class="list-page-search-form__col--narrow"
                 :xs="24"
                 :sm="12"
                 :md="8"
@@ -113,7 +113,7 @@
 
                 <template #operationDefaultSlot="{ row }">
                   <div class="flex justify-start">
-                    <el-dropdown
+                    <el-dropdown :persistent="false"
                       class="operation-dropdown"
                       placement="bottom-end"
                       @command="(command) => handleOperationCommand(command, row)"
@@ -397,10 +397,9 @@
 </template>
 
 <script setup lang="tsx">
-import { ref, reactive, watchEffect } from "vue";
-import { buildOperationColumn, buildTimeColumn, commonGridOptions } from "@/common/table";
+import { ref, reactive, watchEffect, shallowRef } from "vue";
+import { buildOperationColumn, buildTimeColumn, commonGridOptions, useSharedWindowSize } from "@/common/table";
 import { formatTimestamp } from "@/common/date";
-import { useWindowSize } from "@vueuse/core";
 import { defaultSortingValue } from "@/common/sort";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { Search, Delete, Refresh, Plus, User } from "@element-plus/icons-vue";
@@ -470,7 +469,7 @@ async function getCompanyListData() {
   }
 }
 
-const { height } = useWindowSize();
+const { height } = useSharedWindowSize();
 
 const gridOptions = ref({
   ...commonGridOptions,
@@ -547,7 +546,7 @@ watchEffect(() => {
   gridOptions.value.maxHeight = Math.max(height.value - 280, 360);
 });
 
-const dataSource = ref([]);
+const dataSource = shallowRef([]);
 const loading = ref(false);
 const ids = ref([]);
 const total = ref(0);

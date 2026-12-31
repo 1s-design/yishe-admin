@@ -14,10 +14,9 @@
           <div class="agent-info">
             <div class="agent-name-row">
               <h2 class="agent-name">{{ agent.name }}</h2>
-              <span class="status-pill" :class="`status-pill--${taskBadgeClass}`">
-                <span class="status-pill__dot" />
+              <AppTag :type="taskBadgeTagType" size="xs" dot>
                 {{ currentTaskStatusLabel }}
-              </span>
+              </AppTag>
             </div>
             <div class="agent-meta">
               <span>{{ (agent.capabilities || []).length }} 项能力</span>
@@ -741,13 +740,12 @@ const thinkingLabel = computed(() => {
   return '正在自主思考与规划工具调用...'
 })
 
-const taskBadgeClass = computed(() => {
+const taskBadgeTagType = computed(() => {
   const st = currentTask.value?.status
-  if (st === 'running') return 'running'
-  if (st === 'waiting_approval' || st === 'waiting_input') return 'waiting'
-  if (st === 'completed') return 'completed'
-  if (st === 'failed') return 'failed'
-  return 'idle'
+  if (st === 'running' || st === 'completed') return 'success'
+  if (st === 'waiting_approval' || st === 'waiting_input') return 'warning'
+  if (st === 'failed') return 'danger'
+  return 'neutral'
 })
 
 const currentTaskStatusLabel = computed(() => {
@@ -1471,35 +1469,6 @@ onBeforeUnmount(() => {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.status-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 10.5px;
-  padding: 1px 6px;
-  border-radius: 10px;
-  background: var(--el-fill-color);
-  color: var(--c-text-secondary);
-  flex-shrink: 0;
-
-  &__dot {
-    width: 5px;
-    height: 5px;
-    border-radius: 50%;
-    background: currentColor;
-  }
-
-  &--running {
-    background: color-mix(in srgb, var(--el-color-success) 12%, transparent);
-    color: var(--el-color-success);
-  }
-
-  &--waiting {
-    background: color-mix(in srgb, var(--el-color-warning) 12%, transparent);
-    color: var(--el-color-warning);
-  }
 }
 
 .agent-meta {

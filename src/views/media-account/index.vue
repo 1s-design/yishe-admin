@@ -35,9 +35,9 @@
                 </el-button>
                 <el-button size="small" @click="getList">刷新</el-button>
                 <div v-if="healthReport" class="health-summary-strip">
-                  <span class="health-pill health-pill--ok">健康 {{ healthReport.healthyCount }}</span>
-                  <span v-if="healthReport.warningCount" class="health-pill health-pill--warn">需关注 {{ healthReport.warningCount }}</span>
-                  <span v-if="healthReport.unhealthyCount" class="health-pill health-pill--err">异常 {{ healthReport.unhealthyCount }}</span>
+                  <AppTag type="success" size="md" dot>健康 {{ healthReport.healthyCount }}</AppTag>
+                  <AppTag v-if="healthReport.warningCount" type="warning" size="md" dot>需关注 {{ healthReport.warningCount }}</AppTag>
+                  <AppTag v-if="healthReport.unhealthyCount" type="danger" size="md" dot>异常 {{ healthReport.unhealthyCount }}</AppTag>
                 </div>
                 <el-button
                   size="small"
@@ -143,7 +143,7 @@
 
                 <template #operationSlot="{ row }">
                   <div class="flex justify-start">
-                    <el-dropdown
+                    <el-dropdown :persistent="false"
                       class="operation-dropdown"
                       placement="bottom-end"
                       @command="(command) => handleOperationCommand(String(command), row)"
@@ -177,9 +177,9 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref, watchEffect } from 'vue'
+import { onMounted, ref, watchEffect, shallowRef } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { buildOperationColumn, buildTimeColumn, commonGridOptions } from '@/common/table'
+import { buildOperationColumn, buildTimeColumn, commonGridOptions, useSharedWindowSize } from '@/common/table'
 import {
   MEDIA_PLATFORM_OPTIONS,
   batchDeleteMediaAccount,
@@ -194,13 +194,12 @@ import {
 import MediaAccountDialog from './components/MediaAccountDialog.vue'
 import { formatDate } from '@/utils/formatTime'
 import ListPageLayout from '@/components/ListPageLayout/index.vue'
-import { useWindowSize } from '@vueuse/core'
 
 const loading = ref(false)
 const healthLoading = ref(false)
 const healthReport = ref<MediaAccountHealthReport | null>(null)
 const healthMap = ref<Record<number, MediaAccountHealthItem>>({})
-const list = ref<MediaAccountItem[]>([])
+const list = shallowRef<MediaAccountItem[]>([])
 const platformFilter = ref<string>('')
 const dialogRef = ref()
 const selectedIds = ref<number[]>([])
@@ -211,7 +210,7 @@ const updateSelectedIds = (records: any[]) => {
     .filter((id) => Number.isInteger(id) && id > 0)
 }
 
-const { height } = useWindowSize()
+const { height } = useSharedWindowSize()
 
 const gridOptions = ref({
   ...commonGridOptions,
@@ -373,31 +372,5 @@ onMounted(() => {
   margin-left: 4px;
 }
 
-.health-pill {
-  display: inline-flex;
-  align-items: center;
-  height: 24px;
-  padding: 0 8px;
-  border-radius: 6px;
-  font-size: 12px;
-  border: 1px solid var(--el-border-color-lighter);
-}
 
-.health-pill--ok {
-  color: var(--el-color-success);
-  background: var(--el-color-success-light-9);
-  border-color: var(--el-color-success-light-7);
-}
-
-.health-pill--warn {
-  color: var(--el-color-warning);
-  background: var(--el-color-warning-light-9);
-  border-color: var(--el-color-warning-light-7);
-}
-
-.health-pill--err {
-  color: var(--el-color-danger);
-  background: var(--el-color-danger-light-9);
-  border-color: var(--el-color-danger-light-7);
-}
 </style>

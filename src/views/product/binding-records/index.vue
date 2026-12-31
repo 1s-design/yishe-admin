@@ -5,12 +5,12 @@
         <div class="list-page-filter list-page-filter--flat">
           <el-form :model="queryParams" label-position="top" class="list-page-search-form">
             <el-row :gutter="12" class="list-page-search-form__row">
-              <el-col class="list-page-search-form__col--base" :xs="24" :sm="12" :md="8" :lg="5">
+              <el-col class="list-page-search-form__col--xs" :xs="24" :sm="12" :md="8" :lg="5">
                 <el-form-item label="套图ID">
                   <el-input v-model="queryParams.psdSetId" size="small" placeholder="请输入套图ID" clearable />
                 </el-form-item>
               </el-col>
-              <el-col class="list-page-search-form__col--base" :xs="24" :sm="12" :md="8" :lg="5">
+              <el-col class="list-page-search-form__col--xs" :xs="24" :sm="12" :md="8" :lg="5">
                 <el-form-item label="贴纸ID">
                   <el-input v-model="queryParams.stickerId" size="small" placeholder="请输入贴纸ID" clearable />
                 </el-form-item>
@@ -22,7 +22,7 @@
                   </el-select>
                 </el-form-item>
               </el-col>
-              <el-col class="list-page-search-form__col--base" :xs="24" :sm="12" :md="8" :lg="5">
+              <el-col class="list-page-search-form__col--xs" :xs="24" :sm="12" :md="8" :lg="5">
                 <el-form-item label="状态">
                   <el-select v-model="queryParams.status" size="small" placeholder="请选择状态" clearable>
                     <el-option label="待处理" value="pending" />
@@ -37,43 +37,123 @@
             <div class="list-page-search-form__actions">
               <el-button size="small" type="primary" :icon="Search" :loading="loading" @click="handleSearch">搜索</el-button>
               <el-button size="small" :icon="Refresh" :disabled="loading" @click="resetQuery">重置</el-button>
+              <el-button size="small" :icon="Brush" :disabled="loading" @click="openCleanupDialog">清理失效记录</el-button>
+              <el-button
+                v-if="selectedIds.length > 0"
+                size="small"
+                type="danger"
+                plain
+                :icon="Delete"
+                :loading="batchDeleting"
+                @click="handleBatchDelete"
+              >
+                批量删除 ({{ selectedIds.length }})
+              </el-button>
             </div>
           </el-form>
         </div>
       </template>
 
       <template #table>
-        <div class="list-page-panel list-page-panel--flat list-page-table-panel list-page-table-panel--flat">
-          <div class="list-page-table-panel__body">
-            <div class="common-table">
-              <vxe-grid ref="gridRef" v-bind="gridOptions" :data="dataSource" :loading="loading">
-                <template #publishConfigDefaultSlot="{ row }">
-                  {{ row.publishConfigId || "-" }}
-                </template>
+        <VxeDataTable
+          ref="gridRef"
+          :columns="columns"
+          :data="dataSource"
+          :loading="loading"
+          :total="total"
+          v-model:page="queryParams.currentPage"
+          v-model:limit="queryParams.pageSize"
+          fixed-height
+          @pagination="getList"
+          @selection-change="handleSelectionChange"
+        >
+          <template #publishConfigDefaultSlot="{ row }">
+            <span>{{ publishConfigNameMap[row.publishConfigId] || row.publishConfigId || "-" }}</span>
+          </template>
 
-                <template #statusDefaultSlot="{ row }">
-                  <el-tag :type="getStatusType(row.status)" size="small">
-                    {{ getStatusLabel(row.status) }}
-                  </el-tag>
-                </template>
+          <template #statusDefaultSlot="{ row }">
+            <el-tag :type="getStatusType(row.status)" size="small">
+              {{ getStatusLabel(row.status) }}
+            </el-tag>
+          </template>
 
-                <template #actionDefaultSlot="{ row }">
-                  <el-button link type="primary" size="small" @click="handleViewDetail(row)">
-                    查看详情
-                  </el-button>
-                </template>
-              </vxe-grid>
-            </div>
-          </div>
-        </div>
-      </template>
-
-      <template #pagination>
-        <div class="list-page-panel list-page-panel--flat list-page-table-panel__pagination list-page-table-panel__pagination--flat">
-          <pagination :total="total" v-model:page="queryParams.currentPage" v-model:limit="queryParams.pageSize" @pagination="getList" />
-        </div>
+          <template #actionDefaultSlot="{ row }">
+            <el-button link type="primary" size="small" @click="handleViewDetail(row)">
+              详情
+            </el-button>
+            <el-button link type="danger" size="small" @click="handleDeleteRow(row)">
+              删除
+            </el-button>
+          </template>
+        </VxeDataTable>
       </template>
     </ListPageLayout>
+
+    <!-- 清理失效记录弹窗 -->
+    <el-dialog
+      v-model="cleanupDialogVisible"
+      title="清理失效绑定记录"
+      width="560px"
+      :close-on-click-modal="false"
+    >
+      <div v-loading="cleanupPreviewLoading" class="cleanup-dialog">
+        <div class="cleanup-summary">
+          <div class="cleanup-summary__metrics">
+            <span>总记录 <strong>{{ cleanupPreview.totalCount }}</strong> 条</span>
+            <span class="cleanup-summary__dot">·</span>
+            <span>本次预计清理 <strong class="cleanup-summary__highlight">{{ cleanupPreview.matchedCount }}</strong> 条</span>
+          </div>
+          <el-button link size="small" :icon="Refresh" :disabled="cleanupPreviewLoading" @click="fetchCleanupPreview">
+            刷新统计
+          </el-button>
+        </div>
+
+        <el-checkbox-group v-model="selectedCleanupRules" class="cleanup-rule-list" @change="fetchCleanupPreview">
+          <div
+            v-for="rule in CLEANUP_RULE_ITEMS"
+            :key="rule.key"
+            class="cleanup-rule-item"
+            @click="toggleCleanupRule(rule.key)"
+          >
+            <el-checkbox
+              :label="rule.key"
+              :value="rule.key"
+              class="cleanup-rule-item__checkbox"
+              @click.stop
+            >
+              <span />
+            </el-checkbox>
+            <div class="cleanup-rule-item__body">
+              <div class="cleanup-rule-item__title">{{ rule.label }}</div>
+              <div class="cleanup-rule-item__desc">{{ rule.desc }}</div>
+            </div>
+            <span
+              class="cleanup-rule-item__count"
+              :class="{ 'is-zero': (cleanupPreview.counts[rule.key] || 0) === 0 }"
+            >
+              {{ cleanupPreview.counts[rule.key] || 0 }} 条
+            </span>
+          </div>
+        </el-checkbox-group>
+
+        <div class="cleanup-note">
+          同一条记录命中多项规则时会自动去重，清理后不可恢复。
+        </div>
+      </div>
+
+      <template #footer>
+        <el-button size="small" :disabled="cleanupExecuting" @click="cleanupDialogVisible = false">取消</el-button>
+        <el-button
+          size="small"
+          type="danger"
+          :loading="cleanupExecuting"
+          :disabled="cleanupPreviewLoading || cleanupPreview.matchedCount === 0 || selectedCleanupRules.length === 0"
+          @click="handleExecuteCleanup"
+        >
+          确认清理 ({{ cleanupPreview.matchedCount }})
+        </el-button>
+      </template>
+    </el-dialog>
 
     <!-- 详情对话框 -->
     <el-dialog
@@ -150,7 +230,7 @@
             </div>
           </div>
           <div v-else class="detail-body detail-body--empty">
-            <el-tag type="warning" size="small">⚠ 贴纸信息丢失</el-tag>
+            <el-tag type="warning" size="small">贴纸信息丢失</el-tag>
           </div>
         </div>
 
@@ -197,7 +277,7 @@
             </div>
           </div>
           <div v-else class="detail-body detail-body--empty">
-            <el-tag type="warning" size="small">⚠ 套图信息丢失</el-tag>
+            <el-tag type="warning" size="small">套图信息丢失</el-tag>
           </div>
         </div>
 
@@ -240,7 +320,7 @@
               </div>
               <div class="detail-row" v-else>
                 <span class="detail-label">发布配置</span>
-                <span class="detail-value"><el-tag type="warning" size="small">⚠ 配置信息丢失</el-tag></span>
+                <span class="detail-value"><el-tag type="warning" size="small">配置信息丢失</el-tag></span>
               </div>
               <div class="detail-row" v-if="detailData.publishConfig?.description">
                 <span class="detail-label">配置描述</span>
@@ -271,17 +351,64 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, watchEffect, onMounted } from "vue";
-import { commonGridOptions } from "@/common/table";
+import { ref, reactive, computed, onMounted } from "vue";
 import { formatTimestamp } from "@/common/date";
-import { useWindowSize } from "@vueuse/core";
 import { defaultSortingValue } from "@/common/sort";
-import { ElMessage } from "element-plus";
-import { Search, Refresh, Picture, Grid, Upload } from "@element-plus/icons-vue";
-import { podPublishImageBindingApi } from "@/api/podPublishImageBinding";
-import Pagination from "@/components/Pagination/index.vue";
+import { ElMessage, ElMessageBox } from "element-plus";
+import { Search, Refresh, Picture, Grid, Upload, Delete, Brush } from "@element-plus/icons-vue";
+import {
+  podPublishImageBindingApi,
+  type CleanupBindingRuleKey,
+  type CleanupBindingPreviewResult,
+} from "@/api/podPublishImageBinding";
+import VxeDataTable from "@/components/VxeDataTable/index.vue";
 import ListPageLayout from "@/components/ListPageLayout/index.vue";
 import ContentWrap from "@/components/ContentWrap/src/ContentWrap.vue";
+
+const CLEANUP_RULE_ITEMS: Array<{
+  key: CleanupBindingRuleKey;
+  label: string;
+  desc: string;
+}> = [
+  {
+    key: "missingPublishConfig",
+    label: "关联发布配置已删除",
+    desc: "绑定的发布配置已不存在",
+  },
+  {
+    key: "missingSticker",
+    label: "关联原图已删除或为空",
+    desc: "素材库中已找不到对应的原始贴纸",
+  },
+  {
+    key: "failedOrEnded",
+    label: "失败 / 已过期 / 已删除状态",
+    desc: "历史失败或已作废的绑定痕迹",
+  },
+  {
+    key: "stalePending",
+    label: "僵尸待处理记录",
+    desc: "状态为待处理，但关联任务已删除或已失败",
+  },
+  {
+    key: "missingPsdSetNonSuccess",
+    label: "关联套图已删除（仅非成功）",
+    desc: "套图已删且未发布成功，不影响已上架去重",
+  },
+  {
+    key: "inactivePublishConfig",
+    label: "关联发布配置已停用",
+    desc: "对应发布配置当前处于停用状态（按需勾选）",
+  },
+];
+
+const DEFAULT_CLEANUP_RULES: CleanupBindingRuleKey[] = [
+  "missingPublishConfig",
+  "missingSticker",
+  "failedOrEnded",
+  "stalePending",
+  "missingPsdSetNonSuccess",
+];
 
 const queryParams = reactive({
   currentPage: 1,
@@ -294,32 +421,39 @@ const queryParams = reactive({
 });
 
 const gridRef = ref();
-const { height } = useWindowSize();
 
-const gridOptions = ref({
-  ...commonGridOptions,
-  maxHeight: Math.max(height.value - 280, 360),
-  rowConfig: { keyField: "id" },
-  columns: [
-    { title: "套图ID", field: "psdSetId", minWidth: 180 },
-    { title: "贴纸ID", field: "stickerId", minWidth: 180 },
-    { title: "发布配置", field: "publishConfigId", minWidth: 200, slots: { default: "publishConfigDefaultSlot" } },
-    { title: "任务ID", field: "taskId", minWidth: 180 },
-    { title: "状态", field: "status", width: 100, slots: { default: "statusDefaultSlot" } },
-    { title: "创建时间", field: "createTime", width: 170, formatter: ({ cellValue }) => formatTimestamp(cellValue) },
-    { title: "更新时间", field: "updateTime", width: 170, formatter: ({ cellValue }) => formatTimestamp(cellValue) },
-    { title: "操作", width: 100, fixed: "right", slots: { default: "actionDefaultSlot" } },
-  ],
-});
+const columns = [
+  { type: "checkbox", width: 44, align: "center" },
+  { title: "套图ID", field: "psdSetId", minWidth: 180 },
+  { title: "贴纸ID", field: "stickerId", minWidth: 180 },
+  { title: "发布配置", field: "publishConfigId", minWidth: 200, slots: { default: "publishConfigDefaultSlot" } },
+  { title: "任务ID", field: "taskId", minWidth: 180 },
+  { title: "状态", field: "status", width: 100, slots: { default: "statusDefaultSlot" } },
+  { title: "创建时间", field: "createTime", width: 170, formatter: ({ cellValue }) => formatTimestamp(cellValue) },
+  { title: "更新时间", field: "updateTime", width: 170, formatter: ({ cellValue }) => formatTimestamp(cellValue) },
+  { title: "操作", width: 120, fixed: "right", slots: { default: "actionDefaultSlot" } },
+];
 
-watchEffect(() => {
-  gridOptions.value.maxHeight = Math.max(height.value - 280, 360);
-});
-
-const dataSource = ref([]);
+const dataSource = ref<any[]>([]);
 const loading = ref(false);
 const total = ref(0);
-const publishConfigOptions = ref([]);
+const publishConfigOptions = ref<any[]>([]);
+const selectedIds = ref<string[]>([]);
+const batchDeleting = ref(false);
+
+const publishConfigNameMap = computed<Record<string, string>>(() => {
+  const map: Record<string, string> = {};
+  for (const item of publishConfigOptions.value) {
+    if (item?.id && item?.name) {
+      map[item.id] = item.name;
+    }
+  }
+  return map;
+});
+
+function handleSelectionChange(records: any[]) {
+  selectedIds.value = records.map((item: any) => item.id).filter(Boolean);
+}
 
 async function getList() {
   loading.value = true;
@@ -334,6 +468,8 @@ async function getList() {
     });
     dataSource.value = res.list || [];
     total.value = res.total || 0;
+    selectedIds.value = [];
+    gridRef.value?.clearCheckboxRow?.();
   } catch (error) {
     ElMessage.error("获取列表失败");
     dataSource.value = [];
@@ -388,6 +524,132 @@ function getStatusLabel(status: string) {
   }
 }
 
+// 单条删除 & 批量删除
+async function handleDeleteRow(row: any) {
+  try {
+    await ElMessageBox.confirm("确认删除这条发布绑定记录？删除后不可恢复。", "删除确认", {
+      type: "warning",
+      confirmButtonText: "删除",
+      cancelButtonText: "取消",
+    });
+    const res = await podPublishImageBindingApi.deleteOne(row.id);
+    ElMessage.success(`已删除 ${res?.deletedCount ?? 1} 条记录`);
+    getList();
+  } catch (error) {
+    if (error !== "cancel" && error !== "close") {
+      ElMessage.error("删除失败");
+    }
+  }
+}
+
+async function handleBatchDelete() {
+  if (!selectedIds.value.length) return;
+  try {
+    await ElMessageBox.confirm(
+      `确认删除已勾选的 ${selectedIds.value.length} 条发布绑定记录？删除后不可恢复。`,
+      "批量删除",
+      {
+        type: "warning",
+        confirmButtonText: "删除",
+        cancelButtonText: "取消",
+      },
+    );
+    batchDeleting.value = true;
+    const res = await podPublishImageBindingApi.batchDelete(selectedIds.value);
+    ElMessage.success(`已删除 ${res?.deletedCount ?? selectedIds.value.length} 条记录`);
+    getList();
+  } catch (error) {
+    if (error !== "cancel" && error !== "close") {
+      ElMessage.error("批量删除失败");
+    }
+  } finally {
+    batchDeleting.value = false;
+  }
+}
+
+// 清理失效记录弹窗
+const cleanupDialogVisible = ref(false);
+const cleanupPreviewLoading = ref(false);
+const cleanupExecuting = ref(false);
+const selectedCleanupRules = ref<CleanupBindingRuleKey[]>([...DEFAULT_CLEANUP_RULES]);
+const cleanupPreview = reactive<CleanupBindingPreviewResult>({
+  totalCount: 0,
+  matchedCount: 0,
+  selectedRules: [...DEFAULT_CLEANUP_RULES],
+  counts: {
+    missingPublishConfig: 0,
+    missingSticker: 0,
+    failedOrEnded: 0,
+    stalePending: 0,
+    missingPsdSetNonSuccess: 0,
+    inactivePublishConfig: 0,
+  },
+});
+
+async function fetchCleanupPreview() {
+  cleanupPreviewLoading.value = true;
+  try {
+    const res = await podPublishImageBindingApi.previewCleanup(selectedCleanupRules.value);
+    cleanupPreview.totalCount = res?.totalCount ?? 0;
+    cleanupPreview.matchedCount = res?.matchedCount ?? 0;
+    cleanupPreview.counts = {
+      missingPublishConfig: res?.counts?.missingPublishConfig ?? 0,
+      missingSticker: res?.counts?.missingSticker ?? 0,
+      failedOrEnded: res?.counts?.failedOrEnded ?? 0,
+      stalePending: res?.counts?.stalePending ?? 0,
+      missingPsdSetNonSuccess: res?.counts?.missingPsdSetNonSuccess ?? 0,
+      inactivePublishConfig: res?.counts?.inactivePublishConfig ?? 0,
+    };
+  } catch (error) {
+    ElMessage.error("获取失效记录统计失败");
+  } finally {
+    cleanupPreviewLoading.value = false;
+  }
+}
+
+function openCleanupDialog() {
+  selectedCleanupRules.value = [...DEFAULT_CLEANUP_RULES];
+  cleanupDialogVisible.value = true;
+  fetchCleanupPreview();
+}
+
+function toggleCleanupRule(ruleKey: CleanupBindingRuleKey) {
+  const index = selectedCleanupRules.value.indexOf(ruleKey);
+  if (index >= 0) {
+    selectedCleanupRules.value.splice(index, 1);
+  } else {
+    selectedCleanupRules.value.push(ruleKey);
+  }
+  fetchCleanupPreview();
+}
+
+async function handleExecuteCleanup() {
+  if (!selectedCleanupRules.value.length || cleanupPreview.matchedCount === 0) return;
+  try {
+    await ElMessageBox.confirm(
+      `即将永久删除 ${cleanupPreview.matchedCount} 条失效发布绑定记录，确认继续？`,
+      "确认清理",
+      {
+        type: "warning",
+        confirmButtonText: "确认清理",
+        cancelButtonText: "取消",
+      },
+    );
+    cleanupExecuting.value = true;
+    const res = await podPublishImageBindingApi.executeCleanup(selectedCleanupRules.value);
+    ElMessage.success(`清理完成，共删除 ${res?.deletedCount ?? 0} 条记录`);
+    cleanupDialogVisible.value = false;
+    queryParams.currentPage = 1;
+    getList();
+  } catch (error) {
+    if (error !== "cancel" && error !== "close") {
+      ElMessage.error("清理失败");
+    }
+  } finally {
+    cleanupExecuting.value = false;
+  }
+}
+
 // 详情对话框
 const detailDialogVisible = ref(false);
 const detailLoading = ref(false);
@@ -425,6 +687,113 @@ onMounted(() => {
 
 :deep(.publish-binding-records-page .list-page-filter--flat) {
   padding-bottom: 10px;
+}
+
+.cleanup-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cleanup-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--el-fill-color-lighter);
+  font-size: 13px;
+  color: var(--el-text-color-regular);
+
+  &__metrics {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+
+    strong {
+      font-weight: 600;
+      color: var(--el-text-color-primary);
+      font-variant-numeric: tabular-nums;
+    }
+  }
+
+  &__dot {
+    color: var(--el-text-color-placeholder);
+  }
+
+  &__highlight {
+    color: var(--el-color-danger) !important;
+  }
+}
+
+.cleanup-rule-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.cleanup-rule-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+
+  &:not(:last-child) {
+    border-bottom: 1px solid var(--el-border-color-lighter);
+  }
+
+  &:hover {
+    background: var(--el-fill-color-lighter);
+  }
+
+  &__checkbox {
+    height: auto;
+    margin-right: 0;
+  }
+
+  &__body {
+    flex: 1;
+    min-width: 0;
+  }
+
+  &__title {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--el-text-color-primary);
+    line-height: 1.4;
+  }
+
+  &__desc {
+    font-size: 12px;
+    color: var(--el-text-color-secondary);
+    line-height: 1.4;
+    margin-top: 2px;
+  }
+
+  &__count {
+    flex-shrink: 0;
+    font-size: 12px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    color: var(--el-text-color-primary);
+    padding: 2px 8px;
+    border-radius: 10px;
+    background: var(--el-fill-color-light);
+
+    &.is-zero {
+      color: var(--el-text-color-placeholder);
+      background: transparent;
+    }
+  }
+}
+
+.cleanup-note {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
 }
 
 .detail-content {

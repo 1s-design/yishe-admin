@@ -239,6 +239,83 @@ html.light .vxe-table {
   --vxe-ui-font-secondary-color: var(--el-text-color-secondary);
 }
 
+/* 暗色模式（Cloudflare 纯黑控制台体系）：覆盖 element-plus/theme-chalk/dark/css-vars.css 默认灰底 */
+html.dark {
+  --el-bg-color: #0a0a0a;
+  --el-bg-color-overlay: #0d0d0d;
+  --el-bg-color-page: #000000;
+  --el-fill-color: #141414;
+  --el-fill-color-blank: #0a0a0a;
+  --el-fill-color-light: #111111;
+  --el-fill-color-lighter: #0d0d0d;
+  --el-fill-color-extra-light: #0a0a0a;
+  --el-fill-color-dark: #1c1c1c;
+  --el-fill-color-darker: #242424;
+  --el-border-color: rgba(255, 255, 255, 0.14);
+  --el-border-color-light: rgba(255, 255, 255, 0.1);
+  --el-border-color-lighter: rgba(255, 255, 255, 0.07);
+  --el-border-color-extra-light: rgba(255, 255, 255, 0.05);
+  --el-text-color-primary: #f5f5f5;
+  --el-text-color-regular: #d4d4d4;
+  --el-text-color-secondary: #8c8c8c;
+  --el-text-color-placeholder: #5c5c5c;
+  --el-text-color-disabled: #3f3f3f;
+  --el-mask-color: rgba(0, 0, 0, 0.72);
+  --el-mask-color-extra-light: rgba(0, 0, 0, 0.36);
+  --el-box-shadow-light: var(--ui-shadow-popover);
+  --el-box-shadow: var(--ui-shadow-popover);
+  --el-box-shadow-dark: var(--ui-shadow-popover);
+  --el-overlay-color-lighter: rgba(0, 0, 0, 0.52);
+  --el-overlay-color-light: rgba(0, 0, 0, 0.65);
+  --el-overlay-color: rgba(0, 0, 0, 0.76);
+}
+
+html.dark,
+html.dark body,
+html.dark #app {
+  background-color: #000000;
+}
+
+html.dark .el-card,
+html.dark .el-dialog,
+html.dark .el-drawer,
+html.dark .el-message-box,
+html.dark .el-dropdown-menu,
+html.dark .el-popper.is-light {
+  border-color: var(--app-content-border-color);
+  background: var(--app-content-surface-color);
+}
+
+html.dark .el-table,
+html.dark .el-table__expanded-cell,
+html.dark .el-table tr,
+html.dark .el-table td.el-table__cell,
+html.dark .el-descriptions,
+html.dark .el-descriptions__body,
+html.dark .el-collapse-item__wrap,
+html.dark .el-tabs__content,
+html.dark .el-empty,
+html.dark .el-transfer-panel,
+html.dark .el-tree,
+html.dark .el-statistic,
+html.dark .el-calendar,
+html.dark .el-timeline,
+html.dark .el-result,
+html.dark .el-menu--popup,
+html.dark .content-container {
+  background: var(--app-content-surface-color);
+}
+
+html.dark .common-table,
+html.dark .vxe-table,
+html.dark .vxe-grid {
+  background: #000000;
+}
+
+html.dark .el-table th.el-table__cell {
+  background: var(--app-content-surface-muted-color);
+}
+
 .common-table {
   max-width: 100%;
 }
@@ -479,15 +556,15 @@ html.light .vxe-table {
    扁平细边框 + corner-shape: squircle 顺滑连续曲率圆角
    ============================================ */
 html {
-  --el-border-radius-base: var(--ui-radius-sm, 9px) !important;
-  --el-border-radius-small: var(--ui-radius-xs, 6px) !important;
+  --el-border-radius-base: var(--ui-radius-sm, 7px) !important;
+  --el-border-radius-small: var(--ui-radius-xs, 5px) !important;
   --el-border-radius-round: 999px !important;
   --el-border-radius-circle: 100% !important;
-  --el-popper-border-radius: var(--ui-radius-md, 12px) !important;
-  --el-popover-border-radius: var(--ui-radius-md, 12px) !important;
-  --el-component-size: var(--ui-control-height, 32px);
-  --el-component-size-small: var(--ui-control-height-sm, 28px);
-  --el-component-size-large: var(--ui-control-height-lg, 36px);
+  --el-popper-border-radius: var(--ui-radius-md, 10px) !important;
+  --el-popover-border-radius: var(--ui-radius-md, 10px) !important;
+  --el-component-size: var(--ui-control-height, 28px);
+  --el-component-size-small: var(--ui-control-height-sm, 24px);
+  --el-component-size-large: var(--ui-control-height-lg, 32px);
 }
 
 /* 全局启用 squircle 超椭圆圆角，不支持的浏览器自动平滑回退为标准圆角 */
@@ -503,7 +580,6 @@ html {
 .el-dialog,
 .el-message-box,
 .el-alert,
-.el-tag,
 .el-dropdown-menu,
 .el-dropdown-menu__item,
 .el-select-dropdown,

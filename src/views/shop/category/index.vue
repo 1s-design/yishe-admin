@@ -37,47 +37,33 @@
       </template>
 
       <template #table>
-        <div class="list-page-panel list-page-panel--flat list-page-table-panel list-page-table-panel--flat">
-          <div class="list-page-table-panel__body">
-            <div class="common-table">
-              <vxe-grid
-                v-bind="gridOptions"
-                :max-height="gridOptions.maxHeight"
-                :data="dataSource"
-                :loading="loading"
-                @checkbox-change="checkboxChange"
-                @checkbox-all="checkboxAllChange"
-              >
-                <template #operationDefaultSlot="{ row }">
-                  <div class="flex justify-start">
-                    <el-dropdown class="operation-dropdown" placement="bottom-end">
-                      <el-button type="primary" link size="small" class="operation-trigger-button">{{ t('common.operation') }}</el-button>
-                      <template #dropdown>
-                        <el-dropdown-menu class="operation-menu-compact">
-                          <el-dropdown-item @click="handleEdit(row)">{{ t('common.edit') }}</el-dropdown-item>
-                          <template v-if="userStore.user?.isAdmin">
-                            <el-dropdown-item divided @click="handleDelete(row)" class="operation-menu-item--danger">{{ t('common.delete') }}</el-dropdown-item>
-                          </template>
-                        </el-dropdown-menu>
-                      </template>
-                    </el-dropdown>
-                  </div>
+        <VxeDataTable
+          :columns="columns"
+          :data="dataSource"
+          :loading="loading"
+          :total="total"
+          v-model:page="queryParams.currentPage"
+          v-model:limit="queryParams.pageSize"
+          fixed-height
+          @pagination="getList"
+          @selection-change="handleSelectionChange"
+        >
+          <template #operationDefaultSlot="{ row }">
+            <div class="flex justify-start">
+              <el-dropdown class="operation-dropdown" placement="bottom-end">
+                <el-button type="primary" link size="small" class="operation-trigger-button">{{ t('common.operation') }}</el-button>
+                <template #dropdown>
+                  <el-dropdown-menu class="operation-menu-compact">
+                    <el-dropdown-item @click="handleEdit(row)">{{ t('common.edit') }}</el-dropdown-item>
+                    <template v-if="userStore.user?.isAdmin">
+                      <el-dropdown-item divided @click="handleDelete(row)" class="operation-menu-item--danger">{{ t('common.delete') }}</el-dropdown-item>
+                    </template>
+                  </el-dropdown-menu>
                 </template>
-              </vxe-grid>
+              </el-dropdown>
             </div>
-          </div>
-        </div>
-      </template>
-
-      <template #pagination>
-        <div class="list-page-panel list-page-panel--flat list-page-table-panel__pagination list-page-table-panel__pagination--flat">
-          <pagination
-            :total="total"
-            v-model:page="queryParams.currentPage"
-            v-model:limit="queryParams.pageSize"
-            @pagination="getList"
-          />
-        </div>
+          </template>
+        </VxeDataTable>
       </template>
     </ListPageLayout>
   </ContentWrap>
@@ -101,17 +87,16 @@
 </template>
 
 <script setup lang="tsx">
-import { ref, reactive, computed, onMounted, onUnmounted, watchEffect } from "vue";
-import { buildOperationColumn, commonGridOptions } from "@/common/table";
-import { formatTimestamp } from "@/common/date";
+import { ref, reactive } from "vue";
+import { buildOperationColumn } from "@/common/table";
 import { useUserStore } from "@/store/modules/user";
 import { sortTypeOptions, defaultSortingValue } from "@/common/sort";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { ShopCategoryApi } from "@/api/shop/category"; // 实际接口导入
 import { Search, Plus, Delete } from "@element-plus/icons-vue";
-import { useWindowSize } from "@vueuse/core";
 import ContentWrap from "@/components/ContentWrap/src/ContentWrap.vue";
 import ListPageLayout from "@/components/ListPageLayout/index.vue";
+import VxeDataTable from "@/components/VxeDataTable/index.vue";
 import { useI18n } from 'vue-i18n'
 
 const { t } = useI18n()
@@ -124,25 +109,14 @@ const queryParams = reactive({
   sortingFields: defaultSortingValue(),
 });
 
-
 const userStore = useUserStore();
 
-const { height } = useWindowSize();
-
-const gridOptions = ref({
-  ...commonGridOptions,
-  maxHeight: Math.max(height.value - 280, 360),
-  columns: [
-    { type: "checkbox", width: 50, showOverflow: true },
-    buildOperationColumn("operationDefaultSlot", undefined, {
-      showOverflow: false,
-    }),
-  ],
-});
-
-watchEffect(() => {
-  gridOptions.value.maxHeight = Math.max(height.value - 280, 360);
-});
+const columns = [
+  { type: "checkbox", width: 50, showOverflow: true },
+  buildOperationColumn("operationDefaultSlot", undefined, {
+    showOverflow: false,
+  }),
+];
 
 const dataSource = ref([]);
 const loading = ref(false);
@@ -258,12 +232,8 @@ const dialogClose = () => {
   dialogVisible.value = false;
 };
 
-function checkboxChange(e) {
-  ids.value = e.records.map((item) => item.id);
-}
-
-function checkboxAllChange(e) {
-  ids.value = e.records.map((item) => item.id);
+function handleSelectionChange(records: any[]) {
+  ids.value = records.map((item) => item.id);
 }
 
 

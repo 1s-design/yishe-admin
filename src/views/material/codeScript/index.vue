@@ -6,7 +6,7 @@
           <el-form :model="queryParams" label-position="top" class="list-page-search-form">
             <el-row :gutter="12" class="list-page-search-form__row">
               <el-col
-                class="list-page-search-form__col--wide"
+                class="list-page-search-form__col--base"
                 :xs="24"
                 :sm="12"
                 :md="8"
@@ -92,7 +92,7 @@
                 </template>
                 <template #operationSlot="{ row }">
                   <div class="flex items-center">
-                    <el-dropdown
+                    <el-dropdown :persistent="false"
                       trigger="click"
                       @command="(command) => handleOperationCommand(command, row)"
                     >
@@ -419,7 +419,7 @@
           </template>
           <template #runOperationSlot="{ row }">
             <div class="flex items-center">
-              <el-dropdown
+              <el-dropdown :persistent="false"
                 trigger="click"
                 @command="(command) => handleRunOperationCommand(command, row)"
               >
@@ -466,15 +466,15 @@ import {
   ref,
   watch,
   watchEffect,
+  shallowRef,
 } from "vue";
 import { useRouter } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { Search, Plus } from "@element-plus/icons-vue";
-import { buildOperationColumn, commonGridOptions } from "@/common/table";
+import { buildOperationColumn, commonGridOptions, useSharedWindowSize } from "@/common/table";
 import ContentWrap from "@/components/ContentWrap/src/ContentWrap.vue";
 import Pagination from "@/components/Pagination/index.vue";
 import ListPageLayout from "@/components/ListPageLayout/index.vue";
-import { useWindowSize } from "@vueuse/core";
 import { EditorState } from "@codemirror/state";
 import {
   EditorView,
@@ -508,7 +508,7 @@ import {
   updateCodeScript,
 } from "@/api/codeScript";
 
-const { height } = useWindowSize();
+const { height } = useSharedWindowSize();
 const router = useRouter();
 
 const queryParams = reactive({
@@ -578,7 +578,7 @@ watchEffect(() => {
 });
 
 const loading = ref(false);
-const dataSource = ref<any[]>([]);
+const dataSource = shallowRef<any[]>([]);
 const ids = ref<number[]>([]);
 const total = ref(0);
 

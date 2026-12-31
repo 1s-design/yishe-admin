@@ -55,18 +55,14 @@
             :value="opt.value"
           />
         </el-select>
-        <el-date-picker
+        <ListDateRangePicker
           v-model="filterForm.dateRange"
           type="datetimerange"
           :range-separator="t('queue.to')"
           :start-placeholder="t('queue.startTime')"
           :end-placeholder="t('queue.endTime')"
-          value-format="YYYY-MM-DD HH:mm:ss"
-          size="small"
-          clearable
           :shortcuts="dateShortcuts"
-          :default-time="[new Date(0, 0, 0, 0, 0, 0), new Date(0, 0, 0, 23, 59, 59)]"
-          style="width: 340px"
+          style="width: var(--list-filter-col-xl, 376px)"
           @change="quickRange = ''"
         />
         <el-button type="primary" size="small" :loading="loading" @click="fetchStats">
@@ -199,6 +195,8 @@ import { useI18n } from "@/hooks/web/useI18n";
 import { getTaskStatsDetail, type TaskStatsSummary } from "@/api/system/queue";
 import { getShopAutoPublishQuota, type ShopAutoPublishQuotaRow } from "@/api/shop";
 import { PLATFORM_LABEL_MAP, resolveTaskTypePlatform } from "@/config/task-types";
+import ListDateRangePicker from "@/components/ListDateRangePicker/index.vue";
+import { createDateRangeShortcuts } from "@/common/dateShortcuts";
 
 const props = defineProps<{
   taskTypeOptions: Array<{
@@ -314,58 +312,16 @@ const selectedTypes = computed(() => {
   return types.length > 0 ? types.filter((type) => allowed.has(type)) : [...allowed];
 });
 
-const dateShortcuts = [
-  {
-    text: t('queue.today'),
-    value: () => {
-      const start = new Date();
-      start.setHours(0, 0, 0, 0);
-      const end = new Date();
-      end.setHours(23, 59, 59, 999);
-      return [start, end];
-    },
+const dateShortcuts = createDateRangeShortcuts({
+  labels: {
+    today: t("queue.today"),
+    last24Hours: t("queue.last24Hours"),
+    last3Days: t("queue.last3Days"),
+    last7Days: t("queue.last7Days"),
+    last30Days: t("queue.last30Days"),
+    last90Days: t("queue.last90Days"),
   },
-  {
-    text: t('queue.last24Hours'),
-    value: () => {
-      const end = new Date();
-      const start = new Date(end.getTime() - 24 * 60 * 60 * 1000);
-      return [start, end];
-    },
-  },
-  {
-    text: t('queue.last3Days'),
-    value: () => {
-      const end = new Date();
-      const start = new Date(end.getTime() - 3 * 24 * 60 * 60 * 1000);
-      return [start, end];
-    },
-  },
-  {
-    text: t('queue.last7Days'),
-    value: () => {
-      const end = new Date();
-      const start = new Date(end.getTime() - 7 * 24 * 60 * 60 * 1000);
-      return [start, end];
-    },
-  },
-  {
-    text: t('queue.last30Days'),
-    value: () => {
-      const end = new Date();
-      const start = new Date(end.getTime() - 30 * 24 * 60 * 60 * 1000);
-      return [start, end];
-    },
-  },
-  {
-    text: t('queue.last90Days'),
-    value: () => {
-      const end = new Date();
-      const start = new Date(end.getTime() - 90 * 24 * 60 * 60 * 1000);
-      return [start, end];
-    },
-  },
-];
+});
 
 const defaultSummary: TaskStatsSummary = {
   total: 0,

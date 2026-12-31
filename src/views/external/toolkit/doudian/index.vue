@@ -137,7 +137,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
+import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, reactive, ref, watch } from "vue";
 import { Refresh } from "@element-plus/icons-vue";
 import { ElButton, ElOption, ElSelect } from "element-plus";
 import { getDoudianRunnerStatus } from "@/api/external/toolkit";
@@ -348,15 +348,35 @@ watch(
   { immediate: true, deep: true },
 );
 
+const startBgPoll = () => {
+  if (!bgPollTimer) {
+    bgPollTimer = window.setInterval(pollRunnerInBackground, 30_000);
+  }
+};
+
+const stopBgPoll = () => {
+  if (bgPollTimer) {
+    window.clearInterval(bgPollTimer);
+    bgPollTimer = null;
+  }
+};
+
 onMounted(async () => {
   await refreshClients();
   pollRunnerInBackground();
-  bgPollTimer = window.setInterval(pollRunnerInBackground, 30_000);
+  startBgPoll();
+});
+
+onActivated(() => {
+  startBgPoll();
+});
+
+onDeactivated(() => {
+  stopBgPoll();
 });
 
 onBeforeUnmount(() => {
-  if (bgPollTimer) window.clearInterval(bgPollTimer);
-  bgPollTimer = null;
+  stopBgPoll();
 });
 </script>
 

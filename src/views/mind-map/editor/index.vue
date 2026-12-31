@@ -109,7 +109,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onBeforeUnmount, nextTick, watch } from "vue";
+import { ref, onActivated, onDeactivated, onMounted, onBeforeUnmount, nextTick, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
 import {
@@ -513,24 +513,45 @@ function handleExportCommand(command: string) {
 function handleColorCommand() {}
 function handleTextColorCommand() {}
 
+function startAutoSaveTimer() {
+  if (autoSaveTimer) return;
+  autoSaveTimer = setInterval(() => {
+    if (typeof document !== "undefined" && document.hidden) return;
+    if (hasChanges.value && mindMapId.value) {
+      void handleSave();
+    }
+  }, 30000);
+}
+
+function stopAutoSaveTimer() {
+  if (autoSaveTimer) {
+    clearInterval(autoSaveTimer);
+    autoSaveTimer = null;
+  }
+}
+
 onMounted(() => {
   mindMapId.value = route.params.id as string;
   if (mindMapId.value) {
     void loadMindMap();
   }
   // 自动保存定时器
-  autoSaveTimer = setInterval(() => {
-    if (hasChanges.value && mindMapId.value) {
-      void handleSave();
-    }
-  }, 30000);
+  startAutoSaveTimer();
+});
+
+onActivated(() => {
+  startAutoSaveTimer();
+});
+
+onDeactivated(() => {
+  stopAutoSaveTimer();
+  if (hasChanges.value && mindInstance.value && mindMapId.value) {
+    void handleSave();
+  }
 });
 
 onBeforeUnmount(() => {
-  if (autoSaveTimer) {
-    clearInterval(autoSaveTimer);
-    autoSaveTimer = null;
-  }
+  stopAutoSaveTimer();
   if (hasChanges.value && mindInstance.value) {
     void handleSave();
   }

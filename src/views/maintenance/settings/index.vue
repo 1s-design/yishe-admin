@@ -19,7 +19,7 @@
       <section class="mnt-settings__panel">
         <header class="mnt-panel-head">
           <span class="mnt-panel-title">{{ activeGroup?.title || "系统配置" }}</span>
-          <span class="mnt-badge">待接入</span>
+          <AppTag size="xs">待接入</AppTag>
         </header>
         <div class="mnt-empty">配置项待接入</div>
       </section>

@@ -6,7 +6,7 @@
         <div class="list-page-filter list-page-filter--flat">
           <el-form :model="queryParams" label-position="top" class="list-page-search-form">
             <el-row :gutter="12" class="list-page-search-form__row">
-              <el-col :xs="24" :sm="12" :md="8" :lg="6">
+              <el-col :xs="24" :sm="12" :md="8" :lg="6" class="list-page-search-form__col--narrow">
                 <el-form-item label="节点类型">
                   <el-select v-model="filters.nodeType" placeholder="全部类型" clearable size="small" style="width: 100%" @change="handleSearch">
                     <el-option label="全部热搜" value="hotsearch" />
@@ -27,7 +27,7 @@
                   </el-select>
                 </el-form-item>
               </el-col>
-              <el-col :xs="24" :sm="12" :md="8" :lg="6">
+              <el-col :xs="24" :sm="12" :md="8" :lg="6" class="list-page-search-form__col--xs">
                 <el-form-item label="状态">
                   <el-select v-model="filters.status" placeholder="全部状态" clearable size="small" style="width: 100%" @change="handleSearch">
                     <el-option label="成功" value="success" />
@@ -37,14 +37,14 @@
                   </el-select>
                 </el-form-item>
               </el-col>
-              <el-col :xs="24" :sm="12" :md="8" :lg="6">
+              <el-col :xs="24" :sm="12" :md="8" :lg="6" class="list-page-search-form__col--narrow">
                 <el-form-item label="节点">
                   <el-select v-model="filters.nodeKey" placeholder="全部节点" clearable size="small" style="width: 100%" @change="handleSearch">
                     <el-option v-for="node in availableNodes" :key="node.key" :label="node.label" :value="node.key" />
                   </el-select>
                 </el-form-item>
               </el-col>
-              <el-col :xs="24" :sm="12" :md="8" :lg="6">
+              <el-col :xs="24" :sm="12" :md="8" :lg="6" class="list-page-search-form__col--xs">
                 <el-form-item label="来源">
                   <el-select v-model="filters.triggerSource" placeholder="全部来源" clearable size="small" style="width: 100%" @change="handleSearch">
                     <el-option label="手动" value="admin-ui" />
@@ -55,7 +55,7 @@
                   </el-select>
                 </el-form-item>
               </el-col>
-              <el-col :xs="24" :sm="12" :md="8" :lg="6">
+              <el-col :xs="24" :sm="12" :md="8" :lg="6" class="list-page-search-form__col--base">
                 <el-form-item label="搜索">
                   <el-input v-model="filters.keyword" placeholder="搜索节点..." clearable size="small" style="width: 100%" @keyup.enter="handleSearch" @clear="handleSearch" />
                 </el-form-item>
@@ -100,7 +100,7 @@
                     <span v-else class="text-muted">服务端</span>
                   </template>
                   <template #operations="{ row }">
-                    <el-dropdown
+                    <el-dropdown :persistent="false"
                       placement="bottom-end"
                       @command="(cmd) => handleCommand(String(cmd), row)"
                     >

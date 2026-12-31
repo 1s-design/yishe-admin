@@ -39,9 +39,10 @@ const theme = computed(() => {
 })
 
 const options = computed(() => {
-  return Object.assign(props.options, {
+  return {
+    ...props.options,
     darkMode: unref(theme)
-  })
+  }
 })
 
 const elRef = ref<ElRef>()
@@ -91,26 +92,45 @@ const contentResizeHandler = async (e: TransitionEvent) => {
   }
 }
 
-onMounted(() => {
-  initChart()
+let resizeListenersBound = false
 
+const bindResizeListeners = () => {
+  if (resizeListenersBound) return
+  resizeListenersBound = true
   window.addEventListener('resize', resizeHandler)
-
-  contentEl.value = document.getElementsByClassName(`${variables.namespace}-layout-content`)[0]
+  if (!contentEl.value) {
+    contentEl.value = document.getElementsByClassName(`${variables.namespace}-layout-content`)[0]
+  }
   unref(contentEl) &&
     (unref(contentEl) as Element).addEventListener('transitionend', contentResizeHandler)
-})
+}
 
-onBeforeUnmount(() => {
+const unbindResizeListeners = () => {
+  if (!resizeListenersBound) return
+  resizeListenersBound = false
   window.removeEventListener('resize', resizeHandler)
   unref(contentEl) &&
     (unref(contentEl) as Element).removeEventListener('transitionend', contentResizeHandler)
   resizeHandler.cancel()
+}
+
+onMounted(() => {
+  initChart()
+  bindResizeListeners()
+})
+
+onDeactivated(() => {
+  unbindResizeListeners()
+})
+
+onBeforeUnmount(() => {
+  unbindResizeListeners()
   echartRef?.dispose()
   echartRef = null
 })
 
 onActivated(() => {
+  bindResizeListeners()
   if (echartRef) {
     echartRef.resize()
   }

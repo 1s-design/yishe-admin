@@ -146,9 +146,9 @@
               class="qc-finding-item"
               :class="`qc-finding-item--${item.severity}`"
             >
-              <span class="qc-finding-badge">
+              <AppTag :type="item.severity === 'blocker' ? 'danger' : 'warning'" size="xs">
                 {{ item.severity === 'blocker' ? '拦截' : '提示' }}
-              </span>
+              </AppTag>
               <span class="qc-finding-msg">{{ item.message }}</span>
             </div>
           </div>
@@ -414,11 +414,6 @@ defineExpose({ open })
   background: var(--el-color-warning-light-9);
   border-color: var(--el-color-warning-light-7);
   color: var(--el-color-warning-dark-2);
-}
-
-.qc-finding-badge {
-  font-weight: 600;
-  flex-shrink: 0;
 }
 
 .detail-kv {

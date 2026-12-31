@@ -5,7 +5,7 @@
         <div class="list-page-filter list-page-filter--flat file-log-filter">
           <el-form :model="queryParams" label-position="top" class="list-page-search-form">
             <el-row :gutter="12" class="list-page-search-form__row">
-              <el-col :xs="24" :sm="12" :md="8" :lg="5" :xl="4">
+              <el-col :xs="24" :sm="12" :md="8" :lg="5" :xl="4" class="list-page-search-form__col--xs">
                 <el-form-item label="日志来源">
                   <el-select v-model="queryParams.source" size="small" @change="handleSourceChange">
                     <el-option
@@ -18,7 +18,7 @@
                 </el-form-item>
               </el-col>
 
-              <el-col v-if="queryParams.source === 'client'" :xs="24" :sm="12" :md="8" :lg="7" :xl="6">
+              <el-col v-if="queryParams.source === 'client'" :xs="24" :sm="12" :md="8" :lg="7" :xl="6" class="list-page-search-form__col--wide">
                 <el-form-item label="客户端节点">
                   <el-select
                     v-model="queryParams.clientId"
@@ -45,7 +45,7 @@
                 </el-form-item>
               </el-col>
 
-              <el-col :xs="24" :sm="12" :md="8" :lg="5" :xl="4">
+              <el-col :xs="24" :sm="12" :md="8" :lg="5" :xl="4" class="list-page-search-form__col--xs">
                 <el-form-item label="查看方式">
                   <el-select v-model="queryParams.mode" size="small" @change="handleSearch">
                     <el-option
@@ -58,7 +58,7 @@
                 </el-form-item>
               </el-col>
 
-              <el-col :xs="24" :sm="12" :md="8" :lg="6" :xl="5">
+              <el-col :xs="24" :sm="12" :md="8" :lg="6" :xl="5" class="list-page-search-form__col--wide">
                 <el-form-item label="日志类型">
                   <el-select
                     v-model="queryParams.types"
@@ -80,22 +80,17 @@
                 </el-form-item>
               </el-col>
 
-              <el-col :xs="24" :sm="12" :md="8" :lg="6" :xl="5">
+              <el-col :xs="24" :sm="12" :md="8" :lg="6" :xl="5" class="list-page-search-form__col--wide">
                 <el-form-item label="日期范围">
-                  <el-date-picker
+                  <ListDateRangePicker
                     v-model="queryParams.dateRange"
-                    size="small"
                     type="daterange"
-                    value-format="YYYY-MM-DD"
-                    start-placeholder="开始日期"
-                    end-placeholder="结束日期"
-                    clearable
                     class="w-full"
                   />
                 </el-form-item>
               </el-col>
 
-              <el-col :xs="24" :sm="12" :md="8" :lg="5" :xl="4">
+              <el-col :xs="24" :sm="12" :md="8" :lg="5" :xl="4" class="list-page-search-form__col--xs">
                 <el-form-item label="日志等级">
                   <el-select
                     v-model="queryParams.level"
@@ -108,7 +103,7 @@
                 </el-form-item>
               </el-col>
 
-              <el-col :xs="24" :sm="12" :md="8" :lg="6" :xl="5">
+              <el-col :xs="24" :sm="12" :md="8" :lg="6" :xl="5" class="list-page-search-form__col--base">
                 <el-form-item label="操作用户">
                   <el-select
                     v-model="queryParams.userId"
@@ -134,7 +129,7 @@
                 </el-form-item>
               </el-col>
 
-              <el-col :xs="24" :sm="12" :md="8" :lg="5" :xl="4">
+              <el-col :xs="24" :sm="12" :md="8" :lg="5" :xl="4" class="list-page-search-form__col--narrow">
                 <el-form-item label="用户名">
                   <el-input
                     v-model="queryParams.userName"
@@ -146,7 +141,7 @@
                 </el-form-item>
               </el-col>
 
-              <el-col :xs="24" :sm="12" :md="8" :lg="5" :xl="4">
+              <el-col :xs="24" :sm="12" :md="8" :lg="5" :xl="4" class="list-page-search-form__col--narrow">
                 <el-form-item label="模块/功能">
                   <el-input
                     v-model="queryParams.module"
@@ -158,7 +153,7 @@
                 </el-form-item>
               </el-col>
 
-              <el-col :xs="24" :sm="12" :md="10" :lg="7" :xl="6">
+              <el-col :xs="24" :sm="12" :md="10" :lg="7" :xl="6" class="list-page-search-form__col--wide">
                 <el-form-item label="关键词">
                   <el-input
                     v-model="queryParams.keyword"
@@ -170,7 +165,7 @@
                 </el-form-item>
               </el-col>
 
-              <el-col :xs="24" :sm="12" :md="6" :lg="4" :xl="3">
+              <el-col :xs="24" :sm="12" :md="6" :lg="4" :xl="3" class="list-page-search-form__col--xs">
                 <el-form-item :label="queryParams.mode === 'tail' ? '最近行数' : '每页行数'">
                   <el-input-number
                     v-if="queryParams.mode === 'tail'"
@@ -413,7 +408,7 @@
 </template>
 
 <script setup lang="tsx">
-import { computed, onMounted, reactive, ref, watchEffect } from "vue";
+import { computed, onMounted, reactive, ref, watchEffect, shallowRef } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import {
   Delete,
@@ -425,8 +420,7 @@ import {
   Search,
   View,
 } from "@element-plus/icons-vue";
-import { useWindowSize } from "@vueuse/core";
-import { commonGridOptions } from "@/common/table";
+import { commonGridOptions, useSharedWindowSize } from "@/common/table";
 import { formatTimestamp } from "@/common/date";
 import {
   downloadFileLog,
@@ -449,6 +443,7 @@ import {
 import { getUserList } from "@/api/user";
 import Pagination from "@/components/Pagination/index.vue";
 import ListPageLayout from "@/components/ListPageLayout/index.vue";
+import ListDateRangePicker from "@/components/ListDateRangePicker/index.vue";
 
 type QueryMode = "tail" | "search";
 type LogSource = "server" | "client";
@@ -496,7 +491,7 @@ const logRoot = ref("");
 const typeOptions = ref<FileLogTypeOption[]>([]);
 const treeNodes = ref<TreeNode[]>([]);
 const selectedFile = ref<FileLogFile | null>(null);
-const dataSource = ref<FileLogLine[]>([]);
+const dataSource = shallowRef<FileLogLine[]>([]);
 const scannedFiles = ref<FileLogFile[]>([]);
 const total = ref(0);
 const detailVisible = ref(false);
@@ -509,7 +504,7 @@ const clientOptionsLoading = ref(false);
 const clientOptionsLoaded = ref(false);
 const clientOptions = ref<Array<{ id: string; label: string; machineCode?: string | null }>>([]);
 
-const { height } = useWindowSize();
+const { height } = useSharedWindowSize();
 
 const fileCount = computed(() =>
   treeNodes.value.reduce((sum, node) => sum + (node.children?.length || 0), 0),
@@ -1016,19 +1011,6 @@ onMounted(async () => {
 }
 
 .file-log-filter {
-  padding: 10px 12px 8px;
-
-  :deep(.el-form-item) {
-    margin-bottom: 8px;
-  }
-
-  :deep(.el-form-item__label) {
-    margin-bottom: 4px;
-    font-size: 12px;
-    line-height: 18px;
-    color: var(--el-text-color-secondary);
-  }
-
   :deep(.el-select),
   :deep(.el-date-editor) {
     width: 100%;

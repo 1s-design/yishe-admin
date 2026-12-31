@@ -354,6 +354,7 @@ onMounted(() => {
   timers = startConnectionChecks();
   void runtimeConnectionStore.refresh();
   runtimeRefreshTimer = setInterval(() => {
+    if (typeof document !== "undefined" && document.hidden) return;
     if (websocketClient.state.status === "connected") {
       // 兜底轮询：与其余自动刷新共享窗口，实时状态由 WS 推送 patch
       void runtimeConnectionStore.refresh({ polling: true });

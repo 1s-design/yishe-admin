@@ -34,6 +34,51 @@
           </div>
         </div>
 
+        <div v-if="hasTemplateAssets" class="psd-variant-picker">
+          <div class="psd-variant-picker__head">
+            <div class="psd-variant-picker__tabs">
+              <button
+                type="button"
+                class="psd-variant-picker__tab"
+                :class="{ 'is-active': pickerKind === 'background' }"
+                @click="pickerKind = 'background'"
+              >
+                背景图 ({{ assetBackgrounds.length }})
+              </button>
+              <button
+                type="button"
+                class="psd-variant-picker__tab"
+                :class="{ 'is-active': pickerKind === 'overlay' }"
+                @click="pickerKind = 'overlay'"
+              >
+                装饰图 ({{ assetOverlays.length }})
+              </button>
+            </div>
+            <span class="psd-variant-picker__tip">
+              {{ pickerKind === 'background' ? '点击替换背景' : '点击叠加装饰' }}
+            </span>
+          </div>
+          <div v-if="activePickerList.length" class="psd-variant-picker__strip">
+            <button
+              v-for="asset in activePickerList"
+              :key="asset.id"
+              type="button"
+              class="psd-variant-picker__item"
+              :class="{ 'is-overlay': pickerKind === 'overlay' }"
+              :title="asset.name"
+              @click="applyTemplateAsset(asset)"
+            >
+              <img
+                :src="getPreviewImageUrl(asset.url, { width: 120, height: 120, quality: 82 })"
+                class="psd-variant-picker__thumb"
+                loading="lazy"
+              />
+              <span class="psd-variant-picker__name">{{ asset.name }}</span>
+            </button>
+          </div>
+          <div v-else class="psd-variant-picker__empty">暂无此类素材</div>
+        </div>
+
         <div class="psd-variant-editor__json-section">
           <div class="psd-variant-editor__section-head">
             <label class="psd-variant-editor__label">
@@ -89,6 +134,8 @@ import { ElMessage } from "element-plus";
 import PsdConfigVariantPreviewCanvas, {
   type OverlayPatchPayload,
 } from "./PsdConfigVariantPreviewCanvas.vue";
+import type { PsdTemplateAssetItem, PsdTemplateAssets } from "./PsdTemplateAssetLibrary.vue";
+import { getPreviewImageUrl } from "@/utils/image";
 
 export interface PsdConfigVariantDraft {
   variantId?: string;
@@ -108,6 +155,7 @@ const props = withDefaults(
     defaultArtboard?: string;
     templateThumbnail?: string;
     templateFileInfo?: Record<string, any> | null;
+    templateAssets?: PsdTemplateAssets | null;
   }>(),
   {
     title: "编辑配置方案",
@@ -115,6 +163,7 @@ const props = withDefaults(
     defaultArtboard: "1",
     templateThumbnail: "",
     templateFileInfo: null,
+    templateAssets: null,
   },
 );
 
@@ -130,6 +179,69 @@ const localDescription = ref("");
 const rawJsonText = ref("");
 const jsonError = ref("");
 const liveParsedConfig = ref<Record<string, any>>({});
+const pickerKind = ref<"background" | "overlay">("background");
+
+const assetBackgrounds = computed(() =>
+  Array.isArray(props.templateAssets?.backgrounds) ? props.templateAssets!.backgrounds : [],
+);
+const assetOverlays = computed(() =>
+  Array.isArray(props.templateAssets?.overlays) ? props.templateAssets!.overlays : [],
+);
+const hasTemplateAssets = computed(
+  () => assetBackgrounds.value.length > 0 || assetOverlays.value.length > 0,
+);
+const activePickerList = computed(() =>
+  pickerKind.value === "overlay" ? assetOverlays.value : assetBackgrounds.value,
+);
+
+function applyTemplateAsset(asset: PsdTemplateAssetItem) {
+  const next = JSON.parse(JSON.stringify(liveParsedConfig.value || {}));
+  if (asset.kind === "background") {
+    if (!Array.isArray(next.smart_objects)) next.smart_objects = [];
+    const isBgSlot = (s: any) => {
+      if (!s || typeof s !== "object") return false;
+      if (s.is_background) return true;
+      const n = String(s.smart_object_name || s.layer_name || "").toLowerCase();
+      return n.includes("background") || n.includes("背景") || /(^|[\s_-])bg($|[\s_-])/i.test(n);
+    };
+    const bgSlot = next.smart_objects.find(isBgSlot);
+    if (bgSlot) {
+      bgSlot.fixed_image_url = asset.url;
+      bgSlot.disabled = false;
+      if (!bgSlot.resize_mode) bgSlot.resize_mode = "cover";
+    } else {
+      next.smart_objects.push({
+        smart_object_name: "background",
+        resize_mode: "cover",
+        fixed_image_url: asset.url,
+        disabled: false,
+        rotation: 0,
+      });
+    }
+    ElMessage.success(`已应用背景：${asset.name}`);
+  } else {
+    if (!Array.isArray(next.overlays)) next.overlays = [];
+    const targetBoard = Number(props.defaultArtboard) || 1;
+    let boardEntry = next.overlays.find(
+      (ov: any) => ov && typeof ov === "object" && String(ov.artboard ?? "1") === String(targetBoard),
+    );
+    if (!boardEntry) {
+      boardEntry = { artboard: targetBoard, images: [] };
+      next.overlays.push(boardEntry);
+    }
+    if (!Array.isArray(boardEntry.images)) boardEntry.images = [];
+    boardEntry.images.push({
+      image_path: asset.url,
+      position: { x: 0, y: 0, unit: "%" },
+      size: { width: 100, unit: "%" },
+      opacity: 100,
+    });
+    ElMessage.success(`已叠加装饰：${asset.name}`);
+  }
+  liveParsedConfig.value = next;
+  rawJsonText.value = JSON.stringify(next, null, 2);
+  jsonError.value = "";
+}
 
 watch(
   () => props.modelValue,
@@ -330,6 +442,109 @@ function handleConfirm() {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+
+.psd-variant-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 7px;
+  background: var(--el-fill-color-extra-light);
+}
+
+.psd-variant-picker__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.psd-variant-picker__tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.psd-variant-picker__tab {
+  appearance: none;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--el-text-color-secondary);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.psd-variant-picker__tab.is-active {
+  background: var(--el-bg-color);
+  border-color: var(--el-border-color-lighter);
+  color: var(--el-text-color-primary);
+  font-weight: 500;
+}
+
+.psd-variant-picker__tip {
+  font-size: 11px;
+  color: var(--el-text-color-placeholder);
+}
+
+.psd-variant-picker__strip {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+
+.psd-variant-picker__item {
+  appearance: none;
+  flex: 0 0 68px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 6px;
+  background: var(--el-bg-color);
+  cursor: pointer;
+  text-align: left;
+}
+
+.psd-variant-picker__item:hover {
+  border-color: var(--el-color-primary);
+}
+
+.psd-variant-picker__thumb {
+  width: 60px;
+  height: 44px;
+  border-radius: 4px;
+  object-fit: cover;
+  background: #1a1f28;
+  display: block;
+}
+
+.psd-variant-picker__item.is-overlay .psd-variant-picker__thumb {
+  object-fit: contain;
+  background: #252b36;
+}
+
+.psd-variant-picker__name {
+  width: 60px;
+  font-size: 10px;
+  line-height: 1.2;
+  color: var(--el-text-color-regular);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.psd-variant-picker__empty {
+  font-size: 11px;
+  color: var(--el-text-color-placeholder);
+  padding: 4px 2px;
 }
 
 @media (max-width: 960px) {

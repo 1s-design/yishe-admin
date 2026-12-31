@@ -8,7 +8,7 @@
         <div class="list-page-filter list-page-filter--flat">
           <el-form :model="query" label-position="top" class="list-page-search-form">
             <el-row :gutter="12" class="list-page-search-form__row">
-              <el-col :xs="24" :sm="12" :md="8" :lg="5" :xl="4">
+              <el-col :xs="24" :sm="12" :md="8" :lg="5" :xl="4" class="list-page-search-form__col--wide">
                 <el-form-item label="关键词">
                   <el-input
                     v-model="query.keyword"
@@ -19,14 +19,14 @@
                   />
                 </el-form-item>
               </el-col>
-              <el-col :xs="24" :sm="12" :md="8" :lg="5" :xl="4">
+              <el-col :xs="24" :sm="12" :md="8" :lg="5" :xl="4" class="list-page-search-form__col--narrow">
                 <el-form-item label="适用端">
                   <el-select v-model="query.target" size="small" clearable placeholder="全部">
                     <el-option v-for="opt in targetOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
                   </el-select>
                 </el-form-item>
               </el-col>
-              <el-col :xs="24" :sm="12" :md="8" :lg="5" :xl="4">
+              <el-col :xs="24" :sm="12" :md="8" :lg="5" :xl="4" class="list-page-search-form__col--xs">
                 <el-form-item label="状态">
                   <el-select v-model="query.enabled" size="small" clearable placeholder="全部">
                     <el-option label="已启用" :value="true" />
@@ -149,7 +149,7 @@
             </el-tag>
           </template>
           <template #operationDefaultSlot="{ row }">
-            <el-dropdown trigger="click" @command="(cmd: string) => handleRowCommand(cmd, row)">
+            <el-dropdown :persistent="false" trigger="click" @command="(cmd: string) => handleRowCommand(cmd, row)">
               <el-button link type="primary">操作</el-button>
               <template #dropdown>
                 <el-dropdown-menu class="operation-menu-compact">
@@ -351,16 +351,16 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watchEffect } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watchEffect, shallowRef } from "vue";
 import { ElMessage, ElMessageBox, type FormInstance } from "element-plus";
 import { DArrowLeft, DArrowRight, Delete, Document, Plus, Refresh, Search, StarFilled } from "@element-plus/icons-vue";
-import { useLocalStorage, useWindowSize } from "@vueuse/core";
+import { useLocalStorage } from "@vueuse/core";
 import ContentWrap from "@/components/ContentWrap/src/ContentWrap.vue";
 import ListPageLayout from "@/components/ListPageLayout/index.vue";
 import FolderTree from "@/components/material/FolderTree.vue";
 import TableRowDragHandle from "@/components/TableRowDragHandle/index.vue";
 import Pagination from "@/components/Pagination/index.vue";
-import { buildOperationColumn, buildTimeColumn, commonGridOptions } from "@/common/table";
+import { buildOperationColumn, buildTimeColumn, commonGridOptions, useSharedWindowSize } from "@/common/table";
 import { useFolderRowDrag } from "@/hooks/useFolderRowDrag";
 import { useUserStore } from "@/store/modules/user";
 import { getUserList } from "@/api/user";
@@ -394,7 +394,7 @@ const userStore = useUserStore();
 const isAdmin = computed(() => userStore.user?.isAdmin === true);
 const loading = ref(false);
 const saving = ref(false);
-const rows = ref<AiSkill[]>([]);
+const rows = shallowRef<AiSkill[]>([]);
 const selectedIds = ref<string[]>([]);
 const total = ref(0);
 const dialogVisible = ref(false);
@@ -490,7 +490,7 @@ const rules = {
   ],
 };
 
-const { height } = useWindowSize();
+const { height } = useSharedWindowSize();
 
 const gridOptions = ref({
   ...commonGridOptions,

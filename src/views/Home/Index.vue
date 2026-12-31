@@ -340,7 +340,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { computed, onActivated, onDeactivated, onMounted, onUnmounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
 import { storeToRefs } from "pinia";
@@ -1101,6 +1101,7 @@ const loadDashboardData = async () => {
 };
 
 let refreshTimer: ReturnType<typeof setInterval> | null = null;
+let visibilityBound = false;
 
 const onVisibilityChange = () => {
   if (typeof document !== "undefined" && !document.hidden) {
@@ -1108,18 +1109,45 @@ const onVisibilityChange = () => {
   }
 };
 
+const startPolling = () => {
+  if (!refreshTimer) {
+    refreshTimer = setInterval(() => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      loadEndpointStatus();
+    }, 15000);
+  }
+  if (!visibilityBound) {
+    visibilityBound = true;
+    document.addEventListener("visibilitychange", onVisibilityChange);
+  }
+};
+
+const stopPolling = () => {
+  if (refreshTimer) {
+    clearInterval(refreshTimer);
+    refreshTimer = null;
+  }
+  if (visibilityBound) {
+    visibilityBound = false;
+    document.removeEventListener("visibilitychange", onVisibilityChange);
+  }
+};
+
 onMounted(() => {
   loadDashboardData();
-  refreshTimer = setInterval(() => {
-    if (typeof document !== "undefined" && document.hidden) return;
-    loadEndpointStatus();
-  }, 15000);
-  document.addEventListener("visibilitychange", onVisibilityChange);
+  startPolling();
+});
+
+onActivated(() => {
+  startPolling();
+});
+
+onDeactivated(() => {
+  stopPolling();
 });
 
 onUnmounted(() => {
-  if (refreshTimer) clearInterval(refreshTimer);
-  document.removeEventListener("visibilitychange", onVisibilityChange);
+  stopPolling();
 });
 </script>
 

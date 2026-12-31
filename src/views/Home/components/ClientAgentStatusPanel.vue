@@ -22,19 +22,12 @@
           </svg>
         </div>
         <h2 class="section-title-bar__title">客户端 Agent</h2>
-        <span
-          class="agent-pill"
-          :class="summary.activeCount > 0 ? 'agent-pill--running' : 'agent-pill--idle'"
-        >
-          <span
-            class="agent-dot"
-            :class="summary.activeCount > 0 ? 'agent-dot--running' : 'agent-dot--idle'"
-          />
+        <AppTag :type="summary.activeCount > 0 ? 'primary' : 'success'" dot>
           运行 {{ summary.activeCount }}/{{ summary.totalCapacity }}
-        </span>
-        <span v-if="summary.queuedCount > 0" class="agent-pill agent-pill--queued">
+        </AppTag>
+        <AppTag v-if="summary.queuedCount > 0" type="warning" dot>
           排队 {{ summary.queuedCount }}
-        </span>
+        </AppTag>
       </div>
       <div class="section-title-bar__right">
         <ElButton plain size="small" :loading="store.loading" @click="manualRefresh">
@@ -257,29 +250,7 @@ onMounted(() => {
   min-height: 24px;
 }
 
-.agent-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 1px 8px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 500;
-  border: 1px solid var(--el-border-color-lighter);
-  background: var(--el-bg-color);
-  color: var(--el-text-color-secondary);
-  font-variant-numeric: tabular-nums;
-}
 
-.agent-pill--running {
-  border-color: rgba(59, 130, 246, 0.35);
-  color: #2563eb;
-}
-
-.agent-pill--queued {
-  border-color: rgba(245, 158, 11, 0.35);
-  color: #d97706;
-}
 
 .agent-dot {
   width: 6px;

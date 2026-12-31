@@ -8,7 +8,7 @@
         <div class="list-page-filter list-page-filter--flat">
           <el-form :model="queryParams" label-position="top" class="list-page-search-form">
             <el-row :gutter="12" class="list-page-search-form__row">
-              <el-col class="list-page-search-form__col--narrow" :xs="24" :sm="12" :md="8" :lg="4">
+              <el-col class="list-page-search-form__col--xs" :xs="24" :sm="12" :md="8" :lg="4">
                 <el-form-item :label="t('psdTemplate.idSearch')">
                   <el-input
                     v-model="queryParams.id"
@@ -30,7 +30,7 @@
                   />
                 </el-form-item>
               </el-col>
-              <el-col class="list-page-search-form__col--narrow" :xs="24" :sm="12" :md="8" :lg="4">
+              <el-col class="list-page-search-form__col--base" :xs="24" :sm="12" :md="8" :lg="4">
                 <el-form-item :label="t('psdTemplate.sortType')">
                   <el-select v-model="queryParams.sortingFields" size="small" @change="getList">
                     <el-option
@@ -42,7 +42,7 @@
                   </el-select>
                 </el-form-item>
               </el-col>
-              <el-col class="list-page-search-form__col--narrow" :xs="24" :sm="12" :md="8" :lg="3">
+              <el-col class="list-page-search-form__col--xs" :xs="24" :sm="12" :md="8" :lg="3">
                 <el-form-item :label="t('psdTemplate.enabled')">
                   <el-select
                     v-model="queryParams.enabled"
@@ -100,7 +100,7 @@
                   </el-select>
                 </el-form-item>
               </el-col>
-              <el-col :xs="24" :sm="12" :md="8" :lg="5">
+              <el-col :xs="24" :sm="12" :md="8" :lg="5" class="list-page-search-form__col--wide">
                 <el-form-item :label="t('psdTemplate.printRatio')">
                   <div style="display: flex; gap: 6px; width: 100%">
                     <el-input
@@ -277,7 +277,7 @@
                     <div class="thumbnail-cell">
                       <div v-if="getPrimaryThumbnail(row.thumbnail)" class="thumbnail-cell__wrap">
                         <el-image
-                          :src="getPrimaryThumbnail(row.thumbnail)"
+                          :src="getListThumbnailUrl(row.thumbnail)"
                           :preview-src-list="normalizeThumbnailList(row.thumbnail)"
                           :initial-index="0"
                           preview-teleported
@@ -405,7 +405,7 @@
                   <template #suitableSizesSlot="{ row }">
                     <div class="suitable-sizes-cell-compact">
                       <template v-if="row.suitableSizes && row.suitableSizes.length > 0">
-                        <el-popover placement="top" :width="360" trigger="hover">
+                        <el-popover :persistent="false" placement="top" :width="360" trigger="hover">
                           <template #reference>
                             <span class="size-summary-link">
                               {{
@@ -483,7 +483,7 @@
                   </template>
 
                   <template #operationDefaultSlot="{ row }">
-                    <el-dropdown trigger="click" class="operation-dropdown">
+                    <el-dropdown :persistent="false" trigger="click" class="operation-dropdown">
                       <el-button type="primary" link size="small" class="operation-trigger-button"
                         >{{ t('common.operation') }}</el-button
                       >
@@ -904,7 +904,17 @@
                       @click="activeJsonTab = 'variants'"
                     >
                       预定义配置方案
-                      <span class="variant-count-badge">{{ (form.configVariants || []).length }}</span>
+                      <span class="variant-count-badge">{{ detailLoading ? '...' : (form.configVariants || []).length }}</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      class="psd-code-tab"
+                      :class="{ 'is-active': activeJsonTab === 'assets' }"
+                      @click="activeJsonTab = 'assets'"
+                    >
+                      模板素材库
+                      <span class="variant-count-badge">{{ detailLoading ? '...' : templateAssetsTotalCount }}</span>
                     </button>
                     <button
                       type="button"
@@ -945,7 +955,7 @@
                         叠看原图
                       </el-button>
                       <el-button
-                        v-if="(form.configVariants || []).length > 0"
+                        v-if="!detailLoading && (form.configVariants || []).length > 0"
                         size="small"
                         text
                         type="danger"
@@ -953,12 +963,18 @@
                       >
                         清空
                       </el-button>
-                      <el-button size="small" type="primary" plain @click="openAddVariantDialog">
+                      <el-button
+                        size="small"
+                        type="primary"
+                        plain
+                        :disabled="detailLoading"
+                        @click="openAddVariantDialog"
+                      >
                         + 新增方案
                       </el-button>
                     </template>
                     <el-button
-                      v-else
+                      v-else-if="activeJsonTab !== 'assets'"
                       size="small"
                       text
                       type="primary"
@@ -969,11 +985,16 @@
                   </div>
                 </div>
 
-                <div class="psd-code-body">
+                <div
+                  class="psd-code-body"
+                  v-loading="detailLoading"
+                  element-loading-text="正在加载配置方案..."
+                >
                   <!-- 全高预定义配置方案工作区 -->
                   <div v-show="activeJsonTab === 'variants'" class="psd-variants-panel">
+                    <div v-if="detailLoading" class="variant-empty-state" />
                     <div
-                      v-if="!(form.configVariants && form.configVariants.length)"
+                      v-else-if="!(form.configVariants && form.configVariants.length)"
                       class="variant-empty-state"
                     >
                       <span class="variant-empty-state__text">暂无预定义配置方案</span>
@@ -1102,6 +1123,14 @@
                     </div>
                   </div>
 
+                  <PsdTemplateAssetLibrary
+                    v-show="activeJsonTab === 'assets'"
+                    v-model="form.templateAssets"
+                    :template-id="form.id"
+                    :config-variants="form.configVariants"
+                    :psd-template-config="form.psdTemplateConfig"
+                  />
+
                   <el-form-item
                     v-show="activeJsonTab === 'config'"
                     prop="psdTemplateConfig"
@@ -1140,7 +1169,12 @@
         <div class="psd-template-dialog-footer">
           <div class="footer-right">
             <el-button @click="dialogVisible = false">{{ t('common.cancel') }}</el-button>
-            <el-button type="primary" @click="submitForm" :loading="submitLoading">
+            <el-button
+              type="primary"
+              @click="submitForm"
+              :loading="submitLoading"
+              :disabled="detailLoading"
+            >
               {{ isEdit ? t('psdTemplate.saveAndUpload') : t('psdTemplate.createAndUpload') }}
             </el-button>
           </div>
@@ -1370,6 +1404,7 @@
       :initial-value="editingVariantDraft"
       :template-thumbnail="primaryFormThumbnail"
       :template-file-info="form.psdFileInfo"
+      :template-assets="form.templateAssets"
       @confirm="handleVariantEditorConfirm"
     />
 
@@ -1628,6 +1663,7 @@ import {
   buildOperationColumn,
   buildTimeColumn,
   commonGridOptions,
+  useSharedWindowSize,
 } from "@/common/table";
 import { formatTimestamp } from "@/common/date";
 import { useUserStore } from "@/store/modules/user";
@@ -1652,7 +1688,7 @@ import {
   View,
   MagicStick,
 } from "@element-plus/icons-vue";
-import { useWindowSize, useLocalStorage, useClipboard } from "@vueuse/core";
+import { useLocalStorage, useClipboard } from "@vueuse/core";
 import type { VxeGridProps } from "vxe-table";
 import { psdTemplateApi } from "@/api/psdTemplate";
 import { ResourceLibraryApi } from "@/api/resource-library";
@@ -1661,7 +1697,11 @@ import { getUserList } from "@/api/user";
 import ContentWrap from "@/components/ContentWrap/src/ContentWrap.vue";
 import ListPageLayout from "@/components/ListPageLayout/index.vue";
 import Pagination from "@/components/Pagination/index.vue";
-import { getPreviewImageUrl } from "@/utils/image";
+import {
+  getFastPreviewImageUrl,
+  getPreviewImageUrl,
+  isImageProcessableUrl,
+} from "@/utils/image";
 import { getPrimaryThumbnail, normalizeThumbnailList } from "@/utils/thumbnail";
 import { downloadFileByElement } from "@/common/download";
 import {
@@ -1682,6 +1722,9 @@ import PsdPreviewDialog from "@/components/PsdPreview/PsdPreviewDialog.vue";
 import PsdConfigVariantEditorDialog, {
   type PsdConfigVariantDraft,
 } from "@/components/PsdTemplateConfigEditor/PsdConfigVariantEditorDialog.vue";
+import PsdTemplateAssetLibrary, {
+  type PsdTemplateAssets,
+} from "@/components/PsdTemplateConfigEditor/PsdTemplateAssetLibrary.vue";
 
 const { t } = useI18n();
 
@@ -1742,6 +1785,22 @@ const getCutoutModeLabel = (mode: string) => {
   return map[mode] || mode;
 };
 
+/** 列表缩略图走 COS 压缩（2x Retina 240x240 WebP），点击预览仍保留原图 */
+function getListThumbnailUrl(rawThumbnail: unknown): string {
+  const url = getPrimaryThumbnail(rawThumbnail);
+  if (!url) return "";
+  if (!isImageProcessableUrl(url)) return url;
+  return (
+    getFastPreviewImageUrl(url, {
+      width: 240,
+      height: 240,
+      quality: 80,
+      format: "webp",
+      sizeLimit: "120k!",
+    }) || url
+  );
+}
+
 // 查询条件
 const queryParams = reactive({
   currentPage: 1,
@@ -1766,7 +1825,7 @@ const printRatioToleranceOptions = computed(() => [
   { label: "±20%", value: 20 },
 ]);
 
-const { height } = useWindowSize();
+const { height } = useSharedWindowSize();
 
 const gridOptions = ref<VxeGridProps<any>>({
   ...(commonGridOptions as VxeGridProps<any>),
@@ -1848,7 +1907,7 @@ const formRef = ref();
 const dialogTitle = ref("");
 const dialogVisible = ref(false);
 const isEdit = ref(true);
-const activeJsonTab = ref<"variants" | "config" | "fileInfo">("variants");
+const activeJsonTab = ref<"variants" | "assets" | "config" | "fileInfo">("variants");
 const variantSearchQuery = ref("");
 
 const { copy } = useClipboard();
@@ -1889,6 +1948,8 @@ async function copySourceFileUrl(url?: string | null) {
   }
 }
 const submitLoading = ref(false);
+const detailLoading = ref(false);
+let editDetailReqSeq = 0;
 type PsdTemplateUserTransferAction = "share" | "copy" | "move";
 type PsdTemplateUserTransferUserOption = {
   id: string;
@@ -2301,6 +2362,8 @@ async function handleDelete(row?) {
 }
 
 function handleAdd() {
+  editDetailReqSeq += 1;
+  detailLoading.value = false;
   isEdit.value = false;
   activeJsonTab.value = "config";
   dialogVisible.value = true;
@@ -2320,6 +2383,7 @@ function handleAdd() {
     psdTemplateConfig: createDefaultPsdTemplateConfig(),
     psdTemplateConfigText: stringifyPsdTemplateConfig(createDefaultPsdTemplateConfig()),
     configVariants: [],
+    templateAssets: { backgrounds: [], overlays: [] } as PsdTemplateAssets,
     enabled: false, // 默认不可用
     size: 0,
     suitableSizesArray: [],
@@ -2340,10 +2404,17 @@ function applyRowToForm(row: any) {
       : [];
 
   const normalizedThumbnails = normalizeThumbnailList(row.thumbnail);
+  const rawTemplateAssets = row.templateAssets && typeof row.templateAssets === "object"
+    ? {
+        backgrounds: Array.isArray(row.templateAssets.backgrounds) ? JSON.parse(JSON.stringify(row.templateAssets.backgrounds)) : [],
+        overlays: Array.isArray(row.templateAssets.overlays) ? JSON.parse(JSON.stringify(row.templateAssets.overlays)) : [],
+      }
+    : { backgrounds: [], overlays: [] };
   form.value = {
     ...row,
     thumbnail: normalizedThumbnails,
     configVariants: JSON.parse(JSON.stringify(rawVariants)),
+    templateAssets: rawTemplateAssets,
     enabled: row.enabled !== undefined ? row.enabled : false, // 确保enabled有默认值
     suitableSizesArray: Array.isArray(row.suitableSizes)
       ? row.suitableSizes
@@ -2383,16 +2454,24 @@ function applyRowToForm(row: any) {
 }
 
 async function handleEdit(row) {
+  const reqSeq = ++editDetailReqSeq;
   isEdit.value = true;
   activeJsonTab.value = "variants";
   variantSearchQuery.value = "";
+  detailLoading.value = true;
   dialogVisible.value = true;
   dialogTitle.value = row?.name || t('common.edit');
   // 先用行内数据立即打开，再拉取完整数据（列表为 lite 数据，缺 psdTemplateConfig/psdFileInfo/描述等字段）
   applyRowToForm(row);
   try {
     const detail: any = await psdTemplateApi.getPsdTemplateDetail(row.id);
-    if (detail && detail.id && dialogVisible.value && form.value.id === row.id) {
+    if (
+      reqSeq === editDetailReqSeq &&
+      detail &&
+      detail.id &&
+      dialogVisible.value &&
+      form.value.id === row.id
+    ) {
       const pendingLocalThumbs = thumbnailItems.value.filter((item) => item.isLocal);
       applyRowToForm({ ...row, ...detail });
       if (pendingLocalThumbs.length) {
@@ -2401,6 +2480,10 @@ async function handleEdit(row) {
     }
   } catch (error) {
     // 拉取失败时保持行内数据，不阻断编辑
+  } finally {
+    if (reqSeq === editDetailReqSeq) {
+      detailLoading.value = false;
+    }
   }
 }
 
@@ -2417,6 +2500,7 @@ const form = ref<any>({
   psdTemplateConfig: null,
   psdTemplateConfigText: "", // 用于表单编辑的文本字段
   configVariants: [] as any[],
+  templateAssets: { backgrounds: [], overlays: [] } as PsdTemplateAssets,
   enabled: false, // 是否可用，默认不可用
   size: 0,
   cutoutModesArray: [],
@@ -2428,6 +2512,13 @@ const variantEditorVisible = ref(false);
 const variantEditorTitle = ref("新增配置方案");
 const editingVariantIndex = ref<number>(-1);
 const editingVariantDraft = ref<PsdConfigVariantDraft | null>(null);
+
+const templateAssetsTotalCount = computed(() => {
+  const a = form.value.templateAssets;
+  const bgs = Array.isArray(a?.backgrounds) ? a.backgrounds.length : 0;
+  const ovs = Array.isArray(a?.overlays) ? a.overlays.length : 0;
+  return bgs + ovs;
+});
 
 const filteredConfigVariants = computed(() => {
   const list = Array.isArray(form.value.configVariants) ? form.value.configVariants : [];
@@ -2859,6 +2950,8 @@ const rules = {
 };
 
 const dialogClose = () => {
+  editDetailReqSeq += 1;
+  detailLoading.value = false;
   dialogVisible.value = false;
   activeJsonTab.value = "variants";
   variantSearchQuery.value = "";
@@ -2906,6 +2999,9 @@ const buildPsdTemplateSubmitSnapshot = () => {
     configVariants: Array.isArray(form.value.configVariants)
       ? JSON.parse(JSON.stringify(form.value.configVariants))
       : [],
+    templateAssets: form.value.templateAssets
+      ? JSON.parse(JSON.stringify(form.value.templateAssets))
+      : { backgrounds: [], overlays: [] },
     enabled: form.value.enabled !== undefined ? form.value.enabled : false,
     size: form.value.size,
     suitableSizes: form.value.suitableSizesArray ? form.value.suitableSizesArray.join(",") : "",
@@ -2984,6 +3080,7 @@ const runPsdTemplateSaveTask = async (
         psdFileInfo: snapshot.psdFileInfo,
         psdTemplateConfig: snapshot.psdTemplateConfig,
         configVariants: snapshot.configVariants,
+        templateAssets: snapshot.templateAssets,
         enabled: snapshot.enabled,
         size: snapshot.size,
         suitableSizes: snapshot.suitableSizes,
@@ -3003,6 +3100,7 @@ const runPsdTemplateSaveTask = async (
         psdFileInfo: snapshot.psdFileInfo,
         psdTemplateConfig: snapshot.psdTemplateConfig,
         configVariants: snapshot.configVariants,
+        templateAssets: snapshot.templateAssets,
         enabled: snapshot.enabled,
         size: snapshot.size,
         suitableSizes: snapshot.suitableSizes,

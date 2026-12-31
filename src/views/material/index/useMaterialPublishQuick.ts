@@ -16,14 +16,14 @@ export interface PublishBindingRecord {
   [key: string]: any
 }
 
-export interface ParsedPublishConfig {
-  id: string
-  name: string
-  platform: string
-  taskType?: string
+export type ImageSpecCropMode = 'any_no_crop' | 'croppable_only' | 'non_croppable_only'
+
+export interface ParsedMatchRule {
+  label?: string
   isGeneric: boolean
   ratioMode: 'fixed' | 'range' | 'unlimited'
   cutoutMode: 'any' | 'required' | 'forbidden'
+  cropMode: ImageSpecCropMode
   targetAspectRatio: number
   aspectRatioMin?: number
   aspectRatioMax?: number
@@ -33,6 +33,27 @@ export interface ParsedPublishConfig {
   maxRatio: number
   minWidth?: number
   minHeight?: number
+}
+
+export interface ParsedPublishConfig {
+  id: string
+  name: string
+  platform: string
+  taskType?: string
+  isGeneric: boolean
+  ratioMode: 'fixed' | 'range' | 'unlimited'
+  cutoutMode: 'any' | 'required' | 'forbidden'
+  cropMode: ImageSpecCropMode
+  targetAspectRatio: number
+  aspectRatioMin?: number
+  aspectRatioMax?: number
+  aspectRatioTolerance: number
+  aspectRatioLabel: string
+  minRatio: number
+  maxRatio: number
+  minWidth?: number
+  minHeight?: number
+  matchRules?: ParsedMatchRule[]
   rawConfig: any
 }
 
@@ -44,6 +65,11 @@ export interface MatchedPublishConfigItem {
   ratioMode?: 'fixed' | 'range' | 'unlimited'
   cutoutMode?: 'any' | 'required' | 'forbidden'
   cutoutPassed?: boolean
+  cropMode?: ImageSpecCropMode
+  cropPassed?: boolean
+  matchedRuleIndex?: number
+  matchedRuleLabel?: string
+  matchRuleCount?: number
   targetAspectRatio: number
   aspectRatioMin?: number
   aspectRatioMax?: number
@@ -114,28 +140,16 @@ function safeJsonParse(val: string): any {
   }
 }
 
-/** 解析单个发布配置，提取 imageSpecConfig 规则并预热计算比率区间 */
-export function parsePublishConfig(item: any): ParsedPublishConfig {
-  // 1. 全面兼容 configData 与 config，支持对象或 JSON 字符串
-  let cfgRaw: any = item?.configData !== undefined ? item.configData : item?.config
-  if (typeof cfgRaw === 'string') {
-    cfgRaw = safeJsonParse(cfgRaw) || {}
-  } else if (!cfgRaw || typeof cfgRaw !== 'object') {
-    cfgRaw = {}
-  }
-
-  // 2. 提取 imageSpecConfig（兼容嵌入在 configData 中，或直接挂在 item 上）
-  const imageSpec = cfgRaw?.imageSpecConfig || item?.imageSpecConfig || {}
-
-  // 3. 提取目标比例与比例范围
-  const rawRatio = imageSpec?.aspectRatio
+/** 解析单条匹配方案 */
+function parseSingleMatchRule(rawSpec: any, fallbackMinWidth?: number, fallbackMinHeight?: number): ParsedMatchRule {
+  const rawRatio = rawSpec?.aspectRatio
   const targetRatio =
     rawRatio !== undefined && rawRatio !== null && !isNaN(Number(rawRatio)) && Number(rawRatio) > 0
       ? Number(Number(rawRatio).toFixed(4))
       : 0
 
-  const rawMin = imageSpec?.aspectRatioMin
-  const rawMax = imageSpec?.aspectRatioMax
+  const rawMin = rawSpec?.aspectRatioMin
+  const rawMax = rawSpec?.aspectRatioMax
   const parsedMin =
     rawMin !== undefined && rawMin !== null && !isNaN(Number(rawMin)) && Number(rawMin) > 0
       ? Number(Number(rawMin).toFixed(4))
@@ -148,19 +162,17 @@ export function parsePublishConfig(item: any): ParsedPublishConfig {
   const low = hasRange ? Math.min(parsedMin, parsedMax) : 0
   const high = hasRange ? Math.max(parsedMin, parsedMax) : 0
 
-  // 比例模式：fixed | range | unlimited
   const ratioMode: 'fixed' | 'range' | 'unlimited' =
-    imageSpec?.ratioMode === 'unlimited'
+    rawSpec?.ratioMode === 'unlimited'
       ? 'unlimited'
-      : (imageSpec?.ratioMode === 'range' && hasRange) || (targetRatio <= 0 && hasRange)
+      : (rawSpec?.ratioMode === 'range' && hasRange) || (targetRatio <= 0 && hasRange)
         ? 'range'
         : targetRatio > 0
           ? 'fixed'
           : 'unlimited'
   const isGeneric = ratioMode === 'unlimited'
 
-  // 容差：fixed 默认 0.08 (±8%)，range 默认 0 (严格范围)
-  const rawTolerance = imageSpec?.aspectRatioTolerance
+  const rawTolerance = rawSpec?.aspectRatioTolerance
   const tolerance =
     rawTolerance !== undefined && rawTolerance !== null && !isNaN(Number(rawTolerance))
       ? Math.max(0, Number(rawTolerance))
@@ -168,30 +180,34 @@ export function parsePublishConfig(item: any): ParsedPublishConfig {
         ? 0
         : 0.08
 
-  // 最小分辨率 (兼容 minResolution.minWidth 和 minWidth)
-  const minWidthRaw = imageSpec?.minResolution?.minWidth ?? imageSpec?.minWidth
-  const minHeightRaw = imageSpec?.minResolution?.minHeight ?? imageSpec?.minHeight
+  const minWidthRaw = rawSpec?.minResolution?.minWidth ?? rawSpec?.minWidth
+  const minHeightRaw = rawSpec?.minResolution?.minHeight ?? rawSpec?.minHeight
   const minWidth =
     minWidthRaw !== undefined && !isNaN(Number(minWidthRaw)) && Number(minWidthRaw) > 0
       ? Number(minWidthRaw)
-      : undefined
+      : fallbackMinWidth
   const minHeight =
     minHeightRaw !== undefined && !isNaN(Number(minHeightRaw)) && Number(minHeightRaw) > 0
       ? Number(minHeightRaw)
-      : undefined
+      : fallbackMinHeight
 
-  // 友好比例标签
-  const userLabel = imageSpec?.aspectRatioLabel?.trim()
+  const userLabel = rawSpec?.aspectRatioLabel?.trim()
   const derivedLabel = targetRatio > 0 ? getFriendlyRatioLabel(targetRatio) : ''
   const aspectRatioLabel =
     userLabel ||
     (ratioMode === 'range' ? `${low}~${high}` : derivedLabel || (targetRatio > 0 ? `${targetRatio}:1` : '通用'))
 
-  // 抠图要求：any=不限，required=仅限抠图，forbidden=仅限非抠图
   const cutoutMode: 'any' | 'required' | 'forbidden' =
-    imageSpec?.cutoutMode === 'required' || imageSpec?.cutoutMode === 'forbidden'
-      ? imageSpec.cutoutMode
+    rawSpec?.cutoutMode === 'required' || rawSpec?.cutoutMode === 'forbidden'
+      ? rawSpec.cutoutMode
       : 'any'
+
+  const cropMode: ImageSpecCropMode =
+    rawSpec?.cropMode === 'any_no_crop' ||
+    rawSpec?.cropMode === 'non_croppable_only' ||
+    rawSpec?.cropMode === 'croppable_only'
+      ? rawSpec.cropMode
+      : 'croppable_only'
 
   const minRatio =
     ratioMode === 'range'
@@ -207,13 +223,11 @@ export function parsePublishConfig(item: any): ParsedPublishConfig {
         : 0
 
   return {
-    id: String(item.id),
-    name: item.name || `配置 #${item.id}`,
-    platform: item.platform || '',
-    taskType: item.taskType,
+    label: typeof rawSpec?.label === 'string' && rawSpec.label.trim() ? rawSpec.label.trim() : undefined,
     isGeneric,
     ratioMode,
     cutoutMode,
+    cropMode,
     targetAspectRatio: ratioMode === 'fixed' ? targetRatio : 0,
     aspectRatioMin: ratioMode === 'range' ? low : undefined,
     aspectRatioMax: ratioMode === 'range' ? high : undefined,
@@ -222,7 +236,59 @@ export function parsePublishConfig(item: any): ParsedPublishConfig {
     minRatio,
     maxRatio,
     minWidth,
-    minHeight,
+    minHeight
+  }
+}
+
+/** 解析单个发布配置，提取 imageSpecConfig 规则并预热计算比率区间（支持 matchRules 多套方案） */
+export function parsePublishConfig(item: any): ParsedPublishConfig {
+  let cfgRaw: any = item?.configData !== undefined ? item.configData : item?.config
+  if (typeof cfgRaw === 'string') {
+    cfgRaw = safeJsonParse(cfgRaw) || {}
+  } else if (!cfgRaw || typeof cfgRaw !== 'object') {
+    cfgRaw = {}
+  }
+
+  const imageSpec = cfgRaw?.imageSpecConfig || item?.imageSpecConfig || {}
+
+  const topMinWidthRaw = imageSpec?.minResolution?.minWidth ?? imageSpec?.minWidth
+  const topMinHeightRaw = imageSpec?.minResolution?.minHeight ?? imageSpec?.minHeight
+  const topMinWidth =
+    topMinWidthRaw !== undefined && !isNaN(Number(topMinWidthRaw)) && Number(topMinWidthRaw) > 0
+      ? Number(topMinWidthRaw)
+      : undefined
+  const topMinHeight =
+    topMinHeightRaw !== undefined && !isNaN(Number(topMinHeightRaw)) && Number(topMinHeightRaw) > 0
+      ? Number(topMinHeightRaw)
+      : undefined
+
+  const parsedTop = parseSingleMatchRule(imageSpec, topMinWidth, topMinHeight)
+  const parsedRules: ParsedMatchRule[] =
+    Array.isArray(imageSpec?.matchRules) && imageSpec.matchRules.length > 0
+      ? imageSpec.matchRules.map((r: any) => parseSingleMatchRule(r, topMinWidth, topMinHeight))
+      : []
+
+  const primary = parsedRules.length > 0 ? parsedRules[0] : parsedTop
+
+  return {
+    id: String(item.id),
+    name: item.name || `配置 #${item.id}`,
+    platform: item.platform || '',
+    taskType: item.taskType,
+    isGeneric: primary.isGeneric,
+    ratioMode: primary.ratioMode,
+    cutoutMode: primary.cutoutMode,
+    cropMode: primary.cropMode,
+    targetAspectRatio: primary.targetAspectRatio,
+    aspectRatioMin: primary.aspectRatioMin,
+    aspectRatioMax: primary.aspectRatioMax,
+    aspectRatioTolerance: primary.aspectRatioTolerance,
+    aspectRatioLabel: primary.aspectRatioLabel,
+    minRatio: primary.minRatio,
+    maxRatio: primary.maxRatio,
+    minWidth: primary.minWidth,
+    minHeight: primary.minHeight,
+    matchRules: parsedRules.length > 0 ? parsedRules : undefined,
     rawConfig: item
   }
 }
@@ -326,17 +392,209 @@ export function extractDimensions(row: any): { width: number; height: number; ta
  * 查出所有启用的发布配置（包含匹配的和不匹配的），
  * 从最匹配的向下排序，同时标明匹配状态与不匹配原因。
  */
+const RULE_STATUS_WEIGHT: Record<string, number> = {
+  perfect: 4,
+  qualified: 3,
+  generic: 2,
+  warning: 1,
+  mismatch: 0
+}
+
+function evaluateSingleRuleForConfig(
+  cfg: ParsedPublishConfig,
+  rule: ParsedMatchRule,
+  ruleIndex: number,
+  width: number,
+  height: number,
+  targetRatio: number,
+  isCutout: boolean | undefined,
+  effectiveCanCrop: boolean
+): MatchedPublishConfigItem {
+  const cutoutPassed =
+    rule.cutoutMode === 'required'
+      ? isCutout === true
+      : rule.cutoutMode === 'forbidden'
+        ? isCutout === false
+        : true
+  const cutoutMismatchReason = !cutoutPassed
+    ? rule.cutoutMode === 'required'
+      ? '需要抠图素材'
+      : '需要非抠图素材'
+    : ''
+
+  let cropPassed = true
+  let cropMismatchReason = ''
+  if (rule.cropMode === 'croppable_only') {
+    cropPassed = effectiveCanCrop
+    if (!cropPassed) cropMismatchReason = '需要可裁剪素材'
+  } else if (rule.cropMode === 'non_croppable_only') {
+    cropPassed = !effectiveCanCrop
+    if (!cropPassed) cropMismatchReason = '仅限不可裁剪素材'
+  }
+
+  if (rule.isGeneric) {
+    const widthPassed = rule.minWidth !== undefined && width > 0 ? width >= rule.minWidth : true
+    const heightPassed = rule.minHeight !== undefined && height > 0 ? height >= rule.minHeight : true
+    const resolutionPassed = widthPassed && heightPassed
+
+    let matchStatus: 'perfect' | 'qualified' | 'warning' | 'generic' | 'mismatch' = 'generic'
+    let isMatched = true
+    let mismatchReason = ''
+    let score = 75
+
+    if (!cutoutPassed || !cropPassed) {
+      matchStatus = 'mismatch'
+      isMatched = false
+      mismatchReason = [cutoutMismatchReason, cropMismatchReason].filter(Boolean).join(' · ')
+      score = 35
+    } else if (!resolutionPassed) {
+      matchStatus = 'warning'
+      isMatched = true
+      mismatchReason = `尺寸偏小 (最小 ${rule.minWidth || 0}×${rule.minHeight || 0})`
+      score = 50
+    } else if (rule.cutoutMode !== 'any' || rule.cropMode !== 'any_no_crop') {
+      score = 80
+    }
+
+    return {
+      id: cfg.id,
+      name: cfg.name,
+      platform: cfg.platform,
+      taskType: cfg.taskType,
+      ratioMode: rule.ratioMode,
+      cutoutMode: rule.cutoutMode,
+      cutoutPassed,
+      cropMode: rule.cropMode,
+      cropPassed,
+      matchedRuleIndex: ruleIndex,
+      matchedRuleLabel: rule.label,
+      targetAspectRatio: 0,
+      tolerance: 0,
+      aspectRatioLabel: rule.aspectRatioLabel || '尺寸不限',
+      minWidth: rule.minWidth,
+      minHeight: rule.minHeight,
+      ratioDiff: 0,
+      score,
+      matchStatus,
+      isMatched,
+      mismatchReason,
+      isPublished: false,
+      rawConfig: cfg.rawConfig
+    }
+  }
+
+  let ratioDiff = 1
+  let ratioPassed = false
+
+  if (rule.ratioMode === 'range' && rule.aspectRatioMin && rule.aspectRatioMax) {
+    if (targetRatio > 0) {
+      const coreMin = rule.aspectRatioMin
+      const coreMax = rule.aspectRatioMax
+      if (targetRatio >= coreMin - 0.0001 && targetRatio <= coreMax + 0.0001) {
+        ratioDiff = 0
+        ratioPassed = true
+      } else if (targetRatio < coreMin) {
+        ratioDiff = (coreMin - targetRatio) / coreMin
+        ratioPassed = targetRatio >= coreMin * (1 - rule.aspectRatioTolerance - 0.0001)
+      } else {
+        ratioDiff = (targetRatio - coreMax) / coreMax
+        ratioPassed = targetRatio <= coreMax * (1 + rule.aspectRatioTolerance + 0.0001)
+      }
+    }
+  } else if (targetRatio > 0 && rule.targetAspectRatio > 0) {
+    const minR = Math.min(targetRatio, rule.targetAspectRatio)
+    const maxR = Math.max(targetRatio, rule.targetAspectRatio)
+    ratioDiff = maxR > 0 ? (maxR - minR) / maxR : 1
+
+    const minAllowed = rule.targetAspectRatio * (1 - rule.aspectRatioTolerance - 0.0001)
+    const maxAllowed = rule.targetAspectRatio * (1 + rule.aspectRatioTolerance + 0.0001)
+    ratioPassed = targetRatio >= minAllowed && targetRatio <= maxAllowed
+  }
+
+  const widthPassed = rule.minWidth !== undefined && width > 0 ? width >= rule.minWidth : true
+  const heightPassed = rule.minHeight !== undefined && height > 0 ? height >= rule.minHeight : true
+  const resolutionPassed = widthPassed && heightPassed
+
+  let matchStatus: 'perfect' | 'qualified' | 'warning' | 'generic' | 'mismatch' = 'qualified'
+  let isMatched = false
+  let mismatchReason = ''
+
+  if (!cutoutPassed || !cropPassed) {
+    matchStatus = 'mismatch'
+    isMatched = false
+    const reasons = [cutoutMismatchReason, cropMismatchReason].filter(Boolean)
+    if (!ratioPassed) {
+      reasons.push(`比例不符 (偏差 ${Math.round(ratioDiff * 100)}%)`)
+    }
+    mismatchReason = reasons.join(' · ')
+  } else if (!ratioPassed) {
+    matchStatus = 'mismatch'
+    isMatched = false
+    const diffPct = Math.round(ratioDiff * 100)
+    mismatchReason = `比例不符 (偏差 ${diffPct}% · 需 ${rule.aspectRatioLabel})`
+  } else if (!resolutionPassed) {
+    matchStatus = 'warning'
+    isMatched = true
+    mismatchReason = `尺寸偏小 (最小 ${rule.minWidth || 0}×${rule.minHeight || 0})`
+  } else if (rule.ratioMode === 'range' ? ratioDiff === 0 : ratioDiff <= 0.02) {
+    matchStatus = 'perfect'
+    isMatched = true
+  } else {
+    matchStatus = 'qualified'
+    isMatched = true
+  }
+
+  let score = 0
+  if (isMatched) {
+    score = Math.max(50, Math.round((1 - ratioDiff) * 100))
+    if (!resolutionPassed) score = Math.max(40, score - 20)
+  } else {
+    score = Math.max(0, Math.round((1 - ratioDiff) * (cutoutPassed && cropPassed ? 49 : 30)))
+  }
+
+  return {
+    id: cfg.id,
+    name: cfg.name,
+    platform: cfg.platform,
+    taskType: cfg.taskType,
+    ratioMode: rule.ratioMode,
+    cutoutMode: rule.cutoutMode,
+    cutoutPassed,
+    cropMode: rule.cropMode,
+    cropPassed,
+    matchedRuleIndex: ruleIndex,
+    matchedRuleLabel: rule.label,
+    targetAspectRatio: rule.targetAspectRatio,
+    aspectRatioMin: rule.aspectRatioMin,
+    aspectRatioMax: rule.aspectRatioMax,
+    tolerance: rule.aspectRatioTolerance,
+    aspectRatioLabel: rule.aspectRatioLabel,
+    minWidth: rule.minWidth,
+    minHeight: rule.minHeight,
+    ratioDiff,
+    score,
+    matchStatus,
+    isMatched,
+    mismatchReason,
+    isPublished: false,
+    rawConfig: cfg.rawConfig
+  }
+}
+
 export function findMatchingConfigsSync(
   width: number,
   height: number,
   targetRatio: number,
   configs: ParsedPublishConfig[] = parsedConfigsCache || [],
-  isCutout?: boolean
+  isCutout?: boolean,
+  canCrop?: boolean
 ): MatchedPublishConfigItem[] {
   if (!configs.length) return []
 
+  const effectiveCanCrop = canCrop === false ? false : true
   const cutoutKey = isCutout === undefined ? 'u' : isCutout ? '1' : '0'
-  const memoKey = `${Math.round(targetRatio * 1000)}_${width}_${height}_${cutoutKey}_${configs.length}`
+  const canCropKey = effectiveCanCrop ? '1' : '0'
+  const memoKey = `${Math.round(targetRatio * 1000)}_${width}_${height}_${cutoutKey}_${canCropKey}_${configs.length}`
   const cachedResult = dimensionMatchMemo.get(memoKey)
   if (cachedResult) {
     return cachedResult
@@ -346,195 +604,47 @@ export function findMatchingConfigsSync(
 
   for (let i = 0; i < configs.length; i++) {
     const cfg = configs[i]
+    const rules = cfg.matchRules && cfg.matchRules.length > 0 ? cfg.matchRules : [cfg]
 
-    // 0. 抠图要求校验
-    const cutoutPassed =
-      cfg.cutoutMode === 'required'
-        ? isCutout === true
-        : cfg.cutoutMode === 'forbidden'
-          ? isCutout === false
-          : true
-    const cutoutMismatchReason =
-      !cutoutPassed
-        ? cfg.cutoutMode === 'required'
-          ? '需要抠图素材'
-          : '需要非抠图素材'
-        : ''
-
-    // 1. 通用不限制尺寸比例的配置（仍需校验抠图与最小分辨率）
-    if (cfg.isGeneric) {
-      const widthPassed = cfg.minWidth !== undefined && width > 0 ? width >= cfg.minWidth : true
-      const heightPassed = cfg.minHeight !== undefined && height > 0 ? height >= cfg.minHeight : true
-      const resolutionPassed = widthPassed && heightPassed
-
-      let matchStatus: 'perfect' | 'qualified' | 'warning' | 'generic' | 'mismatch' = 'generic'
-      let isMatched = true
-      let mismatchReason = ''
-      let score = 75
-
-      if (!cutoutPassed) {
-        matchStatus = 'mismatch'
-        isMatched = false
-        mismatchReason = cutoutMismatchReason
-        score = 35
-      } else if (!resolutionPassed) {
-        matchStatus = 'warning'
-        isMatched = true
-        mismatchReason = `尺寸偏小 (最小 ${cfg.minWidth || 0}×${cfg.minHeight || 0})`
-        score = 50
-      } else if (cfg.cutoutMode !== 'any') {
-        score = 80
-      }
-
-      list.push({
-        id: cfg.id,
-        name: cfg.name,
-        platform: cfg.platform,
-        taskType: cfg.taskType,
-        ratioMode: cfg.ratioMode,
-        cutoutMode: cfg.cutoutMode,
-        cutoutPassed,
-        targetAspectRatio: 0,
-        tolerance: 0,
-        aspectRatioLabel: cfg.aspectRatioLabel || '尺寸不限',
-        minWidth: cfg.minWidth,
-        minHeight: cfg.minHeight,
-        ratioDiff: 0,
-        score,
-        matchStatus,
-        isMatched,
-        mismatchReason,
-        isPublished: false,
-        rawConfig: cfg.rawConfig
-      })
+    if (rules.length === 1) {
+      const single = evaluateSingleRuleForConfig(cfg, rules[0], 0, width, height, targetRatio, isCutout, effectiveCanCrop)
+      list.push(single)
       continue
     }
 
-    // 2. 比例校验与相对偏差计算（支持固定比例和比例范围+容差）
-    let ratioDiff = 1
-    let ratioPassed = false
+    const results = rules.map((rule, rIdx) =>
+      evaluateSingleRuleForConfig(cfg, rule, rIdx, width, height, targetRatio, isCutout, effectiveCanCrop)
+    )
 
-    if (cfg.ratioMode === 'range' && cfg.aspectRatioMin && cfg.aspectRatioMax) {
-      if (targetRatio > 0) {
-        const coreMin = cfg.aspectRatioMin
-        const coreMax = cfg.aspectRatioMax
-        if (targetRatio >= coreMin - 0.0001 && targetRatio <= coreMax + 0.0001) {
-          ratioDiff = 0
-          ratioPassed = true
-        } else if (targetRatio < coreMin) {
-          ratioDiff = (coreMin - targetRatio) / coreMin
-          ratioPassed = targetRatio >= coreMin * (1 - cfg.aspectRatioTolerance - 0.0001)
-        } else {
-          ratioDiff = (targetRatio - coreMax) / coreMax
-          ratioPassed = targetRatio <= coreMax * (1 + cfg.aspectRatioTolerance + 0.0001)
-        }
-      } else {
-        ratioPassed = false
-        ratioDiff = 1
-      }
-    } else if (targetRatio > 0 && cfg.targetAspectRatio > 0) {
-      // 对称相对偏差：0 表示比例完全一致，越大表示差异越远，严格在 [0, 1) 之间
-      const minR = Math.min(targetRatio, cfg.targetAspectRatio)
-      const maxR = Math.max(targetRatio, cfg.targetAspectRatio)
-      ratioDiff = maxR > 0 ? (maxR - minR) / maxR : 1
+    results.sort((a, b) => {
+      if (a.isMatched !== b.isMatched) return a.isMatched ? -1 : 1
+      const wa = RULE_STATUS_WEIGHT[a.matchStatus] || 0
+      const wb = RULE_STATUS_WEIGHT[b.matchStatus] || 0
+      if (wb !== wa) return wb - wa
+      if (b.score !== a.score) return b.score - a.score
+      return a.ratioDiff - b.ratioDiff
+    })
 
-      // 容差判断：小于等于配置指定的容差（默认 0.08 即 ±8%）
-      const minAllowed = cfg.targetAspectRatio * (1 - cfg.aspectRatioTolerance - 0.0001)
-      const maxAllowed = cfg.targetAspectRatio * (1 + cfg.aspectRatioTolerance + 0.0001)
-      ratioPassed = targetRatio >= minAllowed && targetRatio <= maxAllowed
-    } else {
-      ratioPassed = false
-      ratioDiff = 1
-    }
-
-    // 3. 最小分辨率校验
-    const widthPassed = cfg.minWidth !== undefined && width > 0 ? width >= cfg.minWidth : true
-    const heightPassed = cfg.minHeight !== undefined && height > 0 ? height >= cfg.minHeight : true
-    const resolutionPassed = widthPassed && heightPassed
-
-    let matchStatus: 'perfect' | 'qualified' | 'warning' | 'generic' | 'mismatch' = 'qualified'
-    let isMatched = false
-    let mismatchReason = ''
-
-    if (!cutoutPassed) {
-      matchStatus = 'mismatch'
-      isMatched = false
-      mismatchReason = !ratioPassed
-        ? `${cutoutMismatchReason} · 比例不符 (偏差 ${Math.round(ratioDiff * 100)}%)`
-        : cutoutMismatchReason
-    } else if (!ratioPassed) {
-      matchStatus = 'mismatch'
-      isMatched = false
-      const diffPct = Math.round(ratioDiff * 100)
-      mismatchReason = `比例不符 (偏差 ${diffPct}% · 需 ${cfg.aspectRatioLabel})`
-    } else if (!resolutionPassed) {
-      matchStatus = 'warning'
-      isMatched = true
-      mismatchReason = `尺寸偏小 (最小 ${cfg.minWidth || 0}×${cfg.minHeight || 0})`
-    } else if (cfg.ratioMode === 'range' ? ratioDiff === 0 : ratioDiff <= 0.02) {
-      matchStatus = 'perfect'
-      isMatched = true
-    } else {
-      matchStatus = 'qualified'
-      isMatched = true
-    }
-
-    let score = 0
-    if (isMatched) {
-      score = Math.max(50, Math.round((1 - ratioDiff) * 100))
-      if (!resolutionPassed) score = Math.max(40, score - 20)
-    } else {
-      // 不匹配项的分数按接近度降序排列 (0 ~ 49 分)
-      score = Math.max(0, Math.round((1 - ratioDiff) * (cutoutPassed ? 49 : 30)))
-    }
-
+    const best = results[0]
     list.push({
-      id: cfg.id,
-      name: cfg.name,
-      platform: cfg.platform,
-      taskType: cfg.taskType,
-      ratioMode: cfg.ratioMode,
-      cutoutMode: cfg.cutoutMode,
-      cutoutPassed,
-      targetAspectRatio: cfg.targetAspectRatio,
-      aspectRatioMin: cfg.aspectRatioMin,
-      aspectRatioMax: cfg.aspectRatioMax,
-      tolerance: cfg.aspectRatioTolerance,
-      aspectRatioLabel: cfg.aspectRatioLabel,
-      minWidth: cfg.minWidth,
-      minHeight: cfg.minHeight,
-      ratioDiff,
-      score,
-      matchStatus,
-      isMatched,
-      mismatchReason,
-      isPublished: false,
-      rawConfig: cfg.rawConfig
+      ...best,
+      matchRuleCount: rules.length,
+      mismatchReason: best.isMatched
+        ? best.mismatchReason
+        : `未命中 ${rules.length} 套方案 (${best.mismatchReason || '条件不符'})`
     })
   }
 
-  // ⚡ 核心排序：从最匹配到近似匹配从上到下排序
   list.sort((a, b) => {
-    // 1. 匹配的排在不匹配的前面
     if (a.isMatched !== b.isMatched) {
       return a.isMatched ? -1 : 1
     }
-
-    // 2. 匹配项内部：按状态权重和契合度排序
     if (a.isMatched && b.isMatched) {
-      const statusWeight: Record<string, number> = {
-        perfect: 4,
-        qualified: 3,
-        generic: 2,
-        warning: 1
-      }
-      const wA = statusWeight[a.matchStatus] || 0
-      const wB = statusWeight[b.matchStatus] || 0
+      const wA = RULE_STATUS_WEIGHT[a.matchStatus] || 0
+      const wB = RULE_STATUS_WEIGHT[b.matchStatus] || 0
       if (wB !== wA) return wB - wA
       return b.score - a.score
     }
-
-    // 3. 不匹配项内部：严格按与当前图片比例的近似度从高到低从上到下排序
     if (b.score !== a.score) {
       return b.score - a.score
     }
@@ -612,8 +722,13 @@ export async function evaluatePublishConfigsForSticker(row: any, useFastSyncOnly
       ? undefined
       : row.isCutout === true || row.isCutout === 1 || String(row.isCutout) === 'true' || String(row.isCutout) === '1'
 
+  const canCrop =
+    row?.canCrop === false || row?.canCrop === 0 || String(row?.canCrop) === 'false' || String(row?.canCrop) === '0'
+      ? false
+      : true
+
   // 执行全量匹配与降序排序
-  const evaluatedConfigs = findMatchingConfigsSync(width, height, targetRatio, allConfigs, isCutout)
+  const evaluatedConfigs = findMatchingConfigsSync(width, height, targetRatio, allConfigs, isCutout, canCrop)
 
   const boundMap = new Map<string, PublishBindingRecord>()
   bindings.forEach((b) => {

@@ -106,10 +106,10 @@
 
           <template #imagesSlot="{ row }">
             <div class="table-image-group" v-if="row.images?.length">
-              <el-image
+              <el-image lazy
                 v-for="(img, idx) in row.images.slice(0, 3)"
                 :key="`${img}-${idx}`"
-                :src="img"
+                :src="getFastPreviewImageUrl(img, { width: 160 }) || (img)"
                 fit="cover"
                 class="table-thumb table-thumb--sm"
                 :preview-src-list="row.images"
@@ -175,6 +175,7 @@
 </template>
 
 <script setup lang="ts">
+import { getFastPreviewImageUrl } from "@/utils/image";
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { Plus, Refresh, Search, TopRight } from '@element-plus/icons-vue'

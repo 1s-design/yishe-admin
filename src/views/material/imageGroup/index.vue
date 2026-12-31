@@ -13,7 +13,7 @@
             @submit.prevent="handleSearch"
           >
             <el-row :gutter="12" class="list-page-search-form__row">
-              <el-col class="list-page-search-form__col--narrow" :xs="24" :sm="12" :md="8" :lg="6">
+              <el-col class="list-page-search-form__col--xs" :xs="24" :sm="12" :md="8" :lg="6">
                 <el-form-item label="按 ID 搜索">
                   <el-input
                     v-model="queryParams.id"
@@ -189,9 +189,9 @@
                       :title="getMemberTitle(sticker, index, row.stickers.length)"
                     >
                       <span class="image-group-member__order">#{{ index + 1 }}</span>
-                      <el-image
+                      <el-image lazy
                         v-if="sticker.url"
-                        :src="sticker.url"
+                        :src="getFastPreviewImageUrl(sticker.url, { width: 160 }) || (sticker.url)"
                         fit="contain"
                         class="image-group-member__image"
                         :preview-src-list="getPreviewUrls(row)"
@@ -236,7 +236,7 @@
               </template>
 
               <template #actionSlot="{ row }">
-                <el-dropdown
+                <el-dropdown :persistent="false"
                   trigger="click"
                   placement="bottom-end"
                   @command="(command) => handleRowCommand(command, row)"
@@ -311,7 +311,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, reactive, ref } from "vue";
+import { getFastPreviewImageUrl } from "@/utils/image";
+import { computed, nextTick, onMounted, reactive, ref, shallowRef } from "vue";
 import {
   ArrowDown,
   CloseBold,
@@ -330,11 +331,11 @@ import { ElMessage, ElMessageBox } from "element-plus";
 import type { VxeGridInstance, VxeGridProps } from "vxe-table";
 import VueDraggable from "vuedraggable";
 import { imageGroupApi, type ImageGroupItem, type ImageGroupSticker } from "@/api/imageGroup";
-import { buildOperationColumn, commonGridOptions } from "@/common/table";
+import { buildOperationColumn, commonGridOptions, useSharedWindowSize } from "@/common/table";
 import FolderTree from "@/components/material/FolderTree.vue";
 import ListPageLayout from "@/components/ListPageLayout/index.vue";
 import { FOLDER_FILTER } from "@/constants/folder";
-import { useLocalStorage, useWindowSize } from "@vueuse/core";
+import { useLocalStorage } from "@vueuse/core";
 import { useFolderRowDrag } from "@/hooks/useFolderRowDrag";
 import TableRowDragHandle from "@/components/TableRowDragHandle/index.vue";
 import { useI18n } from "@/hooks/web/useI18n";
@@ -350,13 +351,13 @@ const emit = defineEmits<{
 
 const IMAGE_GROUP_FOLDER_CATEGORY = "imagegroup";
 
-const { height } = useWindowSize();
+const { height } = useSharedWindowSize();
 const maxHeight = computed(() => Math.max(height.value - 280, 360));
 
 const gridRef = ref<VxeGridInstance<ImageGroupItem>>();
 const loading = ref(false);
 const saving = ref(false);
-const dataSource = ref<ImageGroupItem[]>([]);
+const dataSource = shallowRef<ImageGroupItem[]>([]);
 const total = ref(0);
 const selectedIds = ref<string[]>([]);
 const memberSortSavingIds = ref<Set<string>>(new Set());

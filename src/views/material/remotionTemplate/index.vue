@@ -24,6 +24,27 @@
                   />
                 </el-form-item>
               </el-col>
+              <el-col
+                :xs="24"
+                :sm="12"
+                :md="6"
+                :lg="4"
+                :xl="4"
+              >
+                <el-form-item label="资产类型">
+                  <el-select
+                    v-model="queryParams.assetRole"
+                    size="small"
+                    placeholder="全部类型"
+                    clearable
+                    @change="load(1)"
+                  >
+                    <el-option label="整片模板" value="template" />
+                    <el-option label="可拼装积木" value="block" />
+                    <el-option label="音效素材" value="sfx" />
+                  </el-select>
+                </el-form-item>
+              </el-col>
             </el-row>
             <div class="list-page-search-form__actions">
               <el-button size="small" type="primary" :icon="Search" :loading="loading" @click="load(1)">
@@ -50,6 +71,12 @@
               >
                 <template #nameSlot="{ row }">
                   <div class="flex items-center gap-1.5">
+                    <el-tag
+                      size="small"
+                      :type="row.assetRole === 'block' ? 'success' : row.assetRole === 'sfx' ? 'warning' : 'info'"
+                    >
+                      {{ row.assetRole === 'block' ? '积木' : row.assetRole === 'sfx' ? '音效' : '模板' }}
+                    </el-tag>
                     <span class="font-medium text-[var(--el-text-color-primary)]">{{ row.name }}</span>
                   </div>
                 </template>
@@ -67,7 +94,7 @@
 
                 <template #operationSlot="{ row }">
                   <div class="flex items-center">
-                    <el-dropdown
+                    <el-dropdown :persistent="false"
                       class="operation-dropdown"
                       placement="bottom-end"
                       @command="(command: string) => handleOperation(command, row)"
@@ -269,7 +296,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref, shallowRef } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { ArrowDown, Plus, Search, Upload } from '@element-plus/icons-vue';
 import ContentWrap from '@/components/ContentWrap/src/ContentWrap.vue';
@@ -290,7 +317,7 @@ import {
 } from '@/api/remotion-template';
 
 const loading = ref(false);
-const list = ref<RemotionTemplateItem[]>([]);
+const list = shallowRef<RemotionTemplateItem[]>([]);
 const total = ref(0);
 const page = ref(1);
 const pageSize = ref(20);
@@ -301,6 +328,7 @@ const tableMaxHeight = useTableMaxHeight(240, 360);
 
 const queryParams = reactive({
   keyword: '',
+  assetRole: '',
 });
 
 const gridOptions = computed(() => ({
@@ -331,6 +359,7 @@ async function load(p = 1) {
       currentPage: p,
       pageSize: pageSize.value,
       keyword: queryParams.keyword || undefined,
+      assetRole: queryParams.assetRole || undefined,
     });
     const result: any = data;
     list.value = Array.isArray(result) ? result : result?.list || [];

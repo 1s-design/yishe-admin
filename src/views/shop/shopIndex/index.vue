@@ -5,7 +5,7 @@
         <div class="list-page-filter list-page-filter--flat">
           <el-form :model="queryParams" label-position="top" class="list-page-search-form">
             <el-row :gutter="12" class="list-page-search-form__row">
-              <el-col class="list-page-search-form__col--base" :xs="24" :sm="12" :md="8" :lg="5" :xl="4">
+              <el-col class="list-page-search-form__col--narrow" :xs="24" :sm="12" :md="8" :lg="5" :xl="4">
                 <el-form-item :label="t('shop.platform')">
                   <el-select v-model="queryParams.platformId" @change="getList" clearable>
                     <el-option v-for="item in platformList" :key="item.id" :label="item.platformName" :value="item.id" />
@@ -57,7 +57,7 @@
               >
                 <template #operationDefaultSlot="{ row }">
                   <div class="flex justify-start">
-                    <el-dropdown class="operation-dropdown" placement="bottom-end">
+                    <el-dropdown :persistent="false" class="operation-dropdown" placement="bottom-end">
                       <el-button type="primary" link size="small" class="operation-trigger-button">{{ t('common.operation') }}</el-button>
                       <template #dropdown>
                         <el-dropdown-menu class="operation-menu-compact">
@@ -140,8 +140,8 @@
 </template>
 
 <script setup lang="tsx">
-import { ref, reactive, computed, onMounted, onUnmounted, watchEffect } from "vue";
-import { buildOperationColumn, commonGridOptions } from "@/common/table";
+import { ref, reactive, computed, onMounted, onUnmounted, watchEffect, shallowRef } from "vue";
+import { buildOperationColumn, commonGridOptions, useSharedWindowSize } from "@/common/table";
 import { formatTimestamp } from "@/common/date";
 import { useUserStore } from "@/store/modules/user";
 import { sortTypeOptions,defaultSortingValue} from "@/common/sort";
@@ -149,7 +149,6 @@ import { ElMessage, ElMessageBox } from "element-plus";
 import { ShopApi } from "@/api/shop/shopIndex"; // 实际接口导入
 import { ShopPlatformApi } from "@/api/shop/platform";
 import { Search, Plus, Delete } from "@element-plus/icons-vue";
-import { useWindowSize } from "@vueuse/core";
 import { ShopPlatformEnum } from '@/common/shop'
 import ContentWrap from "@/components/ContentWrap/src/ContentWrap.vue";
 import ListPageLayout from "@/components/ListPageLayout/index.vue";
@@ -168,7 +167,7 @@ const queryParams = reactive({
 
 const userStore = useUserStore();
 
-const { height } = useWindowSize();
+const { height } = useSharedWindowSize();
 
 const gridOptions = ref({
   ...commonGridOptions,
@@ -186,7 +185,7 @@ watchEffect(() => {
   gridOptions.value.maxHeight = Math.max(height.value - 280, 360);
 });
 
-const dataSource = ref([]);
+const dataSource = shallowRef([]);
 const loading = ref(false);
 const open = ref(false);
 const title = ref("");

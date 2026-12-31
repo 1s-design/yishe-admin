@@ -46,7 +46,7 @@
                 :loading="loading"
               >
                 <template #operationDefaultSlot="{ row }">
-                  <el-dropdown
+                  <el-dropdown :persistent="false"
                     class="operation-dropdown"
                     placement="bottom-end"
                     @command="(command) => handleOperationCommand(command, row)"
@@ -176,9 +176,8 @@
 </template>
 
 <script setup lang="tsx">
-import { ref, reactive, watchEffect } from "vue";
-import { buildOperationColumn, buildTimeColumn, commonGridOptions } from "@/common/table";
-import { useWindowSize } from "@vueuse/core";
+import { ref, reactive, watchEffect, shallowRef } from "vue";
+import { buildOperationColumn, buildTimeColumn, commonGridOptions, useSharedWindowSize } from "@/common/table";
 import { useI18n } from "@/hooks/web/useI18n";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { Search, Refresh, Plus, ArrowDown } from "@element-plus/icons-vue";
@@ -200,7 +199,7 @@ const queryParams = reactive({
   keyword: "",
 });
 
-const { height } = useWindowSize();
+const { height } = useSharedWindowSize();
 
 const gridOptions = ref({
   ...commonGridOptions,
@@ -233,7 +232,7 @@ watchEffect(() => {
   gridOptions.value.maxHeight = Math.max(height.value - 280, 360);
 });
 
-const dataSource = ref([]);
+const dataSource = shallowRef([]);
 const loading = ref(false);
 const total = ref(0);
 const submitLoading = ref(false);

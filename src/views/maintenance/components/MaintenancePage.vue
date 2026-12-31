@@ -64,20 +64,6 @@ defineProps({
     background: var(--el-border-color);
   }
 
-  :deep(.mnt-badge) {
-    display: inline-flex;
-    align-items: center;
-    height: 18px;
-    padding: 0 6px;
-    font-size: 11px;
-    font-weight: 500;
-    line-height: 1;
-    color: var(--el-color-info);
-    white-space: nowrap;
-    background: color-mix(in srgb, var(--el-color-info) 10%, transparent);
-    border-radius: 4px;
-  }
-
   :deep(.mnt-grid) {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));

@@ -39,6 +39,7 @@ export const ROUTE_MENU_KEY_MAP: Record<string, string> = {
   CrawlerMaterial: "resource.crawler-material",
   Material: "resource.material",
   CustomSticker: "resource.custom-sticker",
+  VideoMaterial: "resource.video-material",
   FileResource: FILE_RESOURCE_MENU_KEY,
   CollectFile: "resource.collect-file",
   Asset3d: "resource.asset-3d",

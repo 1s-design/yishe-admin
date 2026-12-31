@@ -113,7 +113,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from "vue";
+import { onActivated, onDeactivated, onMounted, onUnmounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { getDashboardStatsApi, type DashboardStats } from "@/api/dashboard";
 
@@ -138,6 +138,7 @@ const stats = ref<DashboardStats>({
 });
 
 let refreshTimer: ReturnType<typeof setInterval> | null = null;
+let visibilityBound = false;
 
 const loadStats = async () => {
   loading.value = true;
@@ -156,21 +157,45 @@ const onVisibilityChange = () => {
   }
 };
 
-onMounted(() => {
-  loadStats();
-  refreshTimer = setInterval(() => {
-    if (typeof document !== "undefined" && document.hidden) return;
-    loadStats();
-  }, 10_000);
-  document.addEventListener("visibilitychange", onVisibilityChange);
-});
+const startPolling = () => {
+  if (!refreshTimer) {
+    refreshTimer = setInterval(() => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      loadStats();
+    }, 10_000);
+  }
+  if (!visibilityBound) {
+    visibilityBound = true;
+    document.addEventListener("visibilitychange", onVisibilityChange);
+  }
+};
 
-onUnmounted(() => {
+const stopPolling = () => {
   if (refreshTimer) {
     clearInterval(refreshTimer);
     refreshTimer = null;
   }
-  document.removeEventListener("visibilitychange", onVisibilityChange);
+  if (visibilityBound) {
+    visibilityBound = false;
+    document.removeEventListener("visibilitychange", onVisibilityChange);
+  }
+};
+
+onMounted(() => {
+  loadStats();
+  startPolling();
+});
+
+onActivated(() => {
+  startPolling();
+});
+
+onDeactivated(() => {
+  stopPolling();
+});
+
+onUnmounted(() => {
+  stopPolling();
 });
 </script>
 

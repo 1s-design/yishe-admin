@@ -762,6 +762,33 @@ const remainingRouter: AppRouteRecordRaw[] = [
         },
       },
       {
+        path: "image-processing-record",
+        component: () => import("@/views/material/imageProcessingRecord/index.vue"),
+        name: "ImageProcessingRecord",
+        meta: {
+          canTo: true,
+          hidden: false,
+          noTagsView: false,
+          title: "router.imageProcessing",
+          serviceStatusKey: "images",
+        },
+      },
+    ],
+  },
+  // ── 4.5 视频中心 ─────────────────────────────────────────────────────
+  {
+    path: "/video",
+    component: Layout,
+    name: "VideoCenter",
+    redirect: "/video/video-record",
+    meta: {
+      title: "router.videoCenter",
+      icon: "lucide:clapperboard",
+      order: 4.5,
+      alwaysShow: true,
+    },
+    children: [
+      {
         path: "video-record",
         component: () => import("@/views/material/videoRecord/index.vue"),
         name: "VideoRecord",
@@ -774,14 +801,14 @@ const remainingRouter: AppRouteRecordRaw[] = [
         },
       },
       {
-        path: "remotion-skill",
-        component: () => import("@/views/material/remotionSkill/index.vue"),
-        name: "RemotionSkill",
+        path: "video-material",
+        component: () => import("@/views/material/videoMaterial/index.vue"),
+        name: "VideoMaterial",
         meta: {
           canTo: true,
           hidden: false,
           noTagsView: false,
-          title: "router.remotionSkill",
+          title: "router.videoMaterial",
         },
       },
       {
@@ -796,15 +823,14 @@ const remainingRouter: AppRouteRecordRaw[] = [
         },
       },
       {
-        path: "image-processing-record",
-        component: () => import("@/views/material/imageProcessingRecord/index.vue"),
-        name: "ImageProcessingRecord",
+        path: "remotion-skill",
+        component: () => import("@/views/material/remotionSkill/index.vue"),
+        name: "RemotionSkill",
         meta: {
           canTo: true,
           hidden: false,
           noTagsView: false,
-          title: "router.imageProcessing",
-          serviceStatusKey: "images",
+          title: "router.remotionSkill",
         },
       },
     ],
@@ -1727,8 +1753,44 @@ const remainingRouter: AppRouteRecordRaw[] = [
     },
   },
   {
+    path: "/content/video-record",
+    redirect: "/video/video-record",
+    name: "ContentVideoRecordCompat",
+    meta: {
+      hidden: true,
+      noTagsView: true,
+    },
+  },
+  {
+    path: "/content/remotion-skill",
+    redirect: "/video/remotion-skill",
+    name: "ContentRemotionSkillCompat",
+    meta: {
+      hidden: true,
+      noTagsView: true,
+    },
+  },
+  {
+    path: "/content/remotion-template",
+    redirect: "/video/remotion-template",
+    name: "ContentRemotionTemplateCompat",
+    meta: {
+      hidden: true,
+      noTagsView: true,
+    },
+  },
+  {
+    path: "/resource/video-material",
+    redirect: "/video/video-material",
+    name: "ResourceVideoMaterialCompat",
+    meta: {
+      hidden: true,
+      noTagsView: true,
+    },
+  },
+  {
     path: "/content/automation/remotion-video-record",
-    redirect: "/content/video-record",
+    redirect: "/video/video-record",
     name: "ContentAutomationRemotionVideoRecordCompat",
     meta: {
       hidden: true,
@@ -1737,7 +1799,7 @@ const remainingRouter: AppRouteRecordRaw[] = [
   },
   {
     path: "/content/remotion-video-record",
-    redirect: "/content/video-record",
+    redirect: "/video/video-record",
     name: "ContentRemotionVideoRecordCompat",
     meta: {
       hidden: true,
@@ -1746,7 +1808,7 @@ const remainingRouter: AppRouteRecordRaw[] = [
   },
   {
     path: "/content/automation/remotion-skill",
-    redirect: "/content/remotion-skill",
+    redirect: "/video/remotion-skill",
     name: "ContentAutomationRemotionSkillCompat",
     meta: {
       hidden: true,
@@ -1755,7 +1817,7 @@ const remainingRouter: AppRouteRecordRaw[] = [
   },
   {
     path: "/material/remotion-skill",
-    redirect: "/content/remotion-skill",
+    redirect: "/video/remotion-skill",
     name: "MaterialRemotionSkillCompat",
     meta: {
       hidden: true,

@@ -43,6 +43,24 @@ export const psdTemplateApi = {
     });
   },
 
+  // 上传模板专属素材（背景图/装饰图，直传 COS 不进文件资源）
+  uploadTemplateAsset: async (
+    id: string,
+    file: File,
+    kind: "background" | "overlay",
+    name?: string,
+  ) => {
+    const formData = new FormData();
+    formData.append("file", file);
+    formData.append("kind", kind);
+    if (name) formData.append("name", name);
+    return await request.post({
+      url: `/psd-template/${id}/assets/upload`,
+      data: formData,
+      headersType: "multipart/form-data",
+    });
+  },
+
   // 删除YiShe 模板
   deleteShopTemplate: async (data) => {
     return await request.post({ url: `/psd-template/delete`, data });

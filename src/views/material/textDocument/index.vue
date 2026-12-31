@@ -17,7 +17,7 @@
                   />
                 </el-form-item>
               </el-col>
-              <el-col class="list-page-search-form__col--narrow" :xs="24" :sm="12" :md="7" :lg="4">
+              <el-col class="list-page-search-form__col--xs" :xs="24" :sm="12" :md="7" :lg="4">
                 <el-form-item label="内容类型">
                   <el-select
                     v-model="queryParams.contentType"
@@ -33,7 +33,7 @@
                   </el-select>
                 </el-form-item>
               </el-col>
-              <el-col class="list-page-search-form__col--narrow" :xs="24" :sm="12" :md="7" :lg="4">
+              <el-col class="list-page-search-form__col--xs" :xs="24" :sm="12" :md="7" :lg="4">
                 <el-form-item label="状态">
                   <el-select
                     v-model="queryParams.status"
@@ -120,7 +120,7 @@
                 </template>
                 <template #operationDefaultSlot="{ row }">
                   <div class="flex justify-start">
-                    <el-dropdown class="operation-dropdown" placement="bottom-end">
+                    <el-dropdown :persistent="false" class="operation-dropdown" placement="bottom-end">
                       <el-button type="primary" link size="small" class="operation-trigger-button">
                         操作
                       </el-button>
@@ -284,12 +284,11 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watchEffect } from 'vue'
+import { computed, onMounted, reactive, ref, watchEffect, shallowRef } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { UploadFile } from 'element-plus'
 import { Delete, Plus, Search } from '@element-plus/icons-vue'
 import { marked } from 'marked'
-import { useWindowSize } from '@vueuse/core'
 import {
   createTextDocument,
   deleteTextDocument,
@@ -299,7 +298,7 @@ import {
   TextDocumentStatus,
   updateTextDocument,
 } from '@/api/textDocument'
-import { buildOperationColumn, buildTimeColumn, commonGridOptions } from '@/common/table'
+import { buildOperationColumn, buildTimeColumn, commonGridOptions, useSharedWindowSize } from '@/common/table'
 import ContentWrap from '@/components/ContentWrap/src/ContentWrap.vue'
 import ListPageLayout from '@/components/ListPageLayout/index.vue'
 import Pagination from '@/components/Pagination/index.vue'
@@ -313,7 +312,7 @@ const queryParams = reactive({
   status: '',
 })
 
-const { height } = useWindowSize()
+const { height } = useSharedWindowSize()
 const gridOptions = ref({
   ...commonGridOptions,
   maxHeight: Math.max(height.value - 280, 360),
@@ -336,7 +335,7 @@ watchEffect(() => {
   gridOptions.value.maxHeight = Math.max(height.value - 280, 360)
 })
 
-const dataSource = ref<TextDocument[]>([])
+const dataSource = shallowRef<TextDocument[]>([])
 const loading = ref(false)
 const ids = ref<string[]>([])
 const total = ref(0)

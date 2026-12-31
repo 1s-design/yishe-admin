@@ -5,7 +5,7 @@
         <div class="list-page-filter list-page-filter--flat">
           <el-form :model="filters" label-position="top" class="list-page-search-form">
             <el-row :gutter="12" class="list-page-search-form__row">
-              <el-col :xs="24" :sm="12" :md="8" :lg="8">
+              <el-col :xs="24" :sm="12" :md="8" :lg="8" class="list-page-search-form__col--wide">
                 <el-form-item :label="t('operation.taskNameOrCreator')">
                   <el-input
                     v-model="filters.keyword"
@@ -15,7 +15,7 @@
                   />
                 </el-form-item>
               </el-col>
-              <el-col :xs="24" :sm="12" :md="8" :lg="6">
+              <el-col :xs="24" :sm="12" :md="8" :lg="6" class="list-page-search-form__col--base">
                 <el-form-item :label="t('operation.taskType')">
                   <el-select v-model="filters.matchType" clearable :placeholder="t('operation.allTypes')">
                     <el-option :label="t('operation.supplyMatch')" value="supply_match" />
@@ -97,7 +97,7 @@
 
                 <template #operationSlot="{ row }">
                   <div class="flex justify-start">
-                    <el-dropdown
+                    <el-dropdown :persistent="false"
                       class="operation-dropdown"
                       placement="bottom-end"
                       :disabled="!!triggeringTaskId"
@@ -176,7 +176,6 @@
 
 <script setup lang="ts">
 import { computed, onActivated, onMounted, reactive, ref, watch, watchEffect } from "vue";
-import { useWindowSize } from "@vueuse/core";
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from "vue-router";
 import { ElMessage, ElMessageBox, ElNotification } from "element-plus";
@@ -193,7 +192,7 @@ import {
   getEcomSelectionAnalysisRunList,
   type EcomSelectionAnalysisRun,
 } from "@/api/operation/ecomSelectionAnalysis";
-import { buildOperationColumn, buildTimeColumn, commonGridOptions } from "@/common/table";
+import { buildOperationColumn, buildTimeColumn, commonGridOptions, useSharedWindowSize } from "@/common/table";
 import ListPageLayout from "@/components/ListPageLayout/index.vue";
 import Pagination from "@/components/Pagination/index.vue";
 import TaskExecutionTriggerDialog from "@/components/TaskExecutionTriggerDialog.vue";
@@ -289,7 +288,7 @@ const getResultSummary = (task: EcomSelectionSupplyMatchTask) => {
   );
 };
 
-const { height } = useWindowSize();
+const { height } = useSharedWindowSize();
 
 const gridOptions = ref<VxeGridProps<EcomSelectionSupplyMatchTask>>({
   ...(commonGridOptions as VxeGridProps<EcomSelectionSupplyMatchTask>),

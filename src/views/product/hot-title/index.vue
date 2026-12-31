@@ -2,10 +2,9 @@
 import { ref, reactive, computed, watchEffect, onMounted } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { Plus, Upload, Refresh, CopyDocument, Edit, Delete } from "@element-plus/icons-vue";
-import { useWindowSize } from "@vueuse/core";
 import ContentWrap from "@/components/ContentWrap/src/ContentWrap.vue";
 import ListPageLayout from "@/components/ListPageLayout/index.vue";
-import { buildOperationColumn, commonGridOptions } from "@/common/table";
+import { buildOperationColumn, commonGridOptions, useSharedWindowSize } from "@/common/table";
 import { formatTime } from "@/utils";
 import {
   getHotTitlePageApi,
@@ -51,7 +50,7 @@ const queryParams = reactive({
   category: "",
 });
 
-const { width, height } = useWindowSize();
+const { width, height } = useSharedWindowSize();
 const isMobile = computed(() => width.value < 768);
 const gridMaxHeight = ref<number>(400);
 
@@ -789,7 +788,7 @@ onMounted(() => {
                 </template>
 
                 <template #action="{ row }">
-                  <el-dropdown class="operation-dropdown" placement="bottom-end">
+                  <el-dropdown :persistent="false" class="operation-dropdown" placement="bottom-end">
                     <el-button type="primary" link size="small" class="operation-trigger-button">
                       操作
                     </el-button>

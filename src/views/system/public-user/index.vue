@@ -5,7 +5,7 @@
         <div class="list-page-filter list-page-filter--flat">
           <el-form :model="queryParams" label-position="top" class="list-page-search-form">
             <el-row :gutter="12" class="list-page-search-form__row">
-              <el-col :xs="24" :sm="12" :md="8" :lg="5" :xl="4">
+              <el-col :xs="24" :sm="12" :md="8" :lg="5" :xl="4" class="list-page-search-form__col--narrow">
                 <el-form-item label="用户账号">
                   <el-input
                     v-model="queryParams.account"
@@ -20,7 +20,7 @@
                   />
                 </el-form-item>
               </el-col>
-              <el-col :xs="24" :sm="12" :md="8" :lg="5" :xl="4">
+              <el-col :xs="24" :sm="12" :md="8" :lg="5" :xl="4" class="list-page-search-form__col--narrow">
                 <el-form-item label="用户姓名">
                   <el-input
                     v-model="queryParams.name"
@@ -101,7 +101,7 @@
 
                 <template #operationDefaultSlot="{ row }">
                   <div class="flex justify-start">
-                    <el-dropdown
+                    <el-dropdown :persistent="false"
                       trigger="click"
                       @command="(command) => handleOperationCommand(command, row)"
                       class="operation-dropdown"
@@ -265,10 +265,9 @@
 </template>
 
 <script setup lang="tsx">
-import { ref, reactive, watchEffect } from "vue";
-import { buildOperationColumn, buildTimeColumn, commonGridOptions } from "@/common/table";
+import { ref, reactive, watchEffect, shallowRef } from "vue";
+import { buildOperationColumn, buildTimeColumn, commonGridOptions, useSharedWindowSize } from "@/common/table";
 import { formatTimestamp } from "@/common/date";
-import { useWindowSize } from "@vueuse/core";
 import { defaultSortingValue } from "@/common/sort";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { Search, Delete, Refresh, Plus, User } from "@element-plus/icons-vue";
@@ -293,7 +292,7 @@ const queryParams = reactive({
 });
 
 const userStore = useUserStore();
-const { height } = useWindowSize();
+const { height } = useSharedWindowSize();
 
 const gridRef = ref();
 
@@ -355,7 +354,7 @@ watchEffect(() => {
   gridOptions.value.maxHeight = Math.max(height.value - 280, 360);
 });
 
-const dataSource = ref([]);
+const dataSource = shallowRef([]);
 const loading = ref(false);
 const ids = ref([]);
 const total = ref(0);

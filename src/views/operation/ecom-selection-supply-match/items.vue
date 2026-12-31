@@ -11,7 +11,7 @@
 
           <el-form :model="filters" label-position="top" class="list-page-search-form">
             <el-row :gutter="12" class="list-page-search-form__row">
-              <el-col :xs="24" :sm="12" :md="8" :lg="6">
+              <el-col :xs="24" :sm="12" :md="8" :lg="6" class="list-page-search-form__col--base">
                 <el-form-item :label="t('operation.task')">
                   <el-select v-model="filters.taskId" clearable filterable :placeholder="t('operation.allTasks')">
                     <el-option
@@ -23,12 +23,12 @@
                   </el-select>
                 </el-form-item>
               </el-col>
-              <el-col :xs="24" :sm="12" :md="8" :lg="6">
+              <el-col :xs="24" :sm="12" :md="8" :lg="6" class="list-page-search-form__col--xs">
                 <el-form-item :label="t('operation.runId')">
                   <el-input v-model="filters.runId" clearable :placeholder="t('operation.runId')" />
                 </el-form-item>
               </el-col>
-              <el-col :xs="24" :sm="12" :md="8" :lg="5">
+              <el-col :xs="24" :sm="12" :md="8" :lg="5" class="list-page-search-form__col--narrow">
                 <el-form-item :label="t('operation.supplierPlatform')">
                   <el-select
                     v-model="filters.supplierPlatform"
@@ -45,7 +45,7 @@
                   </el-select>
                 </el-form-item>
               </el-col>
-              <el-col :xs="24" :sm="12" :md="8" :lg="7">
+              <el-col :xs="24" :sm="12" :md="8" :lg="7" class="list-page-search-form__col--wide">
                 <el-form-item :label="t('operation.keyword')">
                   <el-input
                     v-model="filters.keyword"
@@ -349,7 +349,6 @@
 
 <script setup lang="ts">
 import { computed, onActivated, onMounted, reactive, ref, watch, watchEffect } from "vue";
-import { useWindowSize } from "@vueuse/core";
 import { useI18n } from 'vue-i18n';
 import { useRoute } from "vue-router";
 import {
@@ -361,7 +360,7 @@ import {
   type EcomSelectionSupplyMatchRun,
   type EcomSelectionSupplyMatchTask,
 } from "@/api/operation/ecomSelectionSupplyMatch";
-import { buildOperationColumn, buildTimeColumn, commonGridOptions } from "@/common/table";
+import { buildOperationColumn, buildTimeColumn, commonGridOptions, useSharedWindowSize } from "@/common/table";
 import ListPageLayout from "@/components/ListPageLayout/index.vue";
 import Pagination from "@/components/Pagination/index.vue";
 import type { VxeGridProps } from "vxe-table";
@@ -433,7 +432,7 @@ const detailSnapshots = computed(() => normalizeSnapshotList(currentDetail.value
 
 const getSnapshotCount = (value: any) => normalizeSnapshotList(value).length;
 
-const { height } = useWindowSize();
+const { height } = useSharedWindowSize();
 
 const gridOptions = ref<VxeGridProps<EcomSelectionSupplyMatchItem>>({
   ...(commonGridOptions as VxeGridProps<EcomSelectionSupplyMatchItem>),

@@ -39,7 +39,7 @@
                 </el-form-item>
               </el-col>
               <el-col
-                class="list-page-search-form__col--wide"
+                class="list-page-search-form__col--base"
                 :xs="24"
                 :sm="12"
                 :md="8"
@@ -144,10 +144,9 @@
 </template>
 
 <script setup lang="tsx">
-import { ref, reactive, onMounted, watchEffect } from "vue";
-import { commonGridOptions } from "@/common/table";
+import { ref, reactive, onMounted, watchEffect, shallowRef } from "vue";
+import { commonGridOptions, useSharedWindowSize } from "@/common/table";
 import { formatTimestamp } from "@/common/date";
-import { useWindowSize } from "@vueuse/core";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { Search, Delete, Refresh } from "@element-plus/icons-vue";
 import { getOperateLogPage, clearOperateLog, type OperateLogVO } from "@/api/system/operatelog";
@@ -165,14 +164,14 @@ const queryParams = reactive({
 });
 
 const gridRef = ref();
-const dataSource = ref<OperateLogVO[]>([]);
+const dataSource = shallowRef<OperateLogVO[]>([]);
 const total = ref(0);
 const loading = ref(false);
 const userOptionsLoading = ref(false);
 const userOptionsLoaded = ref(false);
 const userOptions = ref<Array<{ id: number; label: string }>>([]);
 
-const { height } = useWindowSize();
+const { height } = useSharedWindowSize();
 
 const gridOptions = ref({
   ...commonGridOptions,

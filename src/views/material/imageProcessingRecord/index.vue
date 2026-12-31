@@ -94,7 +94,7 @@
           <el-form :model="queryParams" label-position="top" class="list-page-search-form">
             <el-row :gutter="12" class="list-page-search-form__row">
               <el-col
-                class="list-page-search-form__col--base"
+                class="list-page-search-form__col--wide"
                 :xs="24"
                 :sm="12"
                 :md="8"
@@ -113,7 +113,7 @@
                 </el-form-item>
               </el-col>
               <el-col
-                class="list-page-search-form__col--narrow"
+                class="list-page-search-form__col--base"
                 :xs="24"
                 :sm="12"
                 :md="8"
@@ -202,7 +202,7 @@
                 <template #sourceSlot="{ row }">
                   <div class="image-record-source-cell">
                     <div class="image-record-thumb" @click.stop="openRowSource(row)">
-                      <img
+                      <img decoding="async" loading="lazy"
                         v-if="getSourcePreview(row) && !imageLoadErrorMap[row.id]"
                         :src="getSourcePreview(row)"
                         :alt="row.sourceFilename || row.title || '原图'"
@@ -253,7 +253,7 @@
                       :class="{ 'is-empty': !getFirstResultUrl(row) }"
                       @click.stop="openFirstResult(row)"
                     >
-                      <img
+                      <img decoding="async" loading="lazy"
                         v-if="getFirstResultUrl(row) && !imageLoadErrorMap['res_' + row.id]"
                         :src="getFirstResultUrl(row)"
                         :alt="row.title || '结果图'"
@@ -273,7 +273,7 @@
                 </template>
                 <template #operationDefaultSlot="{ row }">
                   <div class="flex items-center">
-                    <el-dropdown
+                    <el-dropdown :persistent="false"
                       trigger="click"
                       placement="bottom-end"
                       @command="(command) => handleOperationCommand(command, row)"
@@ -563,13 +563,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch, shallowRef } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { Delete, Plus, Search } from "@element-plus/icons-vue";
-import { useWindowSize } from "@vueuse/core";
 import { formatTimestamp } from "@/common/date";
 import { createImageViewer } from "@/components/ImageViewer";
-import { buildOperationColumn, buildTimeColumn, commonGridOptions } from "@/common/table";
+import { buildOperationColumn, buildTimeColumn, commonGridOptions, useSharedWindowSize } from "@/common/table";
 import {
   batchDeleteImageProcessingRecord,
   createImageProcessingRecord,
@@ -599,12 +598,12 @@ import {
 
 const EMPTY_OPERATIONS_JSON = "[]";
 
-const { height } = useWindowSize();
+const { height } = useSharedWindowSize();
 const route = useRoute();
 const router = useRouter();
 const loading = ref(false);
 const total = ref(0);
-const dataSource = ref<any[]>([]);
+const dataSource = shallowRef<any[]>([]);
 const selectedRows = ref<any[]>([]);
 const createVisible = ref(false);
 const detailVisible = ref(false);

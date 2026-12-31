@@ -76,7 +76,7 @@
 
                 <template #operationSlot="{ row }">
                   <div class="flex items-center">
-                    <el-dropdown placement="bottom-end" @command="(cmd: string) => handleCommand(cmd, row)">
+                    <el-dropdown :persistent="false" placement="bottom-end" @command="(cmd: string) => handleCommand(cmd, row)">
                       <el-button type="primary" link size="small">
                         操作
                         <el-icon class="el-icon--right"><ArrowDown /></el-icon>
@@ -250,7 +250,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref, shallowRef } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { ArrowDown, Plus, Search } from '@element-plus/icons-vue';
 import ContentWrap from '@/components/ContentWrap/src/ContentWrap.vue';
@@ -271,7 +271,7 @@ import {
 } from '@/api/aiPromptTemplate';
 
 const loading = ref(false);
-const list = ref<AiPromptTemplateItem[]>([]);
+const list = shallowRef<AiPromptTemplateItem[]>([]);
 const total = ref(0);
 const page = ref(1);
 const pageSize = ref(20);
@@ -601,13 +601,7 @@ onMounted(() => load(1));
   gap: 14px;
   padding: 18px 20px 20px;
 
-  .el-input__wrapper {
-    border-radius: 6px;
-    box-shadow: 0 0 0 1px var(--el-border-color) inset;
-  }
-
   .el-textarea__inner {
-    border-radius: 6px;
     font-size: 13px;
     line-height: 1.6;
     padding: 8px 11px;

@@ -183,10 +183,10 @@
           >
             <template #imagesSlot="{ row }">
               <div class="table-image-group">
-                <el-image
+                <el-image lazy
                   v-for="(url, idx) in (row.imageUrls || []).slice(0, 3)"
                   :key="idx"
-                  :src="url"
+                  :src="getFastPreviewImageUrl(url, { width: 160 }) || (url)"
                   fit="cover"
                   class="table-thumb table-thumb--sm"
                   :preview-src-list="row.imageUrls"
@@ -282,8 +282,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from "vue";
-import { useWindowSize } from "@vueuse/core";
+import { getFastPreviewImageUrl } from "@/utils/image";
+import { ref, computed, onMounted, shallowRef } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import {
   Loading,
@@ -299,7 +299,7 @@ import {
   deleteAnalysisRecord,
   batchDeleteAnalysisRecords,
 } from "@/api/ai/analysis";
-import { commonGridOptions } from "@/common/table";
+import { commonGridOptions, useSharedWindowSize } from "@/common/table";
 
 defineOptions({ name: "AiImageAnalysis" });
 
@@ -317,7 +317,7 @@ const detailVisible = ref(false);
 const detailRecord = ref<any>(null);
 
 // ── History ──
-const records = ref<any[]>([]);
+const records = shallowRef<any[]>([]);
 const recordsLoading = ref(false);
 const recordPage = ref(1);
 const recordPageSize = ref(20);
@@ -362,7 +362,7 @@ const canAnalyze = computed(() => {
 const renderedResult = computed(() => renderMarkdown(result.value));
 const renderedDetailResult = computed(() => renderMarkdown(detailRecord.value?.result || ""));
 
-const { height } = useWindowSize();
+const { height } = useSharedWindowSize();
 
 const historyGridOptions = computed(() => ({
   ...commonGridOptions,

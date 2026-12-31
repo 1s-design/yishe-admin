@@ -56,20 +56,27 @@ const handleUnreadChange = (e: CustomEvent) => {
   unreadCount.value = e.detail?.count ?? 0
 }
 
+let unreadPollTimer: ReturnType<typeof setInterval> | null = null
+
 // 初始化
 onMounted(() => {
   getUnreadCount()
   window.addEventListener('notify-message-unread-change', handleUnreadChange as EventListener)
   // 每 2 分钟轮询一次未读计数
-  const timer = setInterval(() => {
+  unreadPollTimer = setInterval(() => {
+    if (typeof document !== 'undefined' && document.hidden) return
     if (userStore.getIsSetUser) {
       getUnreadCount()
     }
   }, 1000 * 60 * 2)
-  onUnmounted(() => {
-    clearInterval(timer)
-    window.removeEventListener('notify-message-unread-change', handleUnreadChange as EventListener)
-  })
+})
+
+onBeforeUnmount(() => {
+  if (unreadPollTimer) {
+    clearInterval(unreadPollTimer)
+    unreadPollTimer = null
+  }
+  window.removeEventListener('notify-message-unread-change', handleUnreadChange as EventListener)
 })
 </script>
 

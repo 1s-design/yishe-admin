@@ -118,7 +118,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, onMounted, onUnmounted, computed } from "vue";
+import { ref, reactive, onActivated, onDeactivated, onMounted, onUnmounted, computed } from "vue";
 import { ElMessage } from "element-plus";
 import ContentWrap from "@/components/ContentWrap/src/ContentWrap.vue";
 import {
@@ -287,16 +287,38 @@ function resolveHealthText(state: any) {
 
 let pollTimer: ReturnType<typeof setInterval> | null = null;
 
+const startPoll = () => {
+  if (!pollTimer) {
+    pollTimer = setInterval(() => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      refreshHealth();
+    }, 30000);
+  }
+};
+
+const stopPoll = () => {
+  if (pollTimer) {
+    clearInterval(pollTimer);
+    pollTimer = null;
+  }
+};
+
 onMounted(async () => {
   await refreshHealth();
   await loadModels();
-  pollTimer = setInterval(() => {
-    refreshHealth();
-  }, 30000);
+  startPoll();
+});
+
+onActivated(() => {
+  startPoll();
+});
+
+onDeactivated(() => {
+  stopPoll();
 });
 
 onUnmounted(() => {
-  if (pollTimer) clearInterval(pollTimer);
+  stopPoll();
 });
 </script>
 

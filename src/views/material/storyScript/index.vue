@@ -9,7 +9,7 @@
             class="list-page-search-form"
           >
             <el-row :gutter="12" class="list-page-search-form__row">
-              <el-col class="list-page-search-form__col--base" :xs="24" :sm="12" :md="8" :lg="8" :xl="8">
+              <el-col class="list-page-search-form__col--wide" :xs="24" :sm="12" :md="8" :lg="8" :xl="8">
                 <el-form-item label="关键词">
                   <el-input
                     v-model="queryParams.keyword"
@@ -21,7 +21,7 @@
                   />
                 </el-form-item>
               </el-col>
-              <el-col class="list-page-search-form__col--base" :xs="24" :sm="12" :md="8" :lg="8" :xl="8">
+              <el-col class="list-page-search-form__col--narrow" :xs="24" :sm="12" :md="8" :lg="8" :xl="8">
                 <el-form-item label="场景">
                   <el-select
                     v-model="queryParams.sceneType"
@@ -36,7 +36,7 @@
                   </el-select>
                 </el-form-item>
               </el-col>
-              <el-col class="list-page-search-form__col--base" :xs="24" :sm="12" :md="8" :lg="8" :xl="8">
+              <el-col class="list-page-search-form__col--xs" :xs="24" :sm="12" :md="8" :lg="8" :xl="8">
                 <el-form-item label="素材ID">
                   <el-input
                     v-model="queryParams.stickerId"
@@ -121,7 +121,7 @@
                 </template>
                 <template #operationDefaultSlot="{ row }">
                   <div class="flex justify-start">
-                    <el-dropdown
+                    <el-dropdown :persistent="false"
                       class="operation-dropdown"
                       placement="bottom-end"
                       @command="(command) => handleOperationCommand(String(command), row)"
@@ -231,12 +231,11 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from "vue";
+import { computed, onMounted, reactive, ref, watch, shallowRef } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { Delete, Search, View } from "@element-plus/icons-vue";
-import { useWindowSize } from "@vueuse/core";
 import { formatTimestamp } from "@/common/date";
-import { buildOperationColumn, buildTimeColumn, commonGridOptions } from "@/common/table";
+import { buildOperationColumn, buildTimeColumn, commonGridOptions, useSharedWindowSize } from "@/common/table";
 import {
   batchDeleteStickerStoryScript,
   deleteStickerStoryScript,
@@ -249,7 +248,7 @@ import ListPageLayout from "@/components/ListPageLayout/index.vue";
 
 const loading = ref(false);
 const total = ref(0);
-const dataSource = ref<any[]>([]);
+const dataSource = shallowRef<any[]>([]);
 const detailVisible = ref(false);
 const currentRow = ref<any>(null);
 const materialMap = ref<Record<string, any>>({});
@@ -271,7 +270,7 @@ const sceneLabelMap: Record<string, string> = {
   voiceover: "口播脚本",
 };
 
-const { height } = useWindowSize();
+const { height } = useSharedWindowSize();
 const gridOptions = computed(() => ({
   ...commonGridOptions,
   maxHeight: Math.max(height.value - 280, 360),

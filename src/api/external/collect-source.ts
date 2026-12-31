@@ -289,7 +289,14 @@ export function testCollectSource(
 
 export function runSingleCollectSource(
   id: string,
-  data?: { maxItemsPerSource?: number; force?: boolean },
+  data?: {
+    keyword?: string
+    url?: string
+    page?: number
+    label?: string
+    maxItemsPerSource?: number
+    force?: boolean
+  },
 ): Promise<RunCollectSourcesResponse> {
   return request.post({
     url: `/collect-source/${id}/run`,
@@ -300,6 +307,10 @@ export function runSingleCollectSource(
 
 export function runBatchCollectSources(data?: {
   collectSourceIds?: string[]
+  keyword?: string
+  url?: string
+  page?: number
+  label?: string
   maxItemsPerSource?: number
   force?: boolean
 }): Promise<RunCollectSourcesResponse> {
@@ -307,5 +318,51 @@ export function runBatchCollectSources(data?: {
     url: '/collect-source/run-batch',
     data: data || {},
     timeout: 300000,
+  })
+}
+
+export interface CollectBookmarkItem {
+  id: string
+  userId?: number | null
+  name: string
+  url: string
+  description?: string | null
+  createTime?: string
+  updateTime?: string
+}
+
+export function listCollectBookmarks(params?: {
+  keyword?: string
+}): Promise<{ list: CollectBookmarkItem[]; total: number }> {
+  return request.get({
+    url: '/collect-source/bookmarks',
+    params,
+  })
+}
+
+export function createCollectBookmark(data: {
+  name: string
+  url: string
+  description?: string
+}): Promise<CollectBookmarkItem> {
+  return request.post({
+    url: '/collect-source/bookmarks',
+    data,
+  })
+}
+
+export function updateCollectBookmark(
+  id: string,
+  data: { name?: string; url?: string; description?: string },
+): Promise<CollectBookmarkItem> {
+  return request.put({
+    url: `/collect-source/bookmarks/${id}`,
+    data,
+  })
+}
+
+export function deleteCollectBookmark(id: string): Promise<{ success: boolean; id: string }> {
+  return request.delete({
+    url: `/collect-source/bookmarks/${id}`,
   })
 }

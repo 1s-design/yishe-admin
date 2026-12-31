@@ -6,7 +6,7 @@
           <el-form :model="queryParams" label-position="top" class="list-page-search-form">
             <el-row :gutter="12" class="list-page-search-form__row">
               <el-col
-                class="list-page-search-form__col--base"
+                class="list-page-search-form__col--wide"
                 :xs="24"
                 :sm="12"
                 :md="8"
@@ -29,7 +29,7 @@
                 </el-form-item>
               </el-col>
               <el-col
-                class="list-page-search-form__col--base"
+                class="list-page-search-form__col--wide"
                 :xs="24"
                 :sm="12"
                 :md="8"
@@ -201,10 +201,9 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, onMounted, computed, watchEffect } from "vue";
-import { commonGridOptions } from "@/common/table";
+import { ref, reactive, onMounted, computed, watchEffect, shallowRef } from "vue";
+import { commonGridOptions, useSharedWindowSize } from "@/common/table";
 import { formatTimestamp } from "@/common/date";
-import { useWindowSize } from "@vueuse/core";
 import { Search, Refresh, Delete } from "@element-plus/icons-vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import {
@@ -220,7 +219,7 @@ import ContentWrap from "@/components/ContentWrap/src/ContentWrap.vue";
 defineOptions({ name: "IndependentSiteUserBehaviorLog" });
 
 const loading = ref(false);
-const dataSource = ref<UserBehaviorLogVO[]>([]);
+const dataSource = shallowRef<UserBehaviorLogVO[]>([]);
 const total = ref(0);
 const gridRef = ref();
 const ids = ref<any[]>([]);
@@ -241,7 +240,7 @@ const formattedMetadata = computed(() => {
   return JSON.stringify(currentMetadata.value, null, 2);
 });
 
-const { height } = useWindowSize();
+const { height } = useSharedWindowSize();
 
 const gridOptions = ref({
   ...commonGridOptions,

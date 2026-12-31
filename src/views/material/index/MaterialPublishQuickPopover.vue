@@ -6,6 +6,7 @@
     :width="500"
     :show-after="80"
     :hide-after="120"
+    :persistent="false"
     :disabled="isPopoverDisabled"
     popper-class="material-publish-quick-popper"
     :popper-style="{ padding: '12px 14px', borderRadius: '8px' }"

@@ -19,8 +19,8 @@
                     size="small"
                     placeholder="请输入技能名称或标识码"
                     clearable
-                    @keyup.enter="loadSkills"
-                    @change="(val) => { if (!val) loadSkills(); }"
+                    @keyup.enter="handleSearch"
+                    @change="(val) => { if (!val) handleSearch(); }"
                   />
                 </el-form-item>
               </el-col>
@@ -38,20 +38,20 @@
                     size="small"
                     clearable
                     placeholder="全部分类"
-                    @change="loadSkills"
+                    @change="handleSearch"
                   >
                     <el-option label="全部" value="all" />
-                    <el-option label="动效规范" value="motion" />
-                    <el-option label="文案字幕" value="caption" />
-                    <el-option label="音频媒体" value="audio" />
-                    <el-option label="电商营销" value="marketing" />
-                    <el-option label="电影调性" value="cinematic" />
-                    <el-option label="自定义" value="custom" />
+                    <el-option
+                      v-for="cat in categoryOptions"
+                      :key="cat.value"
+                      :label="cat.label"
+                      :value="cat.value"
+                    />
                   </el-select>
                 </el-form-item>
               </el-col>
               <el-col
-                class="list-page-search-form__col--narrow"
+                class="list-page-search-form__col--xs"
                 :xs="24"
                 :sm="12"
                 :md="8"
@@ -64,7 +64,7 @@
                     size="small"
                     clearable
                     placeholder="全部状态"
-                    @change="loadSkills"
+                    @change="handleSearch"
                   >
                     <el-option label="全部" value="all" />
                     <el-option label="启用" value="active" />
@@ -79,7 +79,7 @@
                 type="primary"
                 :icon="Search"
                 :loading="loading"
-                @click="loadSkills"
+                @click="handleSearch"
               >
                 搜索
               </el-button>
@@ -89,8 +89,8 @@
               <el-button size="small" type="success" plain :icon="Upload" @click="openImportDialog">
                 导入 SKILL.md
               </el-button>
-              <el-button size="small" @click="router.push('/content/remotion-video-record')">
-                返回视频模板
+              <el-button size="small" @click="router.push('/video/video-record')">
+                返回视频记录
               </el-button>
             </div>
           </el-form>
@@ -104,7 +104,7 @@
               <vxe-grid
                 v-bind="gridOptions"
                 :max-height="tableMaxHeight"
-                :data="filteredSkills"
+                :data="skillsList"
                 :loading="loading"
               >
                 <template #nameSlot="{ row }">
@@ -171,6 +171,17 @@
           </div>
         </div>
       </template>
+
+      <template #pagination>
+        <div class="list-page-panel list-page-panel--flat list-page-table-panel__pagination list-page-table-panel__pagination--flat">
+          <Pagination
+            :total="total"
+            v-model:page="queryParams.currentPage"
+            v-model:limit="queryParams.pageSize"
+            @pagination="loadSkills"
+          />
+        </div>
+      </template>
     </ListPageLayout>
 
     <!-- 新建 / 编辑技能对话框 -->
@@ -190,13 +201,19 @@
           </el-col>
           <el-col :span="10">
             <el-form-item label="所属分类">
-              <el-select v-model="editForm.category" style="width: 100%;">
-                <el-option label="动效规范" value="motion" />
-                <el-option label="文案字幕" value="caption" />
-                <el-option label="音频媒体" value="audio" />
-                <el-option label="电商营销" value="marketing" />
-                <el-option label="电影调性" value="cinematic" />
-                <el-option label="自定义" value="custom" />
+              <el-select
+                v-model="editForm.category"
+                filterable
+                allow-create
+                default-first-option
+                style="width: 100%;"
+              >
+                <el-option
+                  v-for="cat in categoryOptions"
+                  :key="cat.value"
+                  :label="cat.label"
+                  :value="cat.value"
+                />
               </el-select>
             </el-form-item>
           </el-col>
@@ -316,13 +333,14 @@ import { ElMessage } from 'element-plus';
 import { Search, Plus, Upload } from '@element-plus/icons-vue';
 import ContentWrap from '@/components/ContentWrap/src/ContentWrap.vue';
 import ListPageLayout from '@/components/ListPageLayout/index.vue';
+import Pagination from '@/components/Pagination/index.vue';
 import {
   buildOperationColumn,
   commonGridOptions,
   useTableMaxHeight,
 } from '@/common/table';
 import {
-  getRemotionSkillList,
+  getRemotionSkillPage,
   createRemotionSkill,
   updateRemotionSkill,
   deleteRemotionSkill,
@@ -334,13 +352,38 @@ import {
 const router = useRouter();
 const loading = ref(false);
 const skillsList = ref<RemotionSkillItem[]>([]);
+const total = ref(0);
+const availableCategories = ref<string[]>([]);
 
-const tableMaxHeight = useTableMaxHeight(240, 360);
+const tableMaxHeight = useTableMaxHeight(280, 360);
 
 const queryParams = reactive({
+  currentPage: 1,
+  pageSize: 20,
   search: '',
   category: 'all',
   status: 'all',
+});
+
+const DEFAULT_CATEGORIES = [
+  'motion',
+  'caption',
+  'audio',
+  'marketing',
+  'cinematic',
+  'engine',
+  'hyperframes',
+  'playbook',
+  'editorial',
+  'custom',
+];
+
+const categoryOptions = computed(() => {
+  const merged = new Set<string>([...DEFAULT_CATEGORIES, ...availableCategories.value]);
+  return Array.from(merged).map((value) => ({
+    value,
+    label: getCategoryLabel(value),
+  }));
 });
 
 const gridOptions = computed(() => ({
@@ -399,6 +442,10 @@ function getCategoryLabel(cat: string) {
     audio: '音频媒体',
     marketing: '电商营销',
     cinematic: '电影调性',
+    engine: '引擎运行时',
+    hyperframes: 'HyperFrames',
+    playbook: '垂类剧本',
+    editorial: '杂志纪实',
     custom: '自定义',
   };
   return map[cat] || cat || '通用';
@@ -411,6 +458,10 @@ function getCategoryTagType(cat: string) {
     audio: 'warning',
     marketing: 'danger',
     cinematic: 'info',
+    engine: 'primary',
+    hyperframes: 'success',
+    playbook: 'warning',
+    editorial: 'info',
     custom: 'info',
   };
   return map[cat] || 'info';
@@ -426,33 +477,33 @@ function formatDate(dateStr: string) {
   }
 }
 
-const filteredSkills = computed(() => {
-  let list = skillsList.value;
-  if (queryParams.category && queryParams.category !== 'all') {
-    list = list.filter((s) => s.category === queryParams.category);
-  }
-  if (queryParams.status === 'active') {
-    list = list.filter((s) => s.isActive);
-  } else if (queryParams.status === 'inactive') {
-    list = list.filter((s) => !s.isActive);
-  }
-  if (queryParams.search.trim()) {
-    const q = queryParams.search.trim().toLowerCase();
-    list = list.filter(
-      (s) =>
-        s.name.toLowerCase().includes(q) ||
-        s.code.toLowerCase().includes(q) ||
-        (s.description && s.description.toLowerCase().includes(q)),
-    );
-  }
-  return list;
-});
+function handleSearch() {
+  queryParams.currentPage = 1;
+  loadSkills();
+}
 
 async function loadSkills() {
   loading.value = true;
   try {
-    const res = await getRemotionSkillList();
-    skillsList.value = res.data || [];
+    const isActiveParam =
+      queryParams.status === 'active'
+        ? true
+        : queryParams.status === 'inactive'
+          ? false
+          : undefined;
+    const res: any = await getRemotionSkillPage({
+      currentPage: queryParams.currentPage,
+      pageSize: queryParams.pageSize,
+      category: queryParams.category && queryParams.category !== 'all' ? queryParams.category : undefined,
+      isActive: isActiveParam,
+      keyword: queryParams.search.trim() || undefined,
+    });
+    const payload = res?.data && typeof res.data === 'object' && !Array.isArray(res.data) ? res.data : res;
+    skillsList.value = Array.isArray(payload?.list) ? payload.list : [];
+    total.value = Number(payload?.total) || 0;
+    if (Array.isArray(payload?.categories)) {
+      availableCategories.value = payload.categories;
+    }
   } catch (err: any) {
     ElMessage.error(err?.message || '加载技能列表失败');
   } finally {
@@ -462,7 +513,7 @@ async function loadSkills() {
 
 async function handleToggleActive(row: RemotionSkillItem) {
   try {
-    await toggleRemotionSkill(row.id, row.isActive);
+    await toggleRemotionSkill(row.id);
     ElMessage.success(`已${row.isActive ? '启用' : '停用'}技能：${row.name}`);
   } catch (err: any) {
     row.isActive = !row.isActive;
@@ -533,7 +584,6 @@ async function handleSave() {
     if (editForm.value.id) {
       await updateRemotionSkill(editForm.value.id, {
         name: editForm.value.name.trim(),
-        code: editForm.value.code?.trim(),
         category: editForm.value.category,
         description: editForm.value.description.trim(),
         promptContent: editForm.value.promptContent,
@@ -568,6 +618,9 @@ async function handleDelete(row: RemotionSkillItem) {
   try {
     await deleteRemotionSkill(row.id);
     ElMessage.success(`已删除技能：${row.name}`);
+    if (skillsList.value.length <= 1 && queryParams.currentPage > 1) {
+      queryParams.currentPage -= 1;
+    }
     await loadSkills();
   } catch (err: any) {
     ElMessage.error(err?.message || '删除失败');

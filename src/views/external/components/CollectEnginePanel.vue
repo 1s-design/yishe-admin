@@ -805,10 +805,6 @@ onMounted(() => {
   width: 150px;
 }
 
-:deep(.search-input .el-input__wrapper.is-focus) {
-  box-shadow: 0 0 0 1px var(--el-border-color) inset;
-}
-
 /* ─── 批量操作栏 ─────────────────────────────────────────── */
 .batch-bar {
   display: flex;

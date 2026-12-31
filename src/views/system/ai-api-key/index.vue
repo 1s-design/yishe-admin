@@ -169,7 +169,7 @@
                     >
                       编辑
                     </el-button>
-                    <el-dropdown
+                    <el-dropdown :persistent="false"
                       class="operation-dropdown"
                       placement="bottom-end"
                       @command="(command) => handleOperationCommand(String(command), row)"
@@ -204,7 +204,7 @@
                 <!-- 公开 Key 操作列 -->
                 <template #publicOperationDefaultSlot="{ row }">
                   <div class="ai-api-key-operations">
-                    <el-dropdown
+                    <el-dropdown :persistent="false"
                       class="operation-dropdown"
                       placement="bottom-end"
                       @command="(command) => handleOperationCommand(String(command), row)"
@@ -251,7 +251,6 @@
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from "vue";
-import { useWindowSize } from "@vueuse/core";
 import { ElMessage, ElMessageBox, ElNotification } from "element-plus";
 import { Search } from "@element-plus/icons-vue";
 import {
@@ -264,7 +263,7 @@ import {
   updateAiApiKey,
   type AiApiKeyConfig,
 } from "@/api/aiApiKey";
-import { buildOperationColumn, buildTimeColumn, commonGridOptions } from "@/common/table";
+import { buildOperationColumn, buildTimeColumn, commonGridOptions, useSharedWindowSize } from "@/common/table";
 import { useUserStore } from "@/store/modules/user";
 import { copyToClipboard } from "@/utils/clipboard";
 import AiApiKeyDialog from "./components/AiApiKeyDialog.vue";
@@ -298,7 +297,7 @@ const queryParams = reactive({
   enabled: "",
 });
 
-const { height } = useWindowSize();
+const { height } = useSharedWindowSize();
 const tableMaxHeight = computed(() => Math.max(height.value - 280, 360));
 
 const mineGridOptions = computed(() => ({

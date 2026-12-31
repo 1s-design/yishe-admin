@@ -651,21 +651,33 @@ $prefix-cls: #{$namespace}-tags-view;
 
 .dark {
   .#{$prefix-cls} {
-    background: linear-gradient(180deg,
-        color-mix(in srgb, var(--top-header-bg-color) 96%, #1f1f1f 4%) 0%,
-        var(--top-header-bg-color) 100%);
-    box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 3%),
-      inset 0 -1px 0 color-mix(in srgb, var(--tags-view-border-color) 32%, transparent 68%);
+    background: #000000;
+    border-top: 1px solid var(--ui-border-subtle, rgba(255, 255, 255, 0.07));
+    border-bottom: 1px solid var(--ui-border-default, rgba(255, 255, 255, 0.13));
+    box-shadow: none;
 
     &::before {
-      background: color-mix(in srgb, var(--top-header-bg-color) 94%, #1a1a1a 6%);
-      border-color: color-mix(in srgb, var(--tags-view-border-color) 92%, transparent 8%);
-      box-shadow: inset 0 1px 0 rgb(255 255 255 / 2%);
+      background: #000000;
+      border-color: var(--ui-border-default, rgba(255, 255, 255, 0.13));
+      box-shadow: none;
     }
 
     &__tool {
+      &::before {
+        border-color: var(--ui-border-subtle, rgba(255, 255, 255, 0.07));
+      }
+
+      &:hover {
+        background: #141414;
+        box-shadow: none;
+        transform: none;
+      }
+
       &--first {
+        &::before {
+          border-color: var(--ui-border-subtle, rgba(255, 255, 255, 0.07));
+        }
+
         &::after {
           display: none;
         }
@@ -675,17 +687,24 @@ $prefix-cls: #{$namespace}-tags-view;
     &__item {
       background: transparent;
       border-color: transparent;
+
+      &:hover {
+        background: #141414;
+        border-color: rgba(255, 255, 255, 0.1);
+        box-shadow: none;
+        transform: none;
+      }
     }
 
     &__item.is-active {
-      color: var(--el-color-primary);
-      background: color-mix(in srgb, var(--tags-view-item-bg) 92%, transparent 8%);
-      border-color: color-mix(in srgb,
-          var(--tags-view-item-active-border-color) 30%,
-          transparent 70%);
-      box-shadow:
-        inset 0 1px 0 rgb(255 255 255 / 3%),
-        0 1px 2px rgb(0 0 0 / 16%);
+      color: #ffffff;
+      background: #111111;
+      border-color: var(--ui-border-default, rgba(255, 255, 255, 0.13));
+      box-shadow: none;
+    }
+
+    &__item.is-active .#{$prefix-cls}__item--title {
+      color: #ffffff;
     }
 
     &__item--immerse:not(.is-active) {

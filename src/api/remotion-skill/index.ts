@@ -17,6 +17,14 @@ export interface RemotionSkillItem {
   updateTime: string;
 }
 
+export interface RemotionSkillPageResult {
+  list: RemotionSkillItem[];
+  total: number;
+  currentPage: number;
+  pageSize: number;
+  categories?: string[];
+}
+
 export function getRemotionSkillList(params?: {
   category?: string;
   isActive?: boolean | string;
@@ -24,6 +32,19 @@ export function getRemotionSkillList(params?: {
 }) {
   return request.get({
     url: '/remotion-skill/list',
+    params,
+  });
+}
+
+export function getRemotionSkillPage(params?: {
+  currentPage?: number;
+  pageSize?: number;
+  category?: string;
+  isActive?: boolean | string;
+  keyword?: string;
+}) {
+  return request.get<RemotionSkillPageResult>({
+    url: '/remotion-skill/page',
     params,
   });
 }

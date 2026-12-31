@@ -6,7 +6,7 @@
         <div class="list-page-filter list-page-filter--flat">
           <el-form :model="queryParams" label-position="top" class="list-page-search-form">
             <el-row :gutter="12" class="list-page-search-form__row">
-              <el-col class="list-page-search-form__col--base" :xs="24" :sm="12" :md="8" :lg="6">
+              <el-col class="list-page-search-form__col--wide" :xs="24" :sm="12" :md="8" :lg="6">
                 <el-form-item label="关键词搜索">
                   <el-input
                     v-model="searchQuery"
@@ -167,15 +167,14 @@ import { ref, reactive, onMounted, computed } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Delete, Plus, Search, Refresh, Phone, Message, EditPen } from '@element-plus/icons-vue'
 import { getDesignRequestList, createDesignRequest, updateDesignRequest, deleteDesignRequest } from '@/api/designRequest'
-import { buildOperationColumn, buildTimeColumn, commonGridOptions } from '@/common/table'
-import { useWindowSize } from '@vueuse/core'
+import { buildOperationColumn, buildTimeColumn, commonGridOptions, useSharedWindowSize } from '@/common/table'
 import ContentWrap from '@/components/ContentWrap/src/ContentWrap.vue'
 import ListPageLayout from '@/components/ListPageLayout/index.vue'
 import Pagination from '@/components/Pagination/index.vue'
 
 // 搜索过滤查询词
 const searchQuery = ref('')
-const { height } = useWindowSize()
+const { height } = useSharedWindowSize()
 
 const queryParams = reactive({
   currentPage: 1,

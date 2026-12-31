@@ -11,7 +11,7 @@
 
           <el-form :model="filters" label-position="top" class="list-page-search-form">
             <el-row :gutter="12" class="list-page-search-form__row">
-              <el-col :xs="24" :sm="12" :md="8" :lg="8">
+              <el-col :xs="24" :sm="12" :md="8" :lg="8" class="list-page-search-form__col--base">
                 <el-form-item :label="t('operation.analysisTask')">
                   <el-select v-model="filters.taskId" clearable filterable :placeholder="t('operation.allTasks')">
                     <el-option
@@ -23,7 +23,7 @@
                   </el-select>
                 </el-form-item>
               </el-col>
-              <el-col :xs="24" :sm="12" :md="8" :lg="5">
+              <el-col :xs="24" :sm="12" :md="8" :lg="5" class="list-page-search-form__col--xs">
                 <el-form-item :label="t('operation.runStatus')">
                   <el-select v-model="filters.status" clearable :placeholder="t('operation.allStatuses')">
                     <el-option :label="t('operation.running')" value="running" />
@@ -32,7 +32,7 @@
                   </el-select>
                 </el-form-item>
               </el-col>
-              <el-col :xs="24" :sm="12" :md="8" :lg="5">
+              <el-col :xs="24" :sm="12" :md="8" :lg="5" class="list-page-search-form__col--base">
                 <el-form-item :label="t('operation.analysisType')">
                   <el-select v-model="filters.analysisType" clearable :placeholder="t('operation.allTypes')">
                     <el-option :label="t('operation.hotSellingSelection')" value="hot_selling_selection" />
@@ -89,7 +89,7 @@
 
                 <template #operationSlot="{ row }">
                   <div class="flex justify-start">
-                    <el-dropdown
+                    <el-dropdown :persistent="false"
                       class="operation-dropdown"
                       placement="bottom-end"
                       @command="(command) => handleOperationCommand(String(command), row)"
@@ -271,7 +271,6 @@
 
 <script setup lang="ts">
 import { computed, onActivated, onMounted, reactive, ref, watchEffect } from "vue";
-import { useWindowSize } from "@vueuse/core";
 import { useI18n } from 'vue-i18n';
 import { useRouter } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
@@ -286,7 +285,7 @@ import {
   type EcomSelectionAnalysisRun,
   type EcomSelectionAnalysisTask,
 } from "@/api/operation/ecomSelectionAnalysis";
-import { buildOperationColumn, buildTimeColumn, commonGridOptions } from "@/common/table";
+import { buildOperationColumn, buildTimeColumn, commonGridOptions, useSharedWindowSize } from "@/common/table";
 import CompactNotice from "@/components/CompactNotice/index.vue";
 import ListPageLayout from "@/components/ListPageLayout/index.vue";
 import Pagination from "@/components/Pagination/index.vue";
@@ -382,7 +381,7 @@ const getListResultCount = (row: EcomSelectionAnalysisRun) => {
   return Number(row.summary?.outputPreview?.resultCount || 0);
 };
 
-const { height } = useWindowSize();
+const { height } = useSharedWindowSize();
 
 const gridOptions = ref<VxeGridProps<EcomSelectionAnalysisRun>>({
   ...(commonGridOptions as VxeGridProps<EcomSelectionAnalysisRun>),

@@ -133,20 +133,34 @@ const smsVO = reactive({
 })
 const mobileCodeTimer = ref(0)
 const redirect = ref<string>('')
+let msgTimer: ReturnType<typeof setInterval> | null = null
+
+const clearMsgTimer = () => {
+  if (msgTimer) {
+    clearInterval(msgTimer)
+    msgTimer = null
+  }
+}
+
 const getSmsCode = async () => {
   smsVO.smsCode.mobile = loginData.loginForm.mobileNumber
   await sendSmsCode(smsVO.smsCode).then(async () => {
     message.success(t('login.SmsSendMsg'))
     // 设置倒计时
+    clearMsgTimer()
     mobileCodeTimer.value = 60
-    let msgTimer = setInterval(() => {
+    msgTimer = setInterval(() => {
       mobileCodeTimer.value = mobileCodeTimer.value - 1
       if (mobileCodeTimer.value <= 0) {
-        clearInterval(msgTimer)
+        clearMsgTimer()
       }
     }, 1000)
   })
 }
+
+onBeforeUnmount(() => {
+  clearMsgTimer()
+})
 watch(
   () => currentRoute.value,
   (route: RouteLocationNormalizedLoaded) => {

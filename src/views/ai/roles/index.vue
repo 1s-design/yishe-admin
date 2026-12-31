@@ -5,7 +5,7 @@
         <div class="list-page-filter list-page-filter--flat">
           <el-form :model="query" label-position="top" class="list-page-search-form">
             <el-row :gutter="12" class="list-page-search-form__row">
-              <el-col :xs="24" :sm="12" :md="8" :lg="5" :xl="4">
+              <el-col :xs="24" :sm="12" :md="8" :lg="5" :xl="4" class="list-page-search-form__col--wide">
                 <el-form-item label="关键词">
                   <el-input
                     v-model="query.keyword"
@@ -16,7 +16,7 @@
                   />
                 </el-form-item>
               </el-col>
-              <el-col :xs="24" :sm="12" :md="8" :lg="5" :xl="4">
+              <el-col :xs="24" :sm="12" :md="8" :lg="5" :xl="4" class="list-page-search-form__col--narrow">
                 <el-form-item label="分类">
                   <el-select v-model="query.category" size="small" clearable placeholder="全部分类">
                     <el-option
@@ -28,7 +28,7 @@
                   </el-select>
                 </el-form-item>
               </el-col>
-              <el-col :xs="24" :sm="12" :md="8" :lg="5" :xl="4">
+              <el-col :xs="24" :sm="12" :md="8" :lg="5" :xl="4" class="list-page-search-form__col--xs">
                 <el-form-item label="状态">
                   <el-select v-model="query.enabled" size="small" clearable placeholder="全部">
                     <el-option label="已启用" :value="true" />

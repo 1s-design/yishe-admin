@@ -96,8 +96,8 @@
               >
                 <template #imagesSlot="{ row }">
                   <div v-if="row.images?.length" class="thumb-cell">
-                    <el-image
-                      :src="row.images[0]"
+                    <el-image lazy
+                      :src="getFastPreviewImageUrl(row.images[0], { width: 160 }) || (row.images[0])"
                       :preview-src-list="row.images"
                       preview-teleported
                       fit="cover"
@@ -207,7 +207,7 @@
 
                 <template #operationDefaultSlot="{ row }">
                   <div class="flex justify-start">
-                    <el-dropdown class="operation-dropdown" placement="bottom-end">
+                    <el-dropdown :persistent="false" class="operation-dropdown" placement="bottom-end">
                       <el-button type="primary" link size="small" class="operation-trigger-button">
                         操作
                       </el-button>
@@ -567,11 +567,11 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, reactive, ref, watchEffect } from "vue";
+import { getFastPreviewImageUrl } from "@/utils/image";
+import { computed, onActivated, onDeactivated, onMounted, onUnmounted, reactive, ref, watchEffect } from "vue";
 import type { FormInstance, FormRules, UploadUserFile } from "element-plus";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { Delete, Plus, Refresh, Search } from "@element-plus/icons-vue";
-import { useWindowSize } from "@vueuse/core";
 import { uploadToCOS } from "@/api/cos";
 import {
   createDesignInspiration,
@@ -583,13 +583,13 @@ import {
 import { getDesignJobStats, type DesignJobStats } from "@/api/design-job";
 import DesignJobHistoryDrawer from "./DesignJobHistoryDrawer.vue";
 import { formatTimestamp } from "@/common/date";
-import { buildOperationColumn, buildTimeColumn, commonGridOptions } from "@/common/table";
+import { buildOperationColumn, buildTimeColumn, commonGridOptions, useSharedWindowSize } from "@/common/table";
 import ContentWrap from "@/components/ContentWrap/src/ContentWrap.vue";
 import ListPageLayout from "@/components/ListPageLayout/index.vue";
 import Pagination from "@/components/Pagination/index.vue";
 import { useUserStore } from "@/store/modules/user";
 
-const { width, height } = useWindowSize();
+const { width, height } = useSharedWindowSize();
 const isMobile = computed(() => width.value < 768);
 const userStore = useUserStore();
 
@@ -929,9 +929,18 @@ function handleDelete(row?: DesignInspiration | null) {
     .catch(() => {});
 }
 
+function revokePendingObjectUrls() {
+  for (const file of imageFileList.value) {
+    if (file.url && file.url.startsWith("blob:")) {
+      URL.revokeObjectURL(file.url);
+    }
+  }
+}
+
 function dialogClose() {
   dialogVisible.value = false;
   submitLoading.value = false;
+  revokePendingObjectUrls();
   imageFileList.value = [];
   formRef.value?.resetFields();
 }
@@ -1016,18 +1025,41 @@ async function submitForm() {
   }
 }
 
-let statsIntervalTimer: any = null;
+let statsIntervalTimer: ReturnType<typeof setInterval> | null = null;
+
+const startStatsPolling = () => {
+  if (!statsIntervalTimer) {
+    statsIntervalTimer = setInterval(() => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      fetchStats();
+    }, 20000);
+  }
+};
+
+const stopStatsPolling = () => {
+  if (statsIntervalTimer) {
+    clearInterval(statsIntervalTimer);
+    statsIntervalTimer = null;
+  }
+};
 
 onMounted(() => {
   getList();
   fetchStats();
-  statsIntervalTimer = setInterval(fetchStats, 20000);
+  startStatsPolling();
+});
+
+onActivated(() => {
+  startStatsPolling();
+});
+
+onDeactivated(() => {
+  stopStatsPolling();
 });
 
 onUnmounted(() => {
-  if (statsIntervalTimer) {
-    clearInterval(statsIntervalTimer);
-  }
+  stopStatsPolling();
+  revokePendingObjectUrls();
 });
 </script>
 

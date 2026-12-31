@@ -200,7 +200,7 @@
                   <template #thumbnailDefaultSlot="{ row }">
                     <div class="thumb-cell-wrapper">
                       <template v-if="rowThumbs(row).length">
-                        <img
+                        <img decoding="async"
                           :src="rowThumbs(row)[0]"
                           :alt="row.name || t('fontTemplate.thumbnailAlt')"
                           loading="lazy"
@@ -289,7 +289,7 @@
 
                   <template #operationDefaultSlot="{ row }">
                     <div class="flex items-center">
-                      <el-dropdown
+                      <el-dropdown :persistent="false"
                         trigger="click"
                         @command="(command) => handleOperationCommand(command, row)"
                         class="operation-dropdown"
@@ -1161,8 +1161,8 @@
 </template>
 
 <script setup lang="tsx">
-import { ref, reactive, computed, watchEffect, nextTick } from "vue";
-import { buildOperationColumn, commonGridOptions } from "@/common/table";
+import { ref, reactive, computed, watchEffect, nextTick, onBeforeUnmount } from "vue";
+import { buildOperationColumn, commonGridOptions, useSharedWindowSize } from "@/common/table";
 import { formatTimestamp } from "@/common/date";
 import { useUserStore } from "@/store/modules/user";
 import { defaultSortingValue } from "@/common/sort";
@@ -1195,7 +1195,7 @@ import {
   ArrowLeft,
   ArrowRight,
 } from "@element-plus/icons-vue";
-import { useWindowSize, useLocalStorage } from "@vueuse/core";
+import { useLocalStorage } from "@vueuse/core";
 
 import { downloadFileByElement } from "@/common/download";
 import { uploadToCOS } from "@/api/cos";
@@ -1299,7 +1299,7 @@ const queryParams = reactive({
   folderId: null as string | null, // 文件夹筛选
 });
 
-const { height } = useWindowSize();
+const { height } = useSharedWindowSize();
 
 const gridOptions = ref({
   ...commonGridOptions,
@@ -2022,8 +2022,19 @@ const dialogClose = () => {
   submitLoading.value = false;
 };
 
+let loadedFontBlobUrl: string | null = null;
+let loadedFontStyleEl: HTMLStyleElement | null = null;
+
 // 重置字体预览状态
 const resetFontPreview = () => {
+  if (loadedFontStyleEl) {
+    loadedFontStyleEl.remove();
+    loadedFontStyleEl = null;
+  }
+  if (loadedFontBlobUrl) {
+    URL.revokeObjectURL(loadedFontBlobUrl);
+    loadedFontBlobUrl = null;
+  }
   // 清理单个字体样式
   if (loadedFontFamily.value) {
     const fontStyles = document.querySelectorAll("style");
@@ -2035,6 +2046,10 @@ const resetFontPreview = () => {
     loadedFontFamily.value = "";
   }
 };
+
+onBeforeUnmount(() => {
+  resetFontPreview();
+});
 
 // ========== 预览画布缩放 ==========
 const PREVIEW_ZOOM_MIN = 0.25;
@@ -2831,8 +2846,8 @@ async function loadFontForPreview() {
     return;
   }
 
-  // 重置之前的状态
-  loadedFontFamily.value = "";
+  // 重置之前的状态并释放旧的字体 Blob URL 与 style 标签
+  resetFontPreview();
   fontLoading.value = true;
 
   try {
@@ -2845,6 +2860,7 @@ async function loadFontForPreview() {
     const response = await fetch(currentRow.value.url);
     const fontBlob = await response.blob();
     const fontBlobUrl = URL.createObjectURL(fontBlob);
+    loadedFontBlobUrl = fontBlobUrl;
 
     // 创建字体样式标签
     const fontStyle = document.createElement("style");
@@ -2861,6 +2877,7 @@ async function loadFontForPreview() {
 
     // 添加到文档头部
     document.head.appendChild(fontStyle);
+    loadedFontStyleEl = fontStyle;
 
     // 等待字体加载完成
     console.log("等待字体加载...");

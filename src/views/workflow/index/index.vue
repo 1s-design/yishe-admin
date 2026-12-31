@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, reactive, onMounted, onBeforeUnmount, computed } from 'vue'
+import { ref, reactive, onActivated, onDeactivated, onMounted, onBeforeUnmount, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { MoreFilled, Clock, Search, Plus, VideoPlay, Collection } from '@element-plus/icons-vue'
@@ -69,16 +69,34 @@ const refreshRunningWorkflows = async () => {
   await fetchList({ silent: true })
 }
 
-onMounted(async () => {
-  await fetchList()
-  runningRefreshTimer = setInterval(refreshRunningWorkflows, 2500)
-})
+const startRunningRefreshTimer = () => {
+  if (!runningRefreshTimer) {
+    runningRefreshTimer = setInterval(refreshRunningWorkflows, 2500)
+  }
+}
 
-onBeforeUnmount(() => {
+const stopRunningRefreshTimer = () => {
   if (runningRefreshTimer) {
     clearInterval(runningRefreshTimer)
     runningRefreshTimer = null
   }
+}
+
+onMounted(async () => {
+  await fetchList()
+  startRunningRefreshTimer()
+})
+
+onActivated(() => {
+  startRunningRefreshTimer()
+})
+
+onDeactivated(() => {
+  stopRunningRefreshTimer()
+})
+
+onBeforeUnmount(() => {
+  stopRunningRefreshTimer()
 })
 
 const handleSearch = () => {

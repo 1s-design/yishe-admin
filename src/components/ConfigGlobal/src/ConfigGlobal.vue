@@ -3,7 +3,7 @@ import { provide, computed, watch, onMounted } from 'vue'
 import { propTypes } from '@/utils/propTypes'
 import { ComponentSize, ElConfigProvider } from 'element-plus'
 import { useLocaleStore } from '@/store/modules/locale'
-import { useWindowSize } from '@vueuse/core'
+import { useSharedWindowSize } from '@/common/table'
 import { useAppStore } from '@/store/modules/app'
 import { setCssVar } from '@/utils'
 import { useDesign } from '@/hooks/web/useDesign'
@@ -24,7 +24,7 @@ onMounted(() => {
   appStore.applyLoadingStyle()
 })
 
-const { width } = useWindowSize()
+const { width } = useSharedWindowSize()
 
 // 监听窗口变化
 watch(

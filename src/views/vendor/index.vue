@@ -24,7 +24,7 @@
                   />
                 </el-form-item>
               </el-col>
-              <el-col :xs="24" :sm="12" :md="6" :lg="4" :xl="4">
+              <el-col :xs="24" :sm="12" :md="6" :lg="4" :xl="4" class="list-page-search-form__col--xs">
                 <el-form-item label="合作状态">
                   <el-select
                     v-model="queryParams.status"
@@ -165,10 +165,10 @@
                 <template #imagesSlot="{ row }">
                   <div class="table-image-group">
                     <template v-if="row.images?.length">
-                      <el-image
+                      <el-image lazy
                         v-for="image in row.images.slice(0, 3)"
                         :key="image"
-                        :src="image"
+                        :src="getFastPreviewImageUrl(image, { width: 160 }) || (image)"
                         fit="cover"
                         :preview-src-list="row.images"
                         preview-teleported
@@ -227,7 +227,7 @@
 
                 <template #operationSlot="{ row }">
                   <div class="flex justify-start">
-                    <el-dropdown
+                    <el-dropdown :persistent="false"
                       class="operation-dropdown"
                       placement="bottom-end"
                       @command="(command) => handleOperationCommand(String(command), row)"
@@ -292,13 +292,13 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref, watchEffect } from "vue";
-import { useWindowSize } from "@vueuse/core";
+import { getFastPreviewImageUrl } from "@/utils/image";
+import { onMounted, reactive, ref, watchEffect, shallowRef } from "vue";
 import { useRouter } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { Check, Close, Delete, Edit, Goods, Lock, Plus, Refresh, Search, Switch, Tickets, TopRight, Unlock } from "@element-plus/icons-vue";
 import type { PageResult, Vendor, VendorProductItem } from "@/api/vendor";
-import { buildOperationColumn, buildTimeColumn, commonGridOptions } from "@/common/table";
+import { buildOperationColumn, buildTimeColumn, commonGridOptions, useSharedWindowSize } from "@/common/table";
 import { batchDeleteVendor, deleteVendor, getVendorList, updateVendor } from "@/api/vendor";
 import VendorDialog from "./components/VendorDialog.vue";
 import VendorProductsModal from "./components/VendorProductsModal.vue";
@@ -307,7 +307,7 @@ import ListPageLayout from "@/components/ListPageLayout/index.vue";
 import Pagination from "@/components/Pagination/index.vue";
 
 const loading = ref(false);
-const list = ref<Vendor[]>([]);
+const list = shallowRef<Vendor[]>([]);
 const total = ref(0);
 const dialogRef = ref();
 const productsModalRef = ref();
@@ -379,7 +379,7 @@ const buildProductSummary = (products: VendorProductItem[] = []) => {
   };
 };
 
-const { height } = useWindowSize();
+const { height } = useSharedWindowSize();
 
 const getSafeLink = (url?: string) => {
   if (!url) return "#";

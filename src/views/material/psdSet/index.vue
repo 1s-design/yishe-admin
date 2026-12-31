@@ -5,7 +5,7 @@
         <div class="list-page-filter list-page-filter--flat psd-set-page__filter">
           <el-form :model="queryParams" label-position="top" class="list-page-search-form">
             <el-row :gutter="12" class="list-page-search-form__row">
-              <el-col class="list-page-search-form__col--narrow" :xs="24" :sm="12" :md="8" :lg="4">
+              <el-col class="list-page-search-form__col--xs" :xs="24" :sm="12" :md="8" :lg="4">
                 <el-form-item :label="t('common.id')">
                   <el-input v-model="queryParams.id" size="small" :placeholder="t('psdSet.psdSetId')" clearable
                     @change="handleIdChange" />
@@ -17,19 +17,19 @@
                     @change="handleKeywordChange" />
                 </el-form-item>
               </el-col>
-              <el-col class="list-page-search-form__col--narrow" :xs="24" :sm="12" :md="8" :lg="4">
+              <el-col class="list-page-search-form__col--xs" :xs="24" :sm="12" :md="8" :lg="4">
                 <el-form-item :label="t('psdSet.imageId')">
                   <el-input v-model="queryParams.stickerId" size="small" :placeholder="t('psdSet.imageIdPlaceholder')" clearable
                     @change="handleStickerIdChange" />
                 </el-form-item>
               </el-col>
-              <el-col class="list-page-search-form__col--narrow" :xs="24" :sm="12" :md="8" :lg="4">
+              <el-col class="list-page-search-form__col--xs" :xs="24" :sm="12" :md="8" :lg="4">
                 <el-form-item :label="t('psdSet.psdTemplateId')">
                   <el-input v-model="queryParams.psdTemplateId" size="small" :placeholder="t('psdSet.psdTemplateId')" clearable
                     @change="handlePsdTemplateIdChange" />
                 </el-form-item>
               </el-col>
-              <el-col class="list-page-search-form__col--narrow" :xs="24" :sm="12" :md="8" :lg="4">
+              <el-col class="list-page-search-form__col--xs" :xs="24" :sm="12" :md="8" :lg="4">
                 <el-form-item :label="t('common.status')">
                   <el-select v-model="queryParams.status" size="small" :placeholder="t('psdSet.allStatus')" clearable @change="getList">
                     <el-option v-for="item in statusOptions" :key="item.value" :label="item.label"
@@ -37,7 +37,7 @@
                   </el-select>
                 </el-form-item>
               </el-col>
-              <el-col class="list-page-search-form__col--narrow" :xs="24" :sm="12" :md="8" :lg="4">
+              <el-col class="list-page-search-form__col--base" :xs="24" :sm="12" :md="8" :lg="4">
                 <el-form-item :label="t('psdSet.sortType')">
                   <el-select v-model="queryParams.sortingFields" size="small" @change="getList">
                     <el-option v-for="item in sortTypeOptions" :key="item.value" :label="item.label"
@@ -45,11 +45,12 @@
                   </el-select>
                 </el-form-item>
               </el-col>
-              <el-col class="list-page-search-form__col--wide" :xs="24" :sm="12" :md="12" :lg="7">
+              <el-col class="list-page-search-form__col--xl" :xs="24" :sm="12" :md="12" :lg="7">
                 <el-form-item :label="t('common.createTime')">
-                  <el-date-picker v-model="dateRange" size="small" type="datetimerange" :range-separator="t('psdSet.to')"
-                    :start-placeholder="t('common.startTimeText')" :end-placeholder="t('common.endTimeText')" format="YYYY-MM-DD HH:mm:ss"
-                    value-format="YYYY-MM-DD HH:mm:ss" :shortcuts="dateShortcuts" @change="handleDateRangeChange" />
+                  <ListDateRangePicker v-model="dateRange" type="datetimerange" :range-separator="t('psdSet.to')"
+                    :start-placeholder="t('common.startTimeText')" :end-placeholder="t('common.endTimeText')"
+                    format="YYYY-MM-DD HH:mm:ss" value-format="YYYY-MM-DD HH:mm:ss"
+                    :shortcuts="dateShortcuts" @change="handleDateRangeChange" />
                 </el-form-item>
               </el-col>
               <el-col class="list-page-search-form__col--wide" :xs="24" :sm="12" :md="12" :lg="6">
@@ -293,7 +294,7 @@
               </template>
               <!-- 关联信息插槽：合并显示贴纸详情和PSD模板详情 -->
               <template #operationSlot="{ row }">
-                <el-dropdown class="operation-dropdown" placement="bottom-end">
+                <el-dropdown :persistent="false" class="operation-dropdown" placement="bottom-end">
                   <el-button type="primary" link size="small" class="operation-trigger-button">
                     {{ t('common.operation') }}
                   </el-button>
@@ -1043,7 +1044,7 @@
         <vxe-grid v-else v-bind="productsGridOptions" :data="productsDialogData" class="publish-task-list-grid">
           <template #productImageSlot="{ row }">
             <div v-if="row.images && row.images.length" class="product-thumb-cell">
-              <el-image :src="getPreviewImageUrl(row.images[0], { width: 120, quality: 80, format: 'webp' })"
+              <el-image lazy :src="getPreviewImageUrl(row.images[0], { width: 120, quality: 80, format: 'webp' })"
                 :preview-src-list="row.images" :preview-teleported="true" :hide-on-click-modal="false"
                 fit="contain" class="product-thumb-image" />
             </div>
@@ -1224,7 +1225,7 @@
         <el-empty v-if="!publishUsageLoading && !publishUsageRecords.length" :description="t('psdSet.noPublishUsageRecords')" />
         <vxe-grid v-else v-bind="publishUsageGridOptions" :data="publishUsageRecords">
           <template #usageImageSlot="{ row }">
-            <el-image v-if="row.imageUrl" :src="row.imageUrl" fit="cover" class="publish-usage-image"
+            <el-image lazy v-if="row.imageUrl" :src="row.imageUrl" fit="cover" class="publish-usage-image"
               :preview-src-list="[row.imageUrl]" :preview-teleported="true" />
           </template>
           <template #usageConfigSlot="{ row }">
@@ -1294,14 +1295,15 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted, onUnmounted, watch, watchEffect } from "vue";
+import { ref, reactive, computed, onActivated, onDeactivated, onMounted, onUnmounted, watch, watchEffect } from "vue";
 import ContentWrap from "@/components/ContentWrap/src/ContentWrap.vue";
 import ListPageLayout from "@/components/ListPageLayout/index.vue";
-import { useWindowSize } from "@vueuse/core";
+import ListDateRangePicker from "@/components/ListDateRangePicker/index.vue";
+import { createDateRangeShortcuts } from "@/common/dateShortcuts";
 import { Search, DocumentCopy, WarningFilled, CircleCheck, Refresh, FolderOpened } from "@element-plus/icons-vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { useI18n } from "@/hooks/web/useI18n";
-import { buildOperationColumn, commonGridOptions } from "@/common/table";
+import { buildOperationColumn, commonGridOptions, useSharedWindowSize } from "@/common/table";
 import { formatTimestamp } from "@/common/date";
 import { stickerPsdSetApi, type PsdSetStatusStats } from "@/api/stickerPsdSet";
 import { getProductList } from "@/api/product/index";
@@ -1946,70 +1948,20 @@ const queryParams = reactive({
 const dateRange = ref<[string, string] | null>(null);
 
 // 日期快捷选项
-const dateShortcuts = [
-  {
-    text: t("psdSet.shortcutLastHour"),
-    value: () => {
-      const end = new Date();
-      const start = new Date(end.getTime() - 60 * 60 * 1000);
-      return [start, end];
-    },
+const dateShortcuts = createDateRangeShortcuts({
+  includeLastHour: true,
+  includeYesterday: true,
+  includeLast24Hours: false,
+  labels: {
+    lastHour: t("psdSet.shortcutLastHour"),
+    today: t("psdSet.shortcutToday"),
+    yesterday: t("psdSet.shortcutYesterday"),
+    last3Days: t("psdSet.shortcutLast3Days"),
+    last7Days: t("psdSet.shortcutLastWeek"),
+    last30Days: t("psdSet.shortcutLastMonth"),
+    last90Days: t("psdSet.shortcutLast3Months"),
   },
-  {
-    text: t("psdSet.shortcutToday"),
-    value: () => {
-      const end = new Date();
-      const start = new Date(end.getFullYear(), end.getMonth(), end.getDate(), 0, 0, 0, 0);
-      return [start, end];
-    },
-  },
-  {
-    text: t("psdSet.shortcutYesterday"),
-    value: () => {
-      const end = new Date();
-      end.setDate(end.getDate() - 1);
-      end.setHours(23, 59, 59, 999);
-      const start = new Date(end.getFullYear(), end.getMonth(), end.getDate(), 0, 0, 0, 0);
-      return [start, end];
-    },
-  },
-  {
-    text: t("psdSet.shortcutLast3Days"),
-    value: () => {
-      const end = new Date();
-      const start = new Date(end.getTime() - 3 * 24 * 60 * 60 * 1000);
-      start.setHours(0, 0, 0, 0);
-      return [start, end];
-    },
-  },
-  {
-    text: t("psdSet.shortcutLastWeek"),
-    value: () => {
-      const end = new Date();
-      const start = new Date(end.getTime() - 7 * 24 * 60 * 60 * 1000);
-      start.setHours(0, 0, 0, 0);
-      return [start, end];
-    },
-  },
-  {
-    text: t("psdSet.shortcutLastMonth"),
-    value: () => {
-      const end = new Date();
-      const start = new Date(end.getTime() - 30 * 24 * 60 * 60 * 1000);
-      start.setHours(0, 0, 0, 0);
-      return [start, end];
-    },
-  },
-  {
-    text: t("psdSet.shortcutLast3Months"),
-    value: () => {
-      const end = new Date();
-      const start = new Date(end.getTime() - 90 * 24 * 60 * 60 * 1000);
-      start.setHours(0, 0, 0, 0);
-      return [start, end];
-    },
-  },
-];
+});
 
 // 处理日期范围选择器变化
 function handleDateRangeChange(value: [string, string] | null) {
@@ -2473,7 +2425,7 @@ function getColumns() {
   return [...baseColumns, ...operationColumn];
 }
 
-const { height } = useWindowSize();
+const { height } = useSharedWindowSize();
 
 const gridOptions = ref<any>({
   ...commonGridOptions,
@@ -5118,6 +5070,21 @@ watch(
   },
 );
 
+function startPsdSetSchedulerRuntimeTimer() {
+  if (psdSetSchedulerRuntimeTimer) return;
+  psdSetSchedulerRuntimeTimer = setInterval(() => {
+    if (typeof document !== "undefined" && document.hidden) return;
+    void loadPsdSetSchedulerRuntime();
+  }, 30000);
+}
+
+function stopPsdSetSchedulerRuntimeTimer() {
+  if (psdSetSchedulerRuntimeTimer) {
+    clearInterval(psdSetSchedulerRuntimeTimer);
+    psdSetSchedulerRuntimeTimer = null;
+  }
+}
+
 onMounted(() => {
   websocketClient.events.on("production-status", productionStatusHandler);
   websocketClient.events.on("psAutomationStatus", psAutomationStatusHandler);
@@ -5127,9 +5094,15 @@ onMounted(() => {
     loadPublishUsageConfigOptions(),
   ]);
   restoreGenerateProductBatchProgress();
-  psdSetSchedulerRuntimeTimer = setInterval(() => {
-    void loadPsdSetSchedulerRuntime();
-  }, 30000);
+  startPsdSetSchedulerRuntimeTimer();
+});
+
+onActivated(() => {
+  startPsdSetSchedulerRuntimeTimer();
+});
+
+onDeactivated(() => {
+  stopPsdSetSchedulerRuntimeTimer();
 });
 
 onUnmounted(() => {
@@ -5145,10 +5118,7 @@ onUnmounted(() => {
     clearTimeout(psdSetRuntimeReloadTimer);
     psdSetRuntimeReloadTimer = null;
   }
-  if (psdSetSchedulerRuntimeTimer) {
-    clearInterval(psdSetSchedulerRuntimeTimer);
-    psdSetSchedulerRuntimeTimer = null;
-  }
+  stopPsdSetSchedulerRuntimeTimer();
 });
 
 getList();

@@ -1,4 +1,4 @@
-import { computed, ref } from "vue";
+import { computed, ref, shallowRef, watch } from "vue";
 import {
   websocketClient,
   type ClientConnectionChangedEvent,
@@ -16,7 +16,7 @@ const CLIENT_SOURCE = "客户端";
 const CLIENT_REFRESH_POLL_INTERVAL_MS = 15_000;
 const CLIENT_REFRESH_EVENT_BACKFILL_DELAY_MS = 1_000;
 
-export const myClients = ref<WebsocketConnectionVO[]>([]);
+export const myClients = shallowRef<WebsocketConnectionVO[]>([]);
 export const clientRefreshLoading = ref(false);
 export const lastClientRefreshAt = ref<string | null>(null);
 
@@ -107,7 +107,7 @@ export const refreshMyClients = async () => {
 };
 
 let checkClientConnectionTimer: ReturnType<typeof setInterval> | null = null;
-let statusWatcher: ReturnType<typeof setInterval> | null = null;
+let stopStatusWatch: (() => void) | null = null;
 let refreshByEventTimer: ReturnType<typeof setTimeout> | null = null;
 let realtimeListenersBound = false;
 
@@ -307,31 +307,26 @@ const stopClientConnectionCheck = (options: { clearClients?: boolean } = {}) => 
 };
 
 const watchWebSocketStatus = () => {
-  if (statusWatcher) {
-    clearInterval(statusWatcher);
+  if (stopStatusWatch) {
+    stopStatusWatch();
+    stopStatusWatch = null;
   }
 
-  statusWatcher = setInterval(() => {
-    const status = websocketClient.state.status;
-    if (status === "connected") {
-      if (!checkClientConnectionTimer) {
-        startClientConnectionCheck();
+  stopStatusWatch = watch(
+    () => websocketClient.state.status,
+    (status) => {
+      if (status === "connected") {
+        if (!checkClientConnectionTimer) {
+          startClientConnectionCheck();
+        }
+        return;
       }
-      return;
-    }
-    stopClientConnectionCheck({
-      clearClients: status === "idle" || status === "disconnected",
-    });
-  }, 1000);
-
-  if (websocketClient.state.status === "connected") {
-    startClientConnectionCheck();
-  } else {
-    stopClientConnectionCheck({
-      clearClients:
-        websocketClient.state.status === "idle" || websocketClient.state.status === "disconnected",
-    });
-  }
+      stopClientConnectionCheck({
+        clearClients: status === "idle" || status === "disconnected",
+      });
+    },
+    { immediate: true },
+  );
 };
 
 export const startWebSocketConnection = () => {
@@ -359,8 +354,8 @@ export const startConnectionChecks = () => {
 
 export const clearConnectionChecks = (_timers: { localTimer: number; remoteTimer: number }) => {
   stopClientConnectionCheck({ clearClients: true });
-  if (statusWatcher) {
-    clearInterval(statusWatcher);
-    statusWatcher = null;
+  if (stopStatusWatch) {
+    stopStatusWatch();
+    stopStatusWatch = null;
   }
 };

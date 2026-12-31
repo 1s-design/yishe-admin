@@ -35,7 +35,7 @@
               >
                 <template #operationDefaultSlot="{ row }">
                   <div class="flex justify-start">
-                    <el-dropdown class="operation-dropdown" placement="bottom-end">
+                    <el-dropdown :persistent="false" class="operation-dropdown" placement="bottom-end">
                       <el-button type="primary" link size="small" class="operation-trigger-button">{{ t('common.operation') }}</el-button>
                       <template #dropdown>
                         <el-dropdown-menu class="operation-menu-compact">
@@ -130,14 +130,13 @@
 
 <script setup lang="tsx">
 import { ref, reactive, computed, onMounted, onUnmounted, watchEffect, shallowRef } from "vue";
-import { buildOperationColumn, commonGridOptions } from "@/common/table";
+import { buildOperationColumn, commonGridOptions, useSharedWindowSize } from "@/common/table";
 import { formatTimestamp } from "@/common/date";
 import { useUserStore } from "@/store/modules/user";
 import { sortTypeOptions, defaultSortingValue } from "@/common/sort";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { getPsdTemplateList, addPsdTemplate, editPsdTemplate, deletePsdTemplate } from "@/api/shop"; // 实际接口导入
 import { Search, Plus, Delete } from "@element-plus/icons-vue";
-import { useWindowSize } from "@vueuse/core";
 import { ShopPlatformEnum } from '@/common/shop'
 import { getProductTemplateList, addProductTemplate, updateProductTemplate, deleteProductTemplate, getProductTemplateDetail } from '@/api/publish/template'
 import { ShopApi } from "@/api/shop/shopIndex";
@@ -170,7 +169,7 @@ const queryParams = reactive({
   sortingFields: defaultSortingValue(),
 });
 
-const { height } = useWindowSize();
+const { height } = useSharedWindowSize();
 
 const gridOptions = ref({
   ...commonGridOptions,
@@ -187,7 +186,7 @@ watchEffect(() => {
   gridOptions.value.maxHeight = Math.max(height.value - 280, 360);
 });
 
-const dataSource = ref([]);
+const dataSource = shallowRef([]);
 const loading = ref(false);
 const open = ref(false);
 const title = ref("");

@@ -1,4 +1,4 @@
-import { computed, ref } from "vue";
+import { computed, ref, shallowRef } from "vue";
 import { defineStore, storeToRefs } from "pinia";
 import {
   getMyClientNodeViews,
@@ -534,10 +534,14 @@ export const getClientServiceRuntime = (
 };
 
 export const useClientNodeStore = defineStore("client-node", () => {
-  const clients = ref<WebsocketConnectionVO[]>([]);
+  const clients = shallowRef<WebsocketConnectionVO[]>([]);
   const loading = ref(false);
   const initialized = ref(false);
   const detailLevel = ref<"none" | "summary" | "full">("none");
+  const WS_BATCH_FLUSH_MS = 250;
+  const pendingServiceRuntimeEvents = new Map<string, ServiceRuntimeEvent>();
+  const pendingPsAutomationEvents = new Map<string, PsAutomationStatusEvent>();
+  let pendingFlushTimer: ReturnType<typeof setTimeout> | null = null;
 
   const replaceClient = (
     clientId: string,
@@ -772,51 +776,116 @@ export const useClientNodeStore = defineStore("client-node", () => {
       .filter((client) => options.includeOffline || !!client.isOnline)
       .sort(compareClientNodes);
 
+  const applyServiceRuntimeToClient = (
+    previous: WebsocketConnectionVO | undefined,
+    event: ServiceRuntimeEvent,
+    pluginKey: ClientPluginKey,
+  ): WebsocketConnectionVO => {
+    const nextServices = { ...(previous?.clientInfo?.services || {}) };
+    const mergedRuntime = mergeServiceRuntime(
+      getClientServiceRuntime(previous, pluginKey),
+      event.runtime ? { lastCheckedAt: event.reportedAt, ...event.runtime } : {},
+    );
+    if (mergedRuntime) {
+      nextServices[pluginKey] = mergedRuntime;
+      const aliases = SERVICE_ALIAS_MAP[pluginKey] || [];
+      aliases.forEach((alias) => {
+        delete nextServices[alias];
+      });
+    }
+    return {
+      ...(previous || {
+        id: event.clientId,
+        namespace: "/ws",
+        connectedAt: event.reportedAt || null,
+        lastOnlineAt: event.reportedAt || null,
+        lastOfflineAt: null,
+        isOnline: true,
+        nodeStatus: "online",
+      }),
+      lastOnlineAt: event.reportedAt || previous?.lastOnlineAt || previous?.connectedAt || null,
+      lastOfflineAt: previous?.lastOfflineAt || null,
+      isOnline: true,
+      nodeStatus: "online",
+      clientInfo: {
+        ...(previous?.clientInfo || {}),
+        services: nextServices,
+      },
+    } as WebsocketConnectionVO;
+  };
+
+  const applyPsAutomationToClient = (
+    previous: WebsocketConnectionVO | undefined,
+    event: PsAutomationStatusEvent,
+  ): WebsocketConnectionVO => ({
+    ...(previous || {
+      id: event.clientId,
+      namespace: "/ws",
+      connectedAt: event.updatedAt || null,
+      lastOnlineAt: event.updatedAt || null,
+      lastOfflineAt: null,
+      isOnline: true,
+      nodeStatus: "online",
+    }),
+    lastOnlineAt: event.updatedAt || previous?.lastOnlineAt || previous?.connectedAt || null,
+    lastOfflineAt: previous?.lastOfflineAt || null,
+    isOnline: true,
+    nodeStatus: "online",
+    clientInfo: {
+      ...(previous?.clientInfo || {}),
+      psAutomation: {
+        ...(previous?.clientInfo?.psAutomation || {}),
+        ...event,
+      },
+    },
+  }) as WebsocketConnectionVO;
+
+  const flushPendingRuntimeEvents = () => {
+    if (pendingFlushTimer) {
+      clearTimeout(pendingFlushTimer);
+      pendingFlushTimer = null;
+    }
+    if (pendingServiceRuntimeEvents.size === 0 && pendingPsAutomationEvents.size === 0) {
+      return;
+    }
+
+    const nextMap = new Map(clients.value.map((item) => [item.id, item]));
+
+    pendingServiceRuntimeEvents.forEach((event) => {
+      const pluginKey = normalizeClientPluginKey(event.pluginKey || event.service);
+      if (!pluginKey || !event.clientId) return;
+      nextMap.set(
+        event.clientId,
+        applyServiceRuntimeToClient(nextMap.get(event.clientId), event, pluginKey),
+      );
+    });
+    pendingServiceRuntimeEvents.clear();
+
+    pendingPsAutomationEvents.forEach((event) => {
+      if (!event.clientId) return;
+      nextMap.set(event.clientId, applyPsAutomationToClient(nextMap.get(event.clientId), event));
+    });
+    pendingPsAutomationEvents.clear();
+
+    clients.value = Array.from(nextMap.values()).sort(compareClientNodes);
+  };
+
+  const schedulePendingFlush = () => {
+    if (pendingFlushTimer) return;
+    pendingFlushTimer = setTimeout(flushPendingRuntimeEvents, WS_BATCH_FLUSH_MS);
+  };
+
   const handleServiceRuntime = (event: ServiceRuntimeEvent) => {
     const pluginKey = normalizeClientPluginKey(event.pluginKey || event.service);
     if (!pluginKey || !event.clientId) return;
-
-    replaceClient(
-      event.clientId,
-      (previous) => {
-        const nextServices = { ...(previous?.clientInfo?.services || {}) };
-        const mergedRuntime = mergeServiceRuntime(
-          getClientServiceRuntime(previous, pluginKey),
-          event.runtime ? { lastCheckedAt: event.reportedAt, ...event.runtime } : {},
-        );
-        if (mergedRuntime) {
-          nextServices[pluginKey] = mergedRuntime;
-          const aliases = SERVICE_ALIAS_MAP[pluginKey] || [];
-          aliases.forEach((alias) => {
-            delete nextServices[alias];
-          });
-        }
-        return {
-          ...(previous || {
-            id: event.clientId,
-            namespace: "/ws",
-            connectedAt: event.reportedAt || null,
-            lastOnlineAt: event.reportedAt || null,
-            lastOfflineAt: null,
-            isOnline: true,
-            nodeStatus: "online",
-          }),
-          lastOnlineAt: event.reportedAt || previous?.lastOnlineAt || previous?.connectedAt || null,
-          lastOfflineAt: previous?.lastOfflineAt || null,
-          isOnline: true,
-          nodeStatus: "online",
-          clientInfo: {
-            ...(previous?.clientInfo || {}),
-            services: nextServices,
-          },
-        } as WebsocketConnectionVO;
-      },
-    );
+    pendingServiceRuntimeEvents.set(`${event.clientId}::${pluginKey}`, event);
+    schedulePendingFlush();
   };
 
   const handleClientConnectionChanged = (event: ClientConnectionChangedEvent) => {
     const clientId = event.client?.clientId;
     if (!clientId) return;
+    flushPendingRuntimeEvents();
 
     if (event.action === "removed") {
       replaceClient(
@@ -870,32 +939,8 @@ export const useClientNodeStore = defineStore("client-node", () => {
 
   const handlePsAutomationStatus = (event: PsAutomationStatusEvent) => {
     if (!event.clientId) return;
-    replaceClient(
-      event.clientId,
-      (previous) =>
-        ({
-          ...(previous || {
-            id: event.clientId,
-            namespace: "/ws",
-            connectedAt: event.updatedAt || null,
-            lastOnlineAt: event.updatedAt || null,
-            lastOfflineAt: null,
-            isOnline: true,
-            nodeStatus: "online",
-          }),
-          lastOnlineAt: event.updatedAt || previous?.lastOnlineAt || previous?.connectedAt || null,
-          lastOfflineAt: previous?.lastOfflineAt || null,
-          isOnline: true,
-          nodeStatus: "online",
-          clientInfo: {
-            ...(previous?.clientInfo || {}),
-            psAutomation: {
-              ...(previous?.clientInfo?.psAutomation || {}),
-              ...event,
-            },
-          },
-        }) as WebsocketConnectionVO,
-    );
+    pendingPsAutomationEvents.set(event.clientId, event);
+    schedulePendingFlush();
   };
 
   const ensureInitialized = (options: ClientNodeRefreshOptions = {}) => {

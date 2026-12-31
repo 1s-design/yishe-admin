@@ -17,7 +17,7 @@
                   />
                 </el-form-item>
               </el-col>
-              <!-- <el-col class="list-page-search-form__col--narrow" :xs="24" :sm="12" :md="8" :lg="5" :xl="4">
+              <!-- <el-col class="list-page-search-form__col--xs" :xs="24" :sm="12" :md="8" :lg="5" :xl="4">
                 <el-form-item label="运行环境">
                   <el-select v-model="queryParams.runtimeEnv" size="small" clearable @change="getList">
                     <el-option label="开发环境" value="development" />
@@ -25,7 +25,7 @@
                   </el-select>
                 </el-form-item>
               </el-col> -->
-              <el-col class="list-page-search-form__col--base" :xs="24" :sm="12" :md="8" :lg="6" :xl="5">
+              <el-col class="list-page-search-form__col--wide" :xs="24" :sm="12" :md="8" :lg="6" :xl="5">
                 <el-form-item :label="t('codeScriptSchedule.codeScript')">
                   <el-select
                     v-model="queryParams.scriptId"
@@ -44,7 +44,7 @@
                   </el-select>
                 </el-form-item>
               </el-col>
-              <el-col class="list-page-search-form__col--narrow" :xs="24" :sm="12" :md="8" :lg="4" :xl="3">
+              <el-col class="list-page-search-form__col--xs" :xs="24" :sm="12" :md="8" :lg="4" :xl="3">
                 <el-form-item :label="t('codeScriptSchedule.enabledStatus')">
                   <el-select v-model="queryParams.isEnabled" size="small" clearable @change="getList">
                     <el-option :label="t('codeScriptSchedule.enabled')" :value="true" />
@@ -137,7 +137,7 @@
                   <span>{{ formatScheduleDateTime(row.nextRunAt) }}</span>
                 </template>
                 <template #operationSlot="{ row }">
-                  <el-dropdown
+                  <el-dropdown :persistent="false"
                     trigger="click"
                     @command="(command) => handleOperationCommand(String(command), row)"
                     class="operation-dropdown"
@@ -351,7 +351,7 @@
             <span>{{ formatScheduleDateTime(row.startedAt) }}</span>
           </template>
           <template #executionOperationSlot="{ row }">
-            <el-dropdown
+            <el-dropdown :persistent="false"
               trigger="click"
               @command="(command) => handleExecutionOperationCommand(String(command), row)"
               class="operation-dropdown"
@@ -464,12 +464,11 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch, watchEffect } from "vue";
+import { computed, onMounted, reactive, ref, watch, watchEffect, shallowRef } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { Plus, Search } from "@element-plus/icons-vue";
-import { useWindowSize } from "@vueuse/core";
-import { buildOperationColumn, commonGridOptions } from "@/common/table";
+import { buildOperationColumn, commonGridOptions, useSharedWindowSize } from "@/common/table";
 import { useI18n } from "@/hooks/web/useI18n";
 import Pagination from "@/components/Pagination/index.vue";
 import ListPageLayout from "@/components/ListPageLayout/index.vue";
@@ -490,7 +489,7 @@ import {
 } from "@/api/codeScriptSchedule";
 
 const { t } = useI18n();
-const { height } = useWindowSize();
+const { height } = useSharedWindowSize();
 const route = useRoute();
 const router = useRouter();
 
@@ -510,7 +509,7 @@ const executionQuery = reactive({
 });
 
 const loading = ref(false);
-const dataSource = ref<any[]>([]);
+const dataSource = shallowRef<any[]>([]);
 const total = ref(0);
 const ids = ref<number[]>([]);
 const scriptOptions = ref<any[]>([]);

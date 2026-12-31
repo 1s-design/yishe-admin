@@ -163,6 +163,42 @@
                   </div>
                 </div>
 
+                <!-- 2.5 是否适合裁剪 -->
+                <div class="pqr-filter-section">
+                  <div class="pqr-filter-label">
+                    <span>适合裁剪</span>
+                    <span v-if="reviewFilters.canCrop !== undefined && reviewFilters.canCrop !== null" class="pqr-filter-val-hint">
+                      {{ reviewFilters.canCrop ? '仅可裁剪素材' : '仅不可裁剪 (禁裁)' }}
+                    </span>
+                  </div>
+                  <div class="pqr-filter-chips">
+                    <button
+                      type="button"
+                      class="pqr-chip"
+                      :class="{ 'is-active': reviewFilters.canCrop === undefined || reviewFilters.canCrop === null }"
+                      @click="reviewFilters.canCrop = undefined"
+                    >
+                      全部
+                    </button>
+                    <button
+                      type="button"
+                      class="pqr-chip"
+                      :class="{ 'is-active': reviewFilters.canCrop === true }"
+                      @click="reviewFilters.canCrop = true"
+                    >
+                      可裁剪
+                    </button>
+                    <button
+                      type="button"
+                      class="pqr-chip"
+                      :class="{ 'is-active': reviewFilters.canCrop === false }"
+                      @click="reviewFilters.canCrop = false"
+                    >
+                      不可裁剪 (禁裁)
+                    </button>
+                  </div>
+                </div>
+
                 <!-- 3. 时间范围 -->
                 <div class="pqr-filter-section">
                   <div class="pqr-filter-label">
@@ -924,6 +960,7 @@ const filterPopoverVisible = ref(false)
 
 export interface QuickReviewFiltersState {
   isCutout?: boolean | null | undefined
+  canCrop?: boolean | null | undefined
   suffix: string[]
   aspectRatioCategory: string
   /** 继承自列表页的精细尺寸形状（多选，如 wide / ultra-long） */
@@ -937,6 +974,7 @@ export interface QuickReviewFiltersState {
 
 const reviewFilters = ref<QuickReviewFiltersState>({
   isCutout: undefined,
+  canCrop: undefined,
   suffix: [],
   aspectRatioCategory: 'all',
   sizeShape: [],
@@ -982,6 +1020,7 @@ const RATIO_PRESET_QUERY: Record<string, { target: number; tolerance: number }> 
 const activeFilterCount = computed(() => {
   let count = 0
   if (reviewFilters.value.isCutout !== undefined && reviewFilters.value.isCutout !== null) count++
+  if (reviewFilters.value.canCrop !== undefined && reviewFilters.value.canCrop !== null) count++
   if (reviewFilters.value.suffix && reviewFilters.value.suffix.length > 0) count++
   if (
     hasInheritedRatio.value ||
@@ -1011,6 +1050,26 @@ const activeFilterTags = computed(() => {
       label: '未抠图',
       onRemove: () => {
         reviewFilters.value.isCutout = undefined
+        applyFilters()
+      }
+    })
+  }
+
+  if (reviewFilters.value.canCrop === true) {
+    tags.push({
+      key: 'canCrop',
+      label: '可裁剪',
+      onRemove: () => {
+        reviewFilters.value.canCrop = undefined
+        applyFilters()
+      }
+    })
+  } else if (reviewFilters.value.canCrop === false) {
+    tags.push({
+      key: 'canCrop',
+      label: '禁裁',
+      onRemove: () => {
+        reviewFilters.value.canCrop = undefined
         applyFilters()
       }
     })
@@ -1118,6 +1177,7 @@ function initReviewFilters() {
 
   reviewFilters.value = {
     isCutout: hasInit && init.isCutout !== undefined && init.isCutout !== '' ? init.isCutout : undefined,
+    canCrop: hasInit && init.canCrop !== undefined && init.canCrop !== '' ? init.canCrop : undefined,
     suffix: hasInit && Array.isArray(init.suffix) ? [...init.suffix] : hasInit && init.suffix ? [init.suffix] : [],
     aspectRatioCategory: sizeShape.length || hasTarget ? 'all' : category,
     sizeShape,
@@ -1170,6 +1230,7 @@ function applyFilters() {
 function resetFilters() {
   reviewFilters.value = {
     isCutout: undefined,
+    canCrop: undefined,
     suffix: [],
     aspectRatioCategory: 'all',
     sizeShape: [],
@@ -1256,6 +1317,11 @@ function buildQueryPayload(mode: QuickReviewMode, page = 1) {
   // 1. 是否抠图过滤
   if (reviewFilters.value.isCutout !== undefined && reviewFilters.value.isCutout !== null) {
     params.isCutout = reviewFilters.value.isCutout
+  }
+
+  // 1.5 是否适合裁剪过滤
+  if (reviewFilters.value.canCrop !== undefined && reviewFilters.value.canCrop !== null) {
+    params.canCrop = reviewFilters.value.canCrop
   }
 
   // 2. 文件后缀过滤

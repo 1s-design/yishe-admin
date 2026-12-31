@@ -214,7 +214,7 @@
         </template>
         <template #operationDefaultSlot="{ row }">
           <div class="flex items-center">
-            <el-dropdown
+            <el-dropdown :persistent="false"
               trigger="click"
               @command="(command) => handleOperationCommand(command, row)"
               class="operation-dropdown"
@@ -605,14 +605,14 @@ import {
 } from "@/api/sentence";
 import { formatTimestamp } from "@/common/date";
 import { getUserList } from "@/api/user";
-import { buildOperationColumn, commonGridOptions } from "@/common/table";
+import { buildOperationColumn, commonGridOptions, useSharedWindowSize } from "@/common/table";
 import ContentWrap from "@/components/ContentWrap/src/ContentWrap.vue";
 import Pagination from "@/components/Pagination/index.vue";
 import ListPageLayout from "@/components/ListPageLayout/index.vue";
 import FolderTree from "@/components/material/FolderTree.vue";
 import TableRowDragHandle from "@/components/TableRowDragHandle/index.vue";
 import SentenceQuickReview from "./SentenceQuickReview.vue";
-import { useWindowSize, useLocalStorage } from "@vueuse/core";
+import { useLocalStorage } from "@vueuse/core";
 import { useUserStore } from "@/store/modules/user";
 import { computed } from "vue";
 import { useFolderRowDrag } from "@/hooks/useFolderRowDrag";
@@ -624,7 +624,7 @@ const selectedFolderId = ref<string | null>("__all__");
 
 const userStore = useUserStore();
 const isAdmin = computed(() => userStore.user?.isAdmin ?? false);
-const { height, width: viewportWidth } = useWindowSize();
+const { height, width: viewportWidth } = useSharedWindowSize();
 
 // 移动端断点与全局 index.scss 保持一致（<= 768px）
 const isMobile = computed(() => viewportWidth.value <= 768);

@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { reactive, toRefs, watch } from "vue";
+import { onBeforeUnmount, reactive, toRefs, watch } from "vue";
 import { extractCOSFilename } from "@/utils/cosPath";
 import { PreviewState } from "./types";
 import { downloadFile } from "./util";
@@ -129,9 +129,10 @@ const listenerKeydown = (e: any) => {
     state.show = false;
   }
 };
-// 移除事件
+// 移除拖拽事件
 const clearEvent = () => {
   document.removeEventListener("mousemove", handleMore, false);
+  document.removeEventListener("mouseup", clearEvent, false);
 };
 // 按住鼠标移动时的处理
 const handleMore = (e: any) => {
@@ -143,6 +144,12 @@ const handleMore = (e: any) => {
 // 阻止默认行为
 const preventDefault = (e: any) => {
   e.preventDefault();
+};
+const cleanupGlobalListeners = () => {
+  document.body.style.overflow = "";
+  clearEvent();
+  document.removeEventListener("mousemove", preventDefault, false);
+  document.removeEventListener("keydown", listenerKeydown, false);
 };
 // 关闭时重置值
 const reset = () => {
@@ -166,15 +173,16 @@ watch(
       document.addEventListener("mousemove", preventDefault, false);
       document.addEventListener("keydown", listenerKeydown, false);
     } else {
-      document.body.style.overflow = "";
-      document.removeEventListener("mousemove", preventDefault, false);
-      document.removeEventListener("mouseup", clearEvent, false);
-      document.removeEventListener("keydown", listenerKeydown, false);
+      cleanupGlobalListeners();
       reset();
     }
   },
   { immediate: true }
 );
+
+onBeforeUnmount(() => {
+  cleanupGlobalListeners();
+});
 
 const {
   defaultOptions,

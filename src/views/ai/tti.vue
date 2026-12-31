@@ -17,7 +17,7 @@
                   />
                 </el-form-item>
               </el-col>
-              <el-col class="list-page-search-form__col--base" :xs="24" :sm="12" :md="8" :lg="5">
+              <el-col class="list-page-search-form__col--narrow" :xs="24" :sm="12" :md="8" :lg="5">
                 <el-form-item label="图片尺寸">
                   <el-select v-model="queryParams.size" size="small" clearable placeholder="全部">
                     <el-option
@@ -83,9 +83,9 @@
                 @checkbox-all="checkboxAllChange"
               >
                 <template #imageSlot="{ row }">
-                  <el-image
+                  <el-image lazy
                     v-if="row.url || row.resultUrl"
-                    :src="row.url || row.resultUrl"
+                    :src="getFastPreviewImageUrl(row.url || row.resultUrl, { width: 160 }) || (row.url || row.resultUrl)"
                     :preview-src-list="[row.url || row.resultUrl]"
                     :preview-teleported="true"
                     fit="cover"
@@ -142,44 +142,29 @@
                 </template>
 
                 <template #configParamsSlot="{ row }">
-                  <div v-if="row.configParams" class="flex flex-wrap gap-1 text-[11px]">
-                    <span
-                      v-if="row.configParams.specCode"
-                      class="tti-spec-badge"
-                    >
+                  <div v-if="row.configParams" class="flex flex-wrap gap-1">
+                    <AppTag v-if="row.configParams.specCode" type="primary">
                       {{ getSpecLabel(row.configParams.specCode) }}
-                    </span>
-                    <span
-                      v-if="row.configParams.model"
-                      class="tti-model-badge"
-                    >
+                    </AppTag>
+                    <AppTag v-if="row.configParams.model" type="neutral">
                       {{ row.configParams.model }}
-                    </span>
-                    <span
-                      v-if="getConfigParamValue(row, 'size')"
-                      class="tti-param-badge"
-                    >
-                      <i class="mdi mdi-aspect-ratio mr-0.5"></i>{{ getConfigParamValue(row, 'size') }}
-                    </span>
-                    <span
-                      v-if="getConfigParamValue(row, 'style')"
-                      class="tti-param-badge"
-                    >
+                    </AppTag>
+                    <AppTag v-if="getConfigParamValue(row, 'size')" variant="outline">
+                      {{ getConfigParamValue(row, 'size') }}
+                    </AppTag>
+                    <AppTag v-if="getConfigParamValue(row, 'style')" variant="outline">
                       {{ currentStyleLabelMap[getConfigParamValue(row, 'style')] || getConfigParamValue(row, 'style') }}
-                    </span>
-                    <span
-                      v-if="getConfigParamValue(row, 'quality')"
-                      class="tti-param-badge"
-                    >
+                    </AppTag>
+                    <AppTag v-if="getConfigParamValue(row, 'quality')" variant="outline">
                       {{ getConfigParamValue(row, 'quality') }}
-                    </span>
+                    </AppTag>
                   </div>
                   <span v-else>-</span>
                 </template>
 
                 <template #operationSlot="{ row }">
                   <div class="flex justify-start">
-                    <el-dropdown class="operation-dropdown" placement="bottom-end">
+                    <el-dropdown :persistent="false" class="operation-dropdown" placement="bottom-end">
                       <el-button type="primary" link size="small" class="operation-trigger-button"
                         >操作</el-button
                       >
@@ -276,7 +261,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, onMounted, watchEffect, computed, watch } from "vue";
+import { getFastPreviewImageUrl } from "@/utils/image";
+import { ref, reactive, onMounted, watchEffect, computed, watch, shallowRef } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { Plus, Search, Refresh, Delete, Loading } from "@element-plus/icons-vue";
 import {
@@ -288,8 +274,7 @@ import {
 import OpenAiTtiForm from "./components/tti/OpenAiTtiForm.vue";
 import DashScopeTtiForm from "./components/tti/DashScopeTtiForm.vue";
 import VolcengineSeedreamTtiForm from "./components/tti/VolcengineSeedreamTtiForm.vue";
-import { buildOperationColumn, commonGridOptions } from "@/common/table";
-import { useWindowSize } from "@vueuse/core";
+import { buildOperationColumn, commonGridOptions, useSharedWindowSize } from "@/common/table";
 import Pagination from "@/components/Pagination/index.vue";
 import ContentWrap from "@/components/ContentWrap/src/ContentWrap.vue";
 import ListPageLayout from "@/components/ListPageLayout/index.vue";
@@ -324,7 +309,7 @@ const submitLoading = ref(false);
 const deleteLoading = ref(false);
 const dialogVisible = ref(false);
 const total = ref(0);
-const dataSource = ref<any[]>([]);
+const dataSource = shallowRef<any[]>([]);
 const selectedIds = ref<string[]>([]);
 
 const specOptions = [
@@ -357,7 +342,7 @@ const queryParams = reactive({
   size: "",
 });
 
-const { height } = useWindowSize();
+const { height } = useSharedWindowSize();
 const gridOptions = reactive({
   ...commonGridOptions,
   maxHeight: Math.max(height.value - 280, 360),
@@ -589,38 +574,5 @@ onMounted(() => {
   width: 260px;
 }
 
-.tti-spec-badge {
-  display: inline-flex;
-  align-items: center;
-  border-radius: 4px;
-  padding: 2px 6px;
-  background-color: var(--el-color-primary-light-9);
-  color: var(--el-color-primary);
-  font-weight: 500;
-}
 
-.tti-model-badge {
-  display: inline-flex;
-  align-items: center;
-  border-radius: 4px;
-  padding: 2px 6px;
-  background-color: var(--el-fill-color, #f0f2f5);
-  color: var(--el-text-color-regular, #606266);
-}
-
-.tti-param-badge {
-  display: inline-flex;
-  align-items: center;
-  border-radius: 4px;
-  padding: 2px 6px;
-  border: 1px solid var(--el-border-color-lighter, #ebeef5);
-  background-color: var(--el-fill-color-light, #fafafa);
-  color: var(--el-text-color-secondary, #909399);
-}
-
-:global(html.dark) .tti-param-badge {
-  background-color: var(--el-fill-color, #262727);
-  border-color: var(--el-border-color-lighter, #363637);
-  color: var(--el-text-color-secondary, #a8abb2);
-}
 </style>

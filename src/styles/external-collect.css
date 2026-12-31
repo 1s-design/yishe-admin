@@ -561,43 +561,53 @@
 
 .status-pill {
   display: inline-flex;
-  min-height: 30px;
-  padding: 0 10px;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--el-text-color-secondary);
-  background: var(--el-fill-color-light);
-  border: 1px solid var(--el-border-color);
-  border-radius: 999px;
   align-items: center;
-  gap: 7px;
+  gap: 5px;
+  height: 22px;
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  color: var(--cf-tag-neutral-text);
+  background: var(--cf-tag-neutral-bg);
+  border: none;
+  border-radius: 9999px;
+  white-space: nowrap;
 }
 
 .status-pill__dot {
-  width: 7px;
-  height: 7px;
-  background: currentcolor;
-  border-radius: 999px;
+  width: 6px;
+  height: 6px;
+  background: var(--cf-tag-neutral-dot, currentcolor);
+  border-radius: 50%;
+  flex-shrink: 0;
 }
 
 .status-pill.is-success {
-  color: var(--el-color-success);
-  background: var(--el-color-success-light-9);
-  border-color: var(--el-color-success-light-5);
+  color: var(--cf-tag-success-text);
+  background: var(--cf-tag-success-bg);
+  border-color: var(--cf-tag-success-border);
+}
+
+.status-pill.is-success .status-pill__dot {
+  background: var(--cf-tag-success-dot);
 }
 
 .status-pill.is-warning {
-  color: var(--el-color-warning);
-  background: var(--el-color-warning-light-9);
-  border-color: var(--el-color-warning-light-5);
+  color: var(--cf-tag-warning-text);
+  background: var(--cf-tag-warning-bg);
+  border-color: var(--cf-tag-warning-border);
 }
 
-.status-pill.is-muted {
-  color: var(--el-text-color-secondary);
+.status-pill.is-warning .status-pill__dot {
+  background: var(--cf-tag-warning-dot);
 }
 
+.status-pill.is-muted,
 .status-pill.is-neutral {
-  color: var(--el-text-color-secondary);
+  color: var(--cf-tag-neutral-text);
+  background: var(--cf-tag-neutral-bg);
+  border-color: var(--cf-tag-neutral-border);
 }
 
 /* ─── 结果区域 ─── */

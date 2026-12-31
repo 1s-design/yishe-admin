@@ -13,18 +13,18 @@ const { wsCache } = useCache()
 
 const DARK_THEME: ThemeTypes = {
   elColorPrimary: '#6900ff',
-  leftMenuBorderColor: '#242424',
-  leftMenuBgColor: '#101010',
-  leftMenuBgLightColor: '#141414',
-  leftMenuBgActiveColor: '#181818',
-  leftMenuCollapseBgActiveColor: '#181818',
-  leftMenuTextColor: '#b9c0cc',
-  logoTitleTextColor: '#f3f4f6',
+  leftMenuBorderColor: 'rgba(255, 255, 255, 0.13)',
+  leftMenuBgColor: '#000000',
+  leftMenuBgLightColor: '#0a0a0a',
+  leftMenuBgActiveColor: '#141414',
+  leftMenuCollapseBgActiveColor: '#141414',
+  leftMenuTextColor: 'rgba(255, 255, 255, 0.78)',
+  logoTitleTextColor: '#ffffff',
   logoBorderColor: 'inherit',
-  topHeaderBgColor: 'rgba(16, 16, 16, 0.94)',
-  topHeaderTextColor: '#d8dde6',
-  topHeaderHoverColor: '#181818',
-  topToolBorderColor: '#242424'
+  topHeaderBgColor: '#000000',
+  topHeaderTextColor: '#e5e5e5',
+  topHeaderHoverColor: '#141414',
+  topToolBorderColor: 'rgba(255, 255, 255, 0.13)'
 }
 
 const LIGHT_THEME: ThemeTypes = {
@@ -286,9 +286,12 @@ export const useAppStore = defineStore('app', {
       wsCache.set(CACHE_KEY.THEME, this.theme)
     },
     setCssVarTheme() {
+      const primaryOverride = this.theme?.elColorPrimary
+        ? { elColorPrimary: this.theme.elColorPrimary }
+        : {}
       const currentTheme = this.isDark
-        ? { ...DARK_THEME, ...this.theme }
-        : { ...LIGHT_THEME, ...(this.theme?.elColorPrimary ? { elColorPrimary: this.theme.elColorPrimary } : {}) }
+        ? { ...DARK_THEME, ...primaryOverride }
+        : { ...LIGHT_THEME, ...primaryOverride }
 
       for (const key in currentTheme) {
         setCssVar(`--${humpToUnderline(key)}`, currentTheme[key])

@@ -25,10 +25,17 @@ export function getVideoTemplateHealth() {
   })
 }
 
+export function getVideoRecordStorageInfo() {
+  return request.get({
+    url: '/remotion-video-record/storage-info'
+  })
+}
+
 export function generateVideoRecord(data: {
   templateId: string
   title?: string
   timeoutMs?: number
+  storageType?: 'local' | 'cloud'
   inputProps?: Record<string, any>
 }) {
   return request.post({
@@ -37,11 +44,34 @@ export function generateVideoRecord(data: {
   })
 }
 
+export function registerLocalVideoRecord(data: {
+  localPath: string
+  title?: string
+  templateId?: string
+  templateName?: string
+  creationMode?: string
+  prompt?: string | null
+  copyToDefaultDir?: boolean
+  inputProps?: Record<string, any>
+}) {
+  return request.post({
+    url: '/remotion-video-record/register-local',
+    data
+  })
+}
+
+export function uploadVideoRecordToCloud(id: string) {
+  return request.post({
+    url: `/remotion-video-record/${id}/upload-cloud`
+  })
+}
+
 export function getVideoRecordPage(params: {
   currentPage?: number
   pageSize?: number
   keyword?: string
   status?: string
+  storageType?: 'local' | 'cloud' | ''
 }) {
   return request.get({
     url: '/remotion-video-record/page',
@@ -55,9 +85,10 @@ export function getVideoRecordDetail(id: string) {
   })
 }
 
-export function deleteVideoRecord(id: string) {
+export function deleteVideoRecord(id: string, deleteLocalFile = false) {
   return request.delete({
-    url: `/remotion-video-record/${id}`
+    url: `/remotion-video-record/${id}`,
+    params: deleteLocalFile ? { deleteLocalFile: 'true' } : undefined
   })
 }
 
@@ -84,4 +115,3 @@ export function retryVideoRecord(id: string) {
     url: `/remotion-video-record/${id}/retry`
   })
 }
-

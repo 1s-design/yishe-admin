@@ -3,40 +3,36 @@
     <div v-if="visible" class="qr">
       <!-- ================= 左侧：负责图片展示与舞台交互 ================= -->
       <section class="qr__stage-wrap">
-        <!-- 极简悬浮顶条：无实体头栏，浮动毛玻璃轻量控件 -->
+        <!-- 极简悬浮顶条 -->
         <header class="qr__floating-bar">
           <div class="qr__floating-left">
             <span class="qr__floating-progress">
               {{ processedCount }}<template v-if="total"> / {{ total }}</template>
             </span>
-            <span class="qr__floating-badge">自定义贴纸</span>
 
-            <!-- 审核范围：切换后从头重新取数 -->
             <div class="qr__filter-group">
               <el-select
                 v-model="reviewSort"
                 size="small"
                 class="qr__filter-select"
                 popper-class="qr-filter-popper"
-                :title="reviewSort === 'random' ? '随机顺序（每次切换都会重新抽样）' : '按贴纸创建时间排序'"
                 @change="applyReviewFilterChange"
               >
-                <el-option label="排序：最新" value="latest" />
-                <el-option label="排序：最早" value="earliest" />
-                <el-option label="排序：随机" value="random" />
+                <el-option label="最新" value="latest" />
+                <el-option label="最早" value="earliest" />
+                <el-option label="随机" value="random" />
               </el-select>
             </div>
 
-            <!-- 撤销删除胶囊 -->
             <button
               v-if="canUndoDelete"
               type="button"
               class="qr__undo-top-btn"
-              :title="`撤销删除（还有 ${deleteQueue.length} 张待删，快捷键：Z 或 Ctrl+Z）`"
+              title="撤销删除（快捷键：Z）"
               @click="undoLastDelete"
             >
               <span class="qr__undo-top-icon">↺</span>
-              <span class="qr__undo-top-text">撤销删除</span>
+              <span class="qr__undo-top-text">撤销</span>
               <span class="qr__undo-top-badge">{{ deleteQueue.length }}</span>
             </button>
 
@@ -44,7 +40,6 @@
               v-if="skippedCount"
               type="button"
               class="qr__text-btn"
-              title="把本次忽略的贴纸重新放回队列末尾"
               @click="resetSkipped"
             >
               重置忽略
@@ -52,47 +47,51 @@
             <button
               type="button"
               class="qr__text-btn"
-              title="重新从第一页加载"
               @click="reload"
             >
-              重新加载
+              刷新
             </button>
           </div>
 
           <div class="qr__floating-right">
             <div class="qr__stats">
               <span class="qr__stat-item">
-                <i class="qr__stat-dot qr__stat-dot--copy"></i>
-                <span class="qr__stat-name">已复制</span>
-                <span class="qr__stat-val">{{ copiedCount }}</span>
-              </span>
-              <span class="qr__stat-divider">/</span>
-              <span class="qr__stat-item">
                 <i class="qr__stat-dot qr__stat-dot--move"></i>
-                <span class="qr__stat-name">已移动</span>
+                <span class="qr__stat-name">移入</span>
                 <span class="qr__stat-val">{{ movedCount }}</span>
               </span>
+              <template v-if="copiedCount">
+                <span class="qr__stat-divider">/</span>
+                <span class="qr__stat-item">
+                  <i class="qr__stat-dot qr__stat-dot--copy"></i>
+                  <span class="qr__stat-name">复制</span>
+                  <span class="qr__stat-val">{{ copiedCount }}</span>
+                </span>
+              </template>
               <span class="qr__stat-divider">/</span>
               <span class="qr__stat-item">
                 <i class="qr__stat-dot qr__stat-dot--delete"></i>
-                <span class="qr__stat-name">已删除</span>
+                <span class="qr__stat-name">删除</span>
                 <span class="qr__stat-val">{{ deletedCount }}</span>
               </span>
-              <span class="qr__stat-divider">/</span>
-              <span class="qr__stat-item">
-                <i class="qr__stat-dot qr__stat-dot--rework"></i>
-                <span class="qr__stat-name">已返工</span>
-                <span class="qr__stat-val">{{ reworkedCount }}</span>
-              </span>
-              <span class="qr__stat-divider">/</span>
-              <span class="qr__stat-item">
-                <i class="qr__stat-dot qr__stat-dot--skip"></i>
-                <span class="qr__stat-name">已忽略</span>
-                <span class="qr__stat-val">{{ skippedCount }}</span>
-              </span>
+              <template v-if="reworkedCount">
+                <span class="qr__stat-divider">/</span>
+                <span class="qr__stat-item">
+                  <i class="qr__stat-dot qr__stat-dot--rework"></i>
+                  <span class="qr__stat-name">返工</span>
+                  <span class="qr__stat-val">{{ reworkedCount }}</span>
+                </span>
+              </template>
+              <template v-if="skippedCount">
+                <span class="qr__stat-divider">/</span>
+                <span class="qr__stat-item">
+                  <i class="qr__stat-dot qr__stat-dot--skip"></i>
+                  <span class="qr__stat-name">忽略</span>
+                  <span class="qr__stat-val">{{ skippedCount }}</span>
+                </span>
+              </template>
             </div>
 
-            <!-- 当没有当前卡片时（已审核完毕或加载失败），左侧浮动条提供退出按钮 -->
             <button
               v-if="!current"
               type="button"
@@ -161,27 +160,26 @@
         </div>
 
         <div v-else class="qr__state">
-          <p class="qr__state-title">已审核完全部自定义贴纸</p>
+          <p class="qr__state-title">已审核完全部贴纸</p>
           <p class="qr__state-desc">
-            本次共处理 {{ processedCount }} 张（复制到图库 {{ copiedCount }} · 移动到图库 {{ movedCount }} · 彻底删除 {{ deletedCount }} · 返工 {{ reworkedCount }} · 忽略 {{ skippedCount }}）
+            共处理 {{ processedCount }} 张 · 移入素材库 {{ movedCount }}<template v-if="copiedCount"> · 复制保留 {{ copiedCount }}</template> · 删除 {{ deletedCount }}<template v-if="reworkedCount"> · 返工 {{ reworkedCount }}</template><template v-if="skippedCount"> · 忽略 {{ skippedCount }}</template>
           </p>
           <div class="mt-4 flex gap-3 justify-center">
             <button type="button" class="qr__state-btn" @click="reload">重新加载</button>
-            <button type="button" class="qr__state-btn qr__state-btn--sub" @click="close">关闭退出</button>
+            <button type="button" class="qr__state-btn qr__state-btn--sub" @click="close">关闭</button>
           </div>
         </div>
 
-        <!-- 底部动作：悬浮毛玻璃胶囊 Dock 风格 -->
+        <!-- 底部极简操作 Dock：默认主动作 = 移入素材库 -->
         <footer class="qr__dock">
           <div class="qr__dock-capsule">
             <button
               type="button"
               class="qr__dock-btn qr__dock-btn--skip"
               :disabled="!current"
-              title="忽略该贴纸并看下一张（快捷键：← 或 A）"
+              title="忽略并看下一张（← / A）"
               @click="actSkip"
             >
-              <span class="qr__dock-arrow">←</span>
               <span class="qr__dock-text">忽略</span>
               <kbd class="qr__dock-kbd">A</kbd>
             </button>
@@ -192,11 +190,10 @@
               type="button"
               class="qr__dock-btn qr__dock-btn--delete"
               :disabled="!current"
-              title="彻底删除该贴纸（快捷键：↓ 或 S）"
+              title="彻底删除（↓ / S）"
               @click="actDelete"
             >
-              <span class="qr__dock-arrow">↓</span>
-              <span class="qr__dock-text">彻底删除</span>
+              <span class="qr__dock-text">删除</span>
               <kbd class="qr__dock-kbd">S</kbd>
             </button>
 
@@ -206,11 +203,10 @@
               type="button"
               class="qr__dock-btn qr__dock-btn--rework"
               :disabled="!current"
-              title="对该贴纸提出微调意见并派发返工任务（快捷键：R）"
+              title="返工微调（R）"
               @click="openReworkDialog"
             >
-              <span class="qr__dock-arrow">↺</span>
-              <span class="qr__dock-text">返工微调</span>
+              <span class="qr__dock-text">返工</span>
               <kbd class="qr__dock-kbd">R</kbd>
             </button>
 
@@ -218,27 +214,12 @@
 
             <button
               type="button"
-              class="qr__dock-btn qr__dock-btn--move"
+              class="qr__dock-btn qr__dock-btn--move-primary"
               :disabled="!current"
-              title="移动该贴纸到图库并移除原自定义贴纸（快捷键：M）"
+              title="默认：移动到素材库并清理原自定义贴纸（→ / D）"
               @click="actMove"
             >
-              <span class="qr__dock-arrow">↗</span>
-              <span class="qr__dock-text">移动到图库</span>
-              <kbd class="qr__dock-kbd">M</kbd>
-            </button>
-
-            <div class="qr__dock-sep"></div>
-
-            <button
-              type="button"
-              class="qr__dock-btn qr__dock-btn--copy"
-              :disabled="!current"
-              title="复制该贴纸到图库，保留原自定义贴纸（快捷键：→ 或 D）"
-              @click="actCopy"
-            >
-              <span class="qr__dock-arrow">→</span>
-              <span class="qr__dock-text">复制到图库</span>
+              <span class="qr__dock-text">移入素材库</span>
               <kbd class="qr__dock-kbd">D</kbd>
             </button>
           </div>
@@ -362,47 +343,27 @@
           </div>
         </div>
 
-        <!-- 侧边栏贴底操作栏 -->
+        <!-- 侧边栏极简贴底操作栏：主按钮移入素材库 + 轻量保留副本 -->
         <div class="qr__side-footer">
           <button
             type="button"
             class="qr__submit-btn"
             :disabled="!current"
-            title="一键复制贴纸到图库，保留原自定义贴纸（快捷键：D 或 →）"
-            @click="actCopy"
-          >
-            <span>复制到图库</span>
-            <kbd class="qr__kbd-hint">D / →</kbd>
-          </button>
-          <button
-            type="button"
-            class="qr__move-side-btn"
-            :disabled="!current"
-            title="移动到图库并移除原自定义贴纸（快捷键：M）"
+            title="默认：移动到素材库并清理原自定义贴纸（D / →）"
             @click="actMove"
           >
-            <span>移动</span>
-            <kbd class="qr__kbd-hint qr__kbd-hint--move">M</kbd>
+            <span>移入素材库</span>
+            <kbd class="qr__kbd-hint">D</kbd>
           </button>
           <button
             type="button"
-            class="qr__rework-side-btn"
+            class="qr__copy-side-btn"
             :disabled="!current"
-            title="返工微调（快捷键：R）"
-            @click="openReworkDialog"
+            title="复制到素材库并保留原自定义贴纸（C）"
+            @click="actCopy"
           >
-            <span>返工</span>
-            <kbd class="qr__kbd-hint qr__kbd-hint--purple">R</kbd>
-          </button>
-          <button
-            type="button"
-            class="qr__delete-btn"
-            :disabled="!current"
-            title="彻底删除该贴纸（快捷键：S 或 ↓）"
-            @click="actDelete"
-          >
-            <span>删除</span>
-            <kbd class="qr__kbd-hint qr__kbd-hint--danger">S / ↓</kbd>
+            <span>复制保留</span>
+            <kbd class="qr__kbd-hint qr__kbd-hint--subtle">C</kbd>
           </button>
         </div>
       </aside>
@@ -526,8 +487,8 @@ const DELETE_DEBOUNCE = 1000;
 const SWIPE_THRESHOLD = 70;
 
 const SWIPE_HINT_TEXT: Record<string, string> = {
-  copy: "复制到图库",
-  delete: "彻底删除",
+  move: "移入素材库",
+  delete: "删除",
   skip: "忽略",
 };
 
@@ -1141,7 +1102,7 @@ function actMove(): void {
   moveQueue.value.push(item);
   movedCount.value += 1;
   item.imported = true;
-  pushToast("已移动到图库", "success");
+  pushToast("已移入素材库", "success");
   scheduleMoveFlush();
   afterAdvance();
 }
@@ -1453,7 +1414,7 @@ const swipeHint = computed(() => {
   if (!dragging.value) return "";
   const { x, y } = swipe.value;
   if (Math.abs(x) < 40 && Math.abs(y) < 40) return "";
-  if (Math.abs(x) >= Math.abs(y)) return x > 0 ? "copy" : "skip";
+  if (Math.abs(x) >= Math.abs(y)) return x > 0 ? "move" : "skip";
   return y > 0 ? "delete" : "";
 });
 
@@ -1482,7 +1443,7 @@ function onPointerUp(): void {
   if (Math.abs(x) < SWIPE_THRESHOLD && Math.abs(y) < SWIPE_THRESHOLD) return;
 
   if (Math.abs(x) >= Math.abs(y)) {
-    if (x > 0) actCopy();
+    if (x > 0) actMove();
     else actSkip();
     return;
   }
@@ -1507,15 +1468,23 @@ function onKeydown(event: KeyboardEvent): void {
     return;
   }
 
+  if ((event.key === "z" || event.key === "Z") && (event.metaKey || event.ctrlKey || (!event.altKey && !event.shiftKey))) {
+    if (canUndoDelete.value) {
+      event.preventDefault();
+      undoLastDelete();
+    }
+    return;
+  }
+
   if (event.key === "ArrowLeft" || event.key === "a" || event.key === "A") {
     event.preventDefault();
     actSkip();
-  } else if (event.key === "ArrowRight" || event.key === "d" || event.key === "D") {
-    event.preventDefault();
-    actCopy();
-  } else if (event.key === "m" || event.key === "M") {
+  } else if (event.key === "ArrowRight" || event.key === "d" || event.key === "D" || event.key === "m" || event.key === "M") {
     event.preventDefault();
     actMove();
+  } else if (event.key === "c" || event.key === "C") {
+    event.preventDefault();
+    actCopy();
   } else if (
     event.key === "ArrowDown" ||
     event.key === "s" ||
@@ -1692,7 +1661,7 @@ onBeforeUnmount(() => {
 }
 
 .qr__filter-select {
-  width: 124px;
+  width: 92px;
 
   :deep(.el-select__wrapper) {
     min-height: 26px;
@@ -1748,11 +1717,11 @@ onBeforeUnmount(() => {
   border-radius: 50%;
 }
 
-.qr__stat-dot--copy {
+.qr__stat-dot--move {
   background: #10b981;
 }
 
-.qr__stat-dot--move {
+.qr__stat-dot--copy {
   background: #3b82f6;
 }
 
@@ -1963,7 +1932,7 @@ onBeforeUnmount(() => {
   transform: translate(-50%, -50%);
   pointer-events: none;
 
-  &--copy {
+  &--move {
     color: #34d399;
     background: rgba(52, 211, 153, 0.2);
     border: 1px solid #34d399;
@@ -1984,7 +1953,7 @@ onBeforeUnmount(() => {
 
 /* ── 右侧：常驻详情与操作面板 ── */
 .qr__side {
-  width: 390px;
+  width: 340px;
   flex-shrink: 0;
   height: 100%;
   display: flex;
@@ -2251,95 +2220,43 @@ onBeforeUnmount(() => {
   }
 }
 
-.qr__move-side-btn {
+.qr__copy-side-btn {
   height: 40px;
-  padding: 0 12px;
+  padding: 0 14px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
   border-radius: 6px;
-  border: none;
+  border: 1px solid var(--el-border-color, rgba(148, 163, 184, 0.35));
   background: transparent;
-  color: var(--qr-primary-on-tint);
+  color: var(--el-text-color-regular, #475569);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
   cursor: pointer;
-  transition: background-color 0.16s ease, opacity 0.16s ease;
+  transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
   white-space: nowrap;
 
   &:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--el-color-primary, #3b82f6) 10%, transparent);
+    color: var(--el-text-color-primary, #0f172a);
+    border-color: var(--el-border-color-hover, rgba(148, 163, 184, 0.6));
+    background: var(--el-fill-color-light, rgba(0, 0, 0, 0.03));
   }
 
   &:disabled {
     color: var(--el-text-color-placeholder, #a8abb2);
     cursor: not-allowed;
-  }
-}
-
-.qr__rework-side-btn {
-  height: 40px;
-  padding: 0 12px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  border-radius: 6px;
-  border: none;
-  background: transparent;
-  color: #7c3aed;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color 0.16s ease, opacity 0.16s ease;
-  white-space: nowrap;
-
-  &:hover:not(:disabled) {
-    background: color-mix(in srgb, #7c3aed 10%, transparent);
-  }
-
-  &:disabled {
-    color: var(--el-text-color-placeholder, #a8abb2);
-    cursor: not-allowed;
-  }
-}
-
-.qr__delete-btn {
-  height: 40px;
-  padding: 0 12px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  border-radius: 6px;
-  border: none;
-  background: transparent;
-  color: var(--el-color-danger, #ef4444);
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color 0.16s ease, opacity 0.16s ease;
-  white-space: nowrap;
-
-  &:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--el-color-danger, #ef4444) 10%, transparent);
-  }
-
-  &:disabled {
-    color: var(--el-text-color-placeholder, #a8abb2);
-    cursor: not-allowed;
+    opacity: 0.5;
   }
 }
 
 .qr__kbd-hint {
   font-size: 10px;
-  color: rgba(255, 255, 255, 0.75);
-  font-family: inherit;
+  color: rgba(255, 255, 255, 0.78);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-weight: 600;
 
-  .qr__rework-side-btn &,
-  .qr__delete-btn & {
+  &--subtle {
     color: var(--el-text-color-placeholder, #94a3b8);
   }
 }
@@ -2569,36 +2486,18 @@ onBeforeUnmount(() => {
   }
 }
 
-/* 移动到图库 */
-.qr__dock-btn--move {
-  color: var(--qr-primary-on-tint);
-
-  &:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--el-color-primary, #3b82f6) 10%, transparent);
-
-    .qr__dock-arrow {
-      transform: translate(2px, -2px);
-      opacity: 1;
-    }
-  }
-}
-
-/* 复制到图库：唯一实心 CTA */
-.qr__dock-btn--copy {
+/* 默认主动作：移入素材库（唯一实心 CTA） */
+.qr__dock-btn--move-primary {
+  padding: 0 14px;
   color: #ffffff;
   background: #10b981;
 
   .qr__dock-kbd {
-    color: rgba(255, 255, 255, 0.78);
+    color: rgba(255, 255, 255, 0.8);
   }
 
   &:hover:not(:disabled) {
     background: #059669;
-
-    .qr__dock-arrow {
-      transform: translateX(2px);
-      opacity: 1;
-    }
   }
 
   &:disabled {
@@ -2669,7 +2568,6 @@ html[class*="dark"] {
     background: rgba(255, 255, 255, 0.1);
   }
 
-  .qr__rework-side-btn,
   .qr__dock-btn--rework {
     color: color-mix(in srgb, #a855f7 55%, #ffffff);
   }

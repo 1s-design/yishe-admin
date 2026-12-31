@@ -147,7 +147,7 @@
 
 <script setup lang="tsx">
 import { ref, reactive, computed, onMounted, onUnmounted } from "vue";
-import { buildOperationColumn, commonGridOptions } from "@/common/table";
+import { buildOperationColumn, commonGridOptions, useSharedWindowSize } from "@/common/table";
 import { formatTimestamp } from "@/common/date";
 import { useUserStore } from "@/store/modules/user";
 import { sortTypeOptions, defaultSortingValue } from "@/common/sort";
@@ -155,7 +155,6 @@ import { ElMessage, ElMessageBox } from "element-plus";
 import { getTitleTemplateList, addTitleTemplate, editTitleTemplate, deleteTitleTemplate } from "@/api/publish"; // 实际接口导入
 import { addConfigTemplate, deleteConfigTemplate, updateConfigTemplate, getConfigTemplateList } from "@/api/publish/config";
 import { Search, Plus, Delete, TopRight, Refresh } from "@element-plus/icons-vue";
-import { useWindowSize } from "@vueuse/core";
 import { categoryOptions } from "@/views/material/collect";
 import { ShopPlatformApi } from "@/api/shop/platform";
 import { ShopCategoryApi } from "@/api/shop/category"; // 实际接口导入
@@ -321,7 +320,7 @@ async function initTitleTemplate(psdTemplateId?) {
   titleTemplateList.value = res.list
 }
 
-const { height } = useWindowSize();
+const { height } = useSharedWindowSize();
 
 const gridOptions = ref({
   ...commonGridOptions,

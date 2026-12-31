@@ -118,7 +118,7 @@
 
                 <template #operationDefaultSlot="{ row }">
                   <div class="flex justify-start">
-                    <el-dropdown
+                    <el-dropdown :persistent="false"
                       trigger="click"
                       placement="bottom-end"
                       @command="(command) => handleOperationCommand(command, row)"
@@ -312,10 +312,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, reactive, ref, watchEffect } from "vue";
+import { computed, nextTick, onMounted, reactive, ref, watchEffect, shallowRef } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { DArrowLeft, DArrowRight, Delete, DocumentCopy, Plus, Search } from "@element-plus/icons-vue";
-import { useLocalStorage, useWindowSize } from "@vueuse/core";
+import { useLocalStorage } from "@vueuse/core";
 import {
   batchMovePrompt,
   createPrompt,
@@ -325,7 +325,7 @@ import {
 } from "@/api/prompt";
 import { ResourceLibraryApi } from "@/api/resource-library";
 import { getStickerFolderList } from "@/api/material";
-import { buildOperationColumn, commonGridOptions } from "@/common/table";
+import { buildOperationColumn, commonGridOptions, useSharedWindowSize } from "@/common/table";
 import FolderTree from "@/components/material/FolderTree.vue";
 import ContentWrap from "@/components/ContentWrap/src/ContentWrap.vue";
 import Pagination from "@/components/Pagination/index.vue";
@@ -341,7 +341,7 @@ const FOLDER_CATEGORY = "prompt";
 
 const userStore = useUserStore();
 const isAdmin = computed(() => userStore.user?.isAdmin ?? false);
-const { height } = useWindowSize();
+const { height } = useSharedWindowSize();
 
 const folderTreeCollapsed = useLocalStorage("prompt_folder_collapsed", false);
 const selectedFolderId = ref<string | null>(FOLDER_FILTER.ALL);
@@ -436,7 +436,7 @@ watchEffect(() => {
   gridOptions.value.maxHeight = Math.max(height.value - 280, 360);
 });
 
-const dataSource = ref<any[]>([]);
+const dataSource = shallowRef<any[]>([]);
 const loading = ref(false);
 const ids = ref<number[]>([]);
 const total = ref(0);

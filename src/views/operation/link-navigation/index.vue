@@ -343,20 +343,6 @@ const isImageError = (url: string) => {
   width: 240px;
 }
 
-.search-input :deep(.el-input__wrapper) {
-  background-color: var(--el-fill-color-light);
-  border: 1px solid transparent;
-  border-radius: 16px;
-  box-shadow: none;
-  transition: all 0.2s ease;
-}
-
-.search-input :deep(.el-input__wrapper.is-focus) {
-  background-color: var(--el-bg-color);
-  border-color: var(--el-color-primary-light-5);
-  box-shadow: 0 0 0 1px var(--el-color-primary-light-5) inset;
-}
-
 .categories-list {
   display: flex;
   flex-direction: column;

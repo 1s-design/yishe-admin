@@ -5,12 +5,12 @@
         <div class="list-page-filter list-page-filter--flat">
           <el-form :model="queryParams" label-position="top" class="list-page-search-form">
             <el-row :gutter="12" class="list-page-search-form__row">
-              <el-col :xs="24" :sm="12" :md="8" :lg="5" :xl="4">
+              <el-col :xs="24" :sm="12" :md="8" :lg="5" :xl="4" class="list-page-search-form__col--wide">
                 <el-form-item label="关键词">
                   <el-input v-model="queryParams.keyword" size="small" clearable placeholder="搜索标题/内容" />
                 </el-form-item>
               </el-col>
-              <el-col :xs="24" :sm="12" :md="8" :lg="5" :xl="4">
+              <el-col :xs="24" :sm="12" :md="8" :lg="5" :xl="4" class="list-page-search-form__col--narrow">
                 <el-form-item label="分类">
                   <el-select v-model="queryParams.category" size="small" clearable placeholder="全部分类">
                     <el-option label="CSS技巧" value="css-trick" />
@@ -179,14 +179,13 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, onMounted, watchEffect } from 'vue'
-import { useWindowSize } from '@vueuse/core'
+import { ref, reactive, onMounted, watchEffect, shallowRef } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Search, Refresh, Plus, Delete } from '@element-plus/icons-vue'
 import ContentWrap from '@/components/ContentWrap/src/ContentWrap.vue'
 import ListPageLayout from '@/components/ListPageLayout/index.vue'
 import Pagination from '@/components/Pagination/index.vue'
-import { buildOperationColumn, buildTimeColumn, commonGridOptions } from '@/common/table'
+import { buildOperationColumn, buildTimeColumn, commonGridOptions, useSharedWindowSize } from '@/common/table'
 import {
   getDesignKnowledgePage,
   createDesignKnowledge,
@@ -204,7 +203,7 @@ const queryParams = reactive({
 })
 
 // 列表数据
-const dataSource = ref<DesignKnowledge[]>([])
+const dataSource = shallowRef<DesignKnowledge[]>([])
 const loading = ref(false)
 const ids = ref<string[]>([])
 const total = ref(0)
@@ -246,7 +245,7 @@ const categoryOptions = [
 ]
 
 // 表格配置
-const { height } = useWindowSize()
+const { height } = useSharedWindowSize()
 
 const gridOptions = ref({
   ...commonGridOptions,

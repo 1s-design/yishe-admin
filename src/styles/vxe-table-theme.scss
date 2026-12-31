@@ -12,11 +12,16 @@ $vxe-loader-size: 26px;
 $vxe-loader-color: var(--loader-color, var(--el-color-primary));
 
 .vxe-loading {
-  display: flex !important;
+  display: none;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  background-color: transparent !important;
+  background-color: #000000 !important;
+  z-index: 100 !important;
+
+  &.is--visible {
+    display: flex !important;
+  }
 
   // 隐藏 VxeTable 默认的 spinner 内容
   > *:not(.vxe-loading--custom-wrapper) {
@@ -40,14 +45,49 @@ $vxe-loader-color: var(--loader-color, var(--el-color-primary));
   }
 }
 
-/* 1. Global Container Outer Card, Zero Border & Zero Shadows */
+.vxe-loading--custom-wrapper.is--visible,
+.vxe-grid.is--loading::before,
+.vxe-toolbar.is--loading::before,
+.vxe-pager.is--loading::after {
+  background-color: #000000 !important;
+}
+
+.vxe-grid.is--loading > .vxe-table .vxe-loading {
+  background-color: #000000 !important;
+}
+
+.vxe-table .el-loading-mask,
+.vxe-grid .el-loading-mask,
+.common-table .el-loading-mask {
+  background: #000000 !important;
+  backdrop-filter: none !important;
+}
+
+html.light {
+  .vxe-loading,
+  .vxe-loading--custom-wrapper.is--visible,
+  .vxe-grid.is--loading::before,
+  .vxe-grid.is--loading > .vxe-table .vxe-loading,
+  .vxe-toolbar.is--loading::before,
+  .vxe-pager.is--loading::after {
+    background-color: rgba(255, 255, 255, 0.72) !important;
+  }
+
+  .vxe-table .el-loading-mask,
+  .vxe-grid .el-loading-mask,
+  .common-table .el-loading-mask {
+    background: rgba(255, 255, 255, 0.72) !important;
+  }
+}
+
+/* 1. Global Container Outer Card, Zero Border & Zero Shadows (Dark Mode: Pure Black #000000) */
 .vxe-table,
 .vxe-grid,
 .common-table,
 .list-page-table-wrapper {
   border-radius: 8px !important;
   border: none !important;
-  background-color: var(--app-content-surface-color, #141518) !important;
+  background-color: #000000 !important;
   overflow: hidden !important;
   box-shadow: none !important;
 
@@ -57,23 +97,37 @@ $vxe-loader-color: var(--loader-color, var(--el-color-primary));
   --vxe-ui-table-border-color: transparent !important;
   --vxe-table-border-color: transparent !important;
   --vxe-ui-font-primary-color: var(--el-color-primary) !important;
+  --vxe-ui-font-color: var(--el-text-color-primary, #f5f5f5) !important;
+  --vxe-ui-font-secondary-color: var(--el-text-color-secondary, #8c8c8c) !important;
   --vxe-ui-font-size-default: 11px;
   --vxe-ui-font-size-mini: 10px;
   --vxe-ui-font-size-small: 11px;
 
-  /* 表头右上角那块占位（原本吃掉纵向滚动条宽度）取的是 vxe 自带变量，
-     不覆盖的话恒为默认的 #f8f8f9 浅灰 —— 夜间模式下就是一块和表头不搭的浅色方块。
-     这里让它直接跟随本项目的表头色变量（真正的「去掉」在下面滚动条那一节）。 */
-  --vxe-ui-table-header-background-color: var(--app-content-surface-muted-color, #1a1c20) !important;
-  --vxe-table-header-background-color: var(--app-content-surface-muted-color, #1a1c20) !important;
+  /* VXE 暗色模式全链路纯黑主色变量 */
+  --vxe-ui-layout-background-color: #000000 !important;
+  --vxe-ui-loading-background-color: #000000 !important;
+  --vxe-ui-table-header-background-color: #000000 !important;
+  --vxe-table-header-background-color: #000000 !important;
+  --vxe-ui-table-body-background-color: #000000 !important;
+  --vxe-ui-table-footer-background-color: #000000 !important;
+  --vxe-ui-table-row-striped-background-color: #050505 !important;
+  --vxe-ui-table-row-hover-background-color: rgba(255, 255, 255, 0.04) !important;
+  --vxe-ui-table-row-current-background-color: color-mix(in srgb, var(--el-color-primary) 10%, #000000) !important;
+  --vxe-ui-table-current-row-background-color: color-mix(in srgb, var(--el-color-primary) 10%, #000000) !important;
+  --vxe-ui-table-row-checked-background-color: color-mix(in srgb, var(--el-color-primary) 10%, #000000) !important;
+  --vxe-ui-table-column-hover-background-color: rgba(255, 255, 255, 0.04) !important;
+  --vxe-ui-table-column-current-background-color: color-mix(in srgb, var(--el-color-primary) 10%, #000000) !important;
 }
 
 :root {
   --vxe-ui-table-resizable-line-color: transparent !important;
   --vxe-table-resizable-line-color: transparent !important;
+  --vxe-ui-loading-background-color: #000000 !important;
 }
 
 html.light {
+  --vxe-ui-loading-background-color: rgba(255, 255, 255, 0.72) !important;
+
   .vxe-table,
   .vxe-grid,
   .common-table,
@@ -81,14 +135,59 @@ html.light {
     border: none !important;
     background-color: #ffffff !important;
     box-shadow: none !important;
+    --vxe-ui-layout-background-color: #ffffff !important;
+    --vxe-ui-loading-background-color: rgba(255, 255, 255, 0.72) !important;
     --vxe-ui-table-header-background-color: #f8fafc !important;
     --vxe-table-header-background-color: #f8fafc !important;
+    --vxe-ui-table-body-background-color: #ffffff !important;
+    --vxe-ui-table-footer-background-color: #ffffff !important;
+    --vxe-ui-table-row-striped-background-color: #fafafa !important;
+    --vxe-ui-table-row-hover-background-color: rgba(0, 0, 0, 0.02) !important;
+    --vxe-ui-table-row-current-background-color: color-mix(in srgb, var(--el-color-primary) 8%, #ffffff) !important;
+    --vxe-ui-table-current-row-background-color: color-mix(in srgb, var(--el-color-primary) 8%, #ffffff) !important;
+    --vxe-ui-table-row-checked-background-color: color-mix(in srgb, var(--el-color-primary) 8%, #ffffff) !important;
+    --vxe-ui-table-column-hover-background-color: rgba(0, 0, 0, 0.02) !important;
+    --vxe-ui-table-column-current-background-color: color-mix(in srgb, var(--el-color-primary) 8%, #ffffff) !important;
   }
 }
 
-/* Outer wrapper cleanup */
-.vxe-table--render-wrapper {
-  background-color: transparent !important;
+/* Outer & Grid Layout Wrappers (Dark Mode Pure Black) */
+.vxe-table--render-wrapper,
+.vxe-grid--layout-wrapper,
+.vxe-grid--layout-body-wrapper,
+.vxe-grid--layout-header-wrapper,
+.vxe-grid--layout-footer-wrapper,
+.vxe-grid--toolbar-wrapper,
+.vxe-toolbar,
+.vxe-grid--top-wrapper,
+.vxe-grid--bottom-wrapper,
+.vxe-grid--pager-wrapper,
+.vxe-table--footer-wrapper,
+.vxe-table--empty-block,
+.vxe-table--empty-placeholder,
+.vxe-table--fixed-left-wrapper,
+.vxe-table--fixed-right-wrapper {
+  background-color: #000000 !important;
+}
+
+html.light {
+  .vxe-table--render-wrapper,
+  .vxe-grid--layout-wrapper,
+  .vxe-grid--layout-body-wrapper,
+  .vxe-grid--layout-header-wrapper,
+  .vxe-grid--layout-footer-wrapper,
+  .vxe-grid--toolbar-wrapper,
+  .vxe-toolbar,
+  .vxe-grid--top-wrapper,
+  .vxe-grid--bottom-wrapper,
+  .vxe-grid--pager-wrapper,
+  .vxe-table--footer-wrapper,
+  .vxe-table--empty-block,
+  .vxe-table--empty-placeholder,
+  .vxe-table--fixed-left-wrapper,
+  .vxe-table--fixed-right-wrapper {
+    background-color: #ffffff !important;
+  }
 }
 
 /* 修复 Windows 系统下 vxe-grid body 内容容器产生多余滚动条的问题 */
@@ -96,12 +195,12 @@ html.light {
   overflow: hidden !important;
 }
 
-/* 2. Header Row Styling (Compact 36px height, Ultra-Thin Bottom Border) */
+/* 2. Header Row Styling (Compact 36px height, Pure Black Surface + Crisp Bottom Divider) */
 .vxe-table .vxe-table--header-wrapper,
 .vxe-grid .vxe-table--header-wrapper,
 .vxe-table--header {
-  background-color: var(--app-content-surface-muted-color, #1a1c20) !important;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.025) !important;
+  background-color: #000000 !important;
+  border-bottom: 1px solid var(--ui-border-subtle, rgba(255, 255, 255, 0.1)) !important;
   --vxe-ui-table-border-color: transparent !important;
   --vxe-table-border-color: transparent !important;
 }
@@ -111,7 +210,7 @@ html.light {
   .vxe-grid .vxe-table--header-wrapper,
   .vxe-table--header {
     background-color: #f8fafc !important;
-    border-bottom: 1px solid rgba(0, 0, 0, 0.025) !important;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.05) !important;
   }
 }
 
@@ -257,14 +356,21 @@ html.light {
 /* 3. Body Rows & Cells (Compact Row Height, Paper-thin Dividers, Smooth Hover) */
 .vxe-table .vxe-table--body-wrapper,
 .vxe-grid .vxe-table--body-wrapper {
-  background-color: transparent !important;
+  background-color: #000000 !important;
+  contain: layout style;
+}
+
+html.light {
+  .vxe-table .vxe-table--body-wrapper,
+  .vxe-grid .vxe-table--body-wrapper {
+    background-color: #ffffff !important;
+  }
 }
 
 .vxe-table .vxe-body--row,
 .vxe-grid .vxe-body--row {
   height: 42px !important;
   background-color: transparent !important;
-  transition: background-color 0.15s cubic-bezier(0.4, 0, 0.2, 1) !important;
 }
 
 /* Subtle, ultra-thin horizontal dividers between rows, NO vertical borders */
@@ -272,13 +378,23 @@ html.light {
 .vxe-grid .vxe-body--column {
   border-right: none !important;
   border-left: none !important;
-  border-bottom: 1px solid var(--ui-border-subtle, rgba(255, 255, 255, 0.04)) !important;
+  border-bottom: 1px solid var(--ui-border-subtle, rgba(255, 255, 255, 0.07)) !important;
   padding: 4px 10px !important;
   font-size: 12px !important;
-  color: var(--el-text-color-primary, #e2e8f0) !important;
+  color: var(--el-text-color-primary, #f5f5f5) !important;
   vertical-align: middle !important;
   background-color: transparent !important;
   user-select: text;
+}
+
+/* 固定列单元格保持纯黑不透明底色，防止横向滚动时底层文字透出 */
+.vxe-table .vxe-header--column.col--fixed,
+.vxe-grid .vxe-header--column.col--fixed,
+.vxe-table .vxe-body--column.col--fixed,
+.vxe-grid .vxe-body--column.col--fixed,
+.vxe-table .vxe-footer--column.col--fixed,
+.vxe-grid .vxe-footer--column.col--fixed {
+  background-color: #000000 !important;
 }
 
 html.light {
@@ -287,6 +403,18 @@ html.light {
     border-bottom: 1px solid var(--ui-border-subtle, rgba(15, 23, 42, 0.05)) !important;
     color: var(--el-text-color-primary, #0f172a) !important;
   }
+
+  .vxe-table .vxe-header--column.col--fixed,
+  .vxe-grid .vxe-header--column.col--fixed {
+    background-color: #f8fafc !important;
+  }
+
+  .vxe-table .vxe-body--column.col--fixed,
+  .vxe-grid .vxe-body--column.col--fixed,
+  .vxe-table .vxe-footer--column.col--fixed,
+  .vxe-grid .vxe-footer--column.col--fixed {
+    background-color: #ffffff !important;
+  }
 }
 
 /* Hover Row Effect */
@@ -294,7 +422,14 @@ html.light {
 .vxe-grid .vxe-body--row:hover > .vxe-body--column,
 .vxe-table .vxe-body--row.row--hover > .vxe-body--column,
 .vxe-grid .vxe-body--row.row--hover > .vxe-body--column {
-  background-color: rgba(255, 255, 255, 0.03) !important;
+  background-color: rgba(255, 255, 255, 0.04) !important;
+}
+
+.vxe-table .vxe-body--row:hover > .vxe-body--column.col--fixed,
+.vxe-grid .vxe-body--row:hover > .vxe-body--column.col--fixed,
+.vxe-table .vxe-body--row.row--hover > .vxe-body--column.col--fixed,
+.vxe-grid .vxe-body--row.row--hover > .vxe-body--column.col--fixed {
+  background-color: #0a0a0a !important;
 }
 
 html.light {
@@ -304,12 +439,26 @@ html.light {
   .vxe-grid .vxe-body--row.row--hover > .vxe-body--column {
     background-color: rgba(0, 0, 0, 0.02) !important;
   }
+
+  .vxe-table .vxe-body--row:hover > .vxe-body--column.col--fixed,
+  .vxe-grid .vxe-body--row:hover > .vxe-body--column.col--fixed,
+  .vxe-table .vxe-body--row.row--hover > .vxe-body--column.col--fixed,
+  .vxe-grid .vxe-body--row.row--hover > .vxe-body--column.col--fixed {
+    background-color: #f8fafc !important;
+  }
 }
 
 /* Checked / Selected Row Effect */
 .vxe-table .vxe-body--row.row--checked > .vxe-body--column,
 .vxe-grid .vxe-body--row.row--checked > .vxe-body--column {
-  background-color: color-mix(in srgb, var(--el-color-primary) 10%, transparent) !important;
+  background-color: color-mix(in srgb, var(--el-color-primary) 10%, #000000) !important;
+}
+
+html.light {
+  .vxe-table .vxe-body--row.row--checked > .vxe-body--column,
+  .vxe-grid .vxe-body--row.row--checked > .vxe-body--column {
+    background-color: color-mix(in srgb, var(--el-color-primary) 8%, #ffffff) !important;
+  }
 }
 
 /* 4. Checkbox Styling */
@@ -384,56 +533,55 @@ html.light {
   box-shadow: none;
 }
 
-/* 5. Custom Status Pill Badges */
+/* 5. Custom Status Pill Badges — 与全局 Cloudflare 无边框胶囊 Token 对齐 */
 .vxe-status-pill,
 .vxe-tag-capsule {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 2px 8px;
+  gap: 5px;
+  height: 22px;
+  padding: 0 10px;
+  border: none;
   border-radius: 9999px;
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 500;
-  line-height: 1.4;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 
   &--success, &--done {
-    color: #10b981;
-    background: rgba(16, 185, 129, 0.1);
-    border: 1px solid rgba(16, 185, 129, 0.15);
+    color: var(--cf-tag-success-text);
+    background: var(--cf-tag-success-bg);
   }
 
   &--warning, &--process {
-    color: #f59e0b;
-    background: rgba(245, 158, 11, 0.1);
-    border: 1px solid rgba(245, 158, 11, 0.15);
+    color: var(--cf-tag-warning-text);
+    background: var(--cf-tag-warning-bg);
   }
 
   &--danger, &--error {
-    color: #ef4444;
-    background: rgba(239, 68, 68, 0.1);
-    border: 1px solid rgba(239, 68, 68, 0.15);
+    color: var(--cf-tag-danger-text);
+    background: var(--cf-tag-danger-bg);
   }
 
   &--info, &--default {
-    color: #94a3b8;
-    background: rgba(148, 163, 184, 0.1);
-    border: 1px solid rgba(148, 163, 184, 0.15);
+    color: var(--cf-tag-neutral-text);
+    background: var(--cf-tag-neutral-bg);
   }
 }
 
 /* Dot indicator inside status pills */
 .vxe-status-dot {
-  width: 5px;
-  height: 5px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   display: inline-block;
   flex-shrink: 0;
 
-  &--success, &--done { background: #10b981; }
-  &--warning, &--process { background: #f59e0b; }
-  &--danger, &--error { background: #ef4444; }
-  &--info, &--default { background: #94a3b8; }
+  &--success, &--done { background: var(--cf-tag-success-dot); }
+  &--warning, &--process { background: var(--cf-tag-warning-dot); }
+  &--danger, &--error { background: var(--cf-tag-danger-dot); }
+  &--info, &--default { background: var(--cf-tag-neutral-dot); }
 }
 
 /* 表格单元格内 el-tag 组件对齐与防折行优化 */
@@ -457,8 +605,8 @@ html.light {
 
 /* 6. Pager / Pagination Bar */
 .vxe-pager {
-  background-color: transparent !important;
-  border-top: 1px solid rgba(255, 255, 255, 0.03) !important;
+  background-color: #000000 !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
   padding: 8px 12px !important;
   height: auto !important;
   font-size: 11px !important;
@@ -467,7 +615,8 @@ html.light {
 
 html.light {
   .vxe-pager {
-    border-top: 1px solid rgba(0, 0, 0, 0.03) !important;
+    background-color: #ffffff !important;
+    border-top: 1px solid rgba(0, 0, 0, 0.05) !important;
   }
 }
 
@@ -525,7 +674,7 @@ html.light {
   border-bottom: 1px dashed color-mix(in srgb, var(--el-color-primary) 40%, transparent) !important;
 }
 
-/* Floating Dragged Element & SortableJS Fallback Wrapper (DEFAULT: Dark Mode Surface #1a1c22) */
+/* Floating Dragged Element & SortableJS Fallback Wrapper (DEFAULT: Dark Mode Pure Black Surface #000000) */
 .vxe-table .vxe-body--row.template-drag-dragging,
 .vxe-grid .vxe-body--row.template-drag-dragging,
 tr.template-drag-dragging,
@@ -535,14 +684,14 @@ tr.sortable-drag,
 .template-drag-fallback {
   cursor: grabbing !important;
   opacity: 0.96 !important;
-  background-color: #1a1c22 !important;
-  color: #e2e8f0 !important;
-  box-shadow: 0 18px 40px -4px rgba(0, 0, 0, 0.55), 0 0 0 1px color-mix(in srgb, var(--el-color-primary) 35%, transparent) !important;
+  background-color: #000000 !important;
+  color: #f5f5f5 !important;
+  box-shadow: 0 18px 40px -4px rgba(0, 0, 0, 0.72), 0 0 0 1px color-mix(in srgb, var(--el-color-primary) 45%, rgba(255, 255, 255, 0.16)) !important;
   border-radius: 6px !important;
 
   tr, td, th, div, span, label {
-    background-color: #1a1c22 !important;
-    color: #e2e8f0 !important;
+    background-color: #000000 !important;
+    color: #f5f5f5 !important;
   }
 }
 
@@ -552,8 +701,8 @@ tr.template-drag-dragging > td,
 tr.sortable-drag > td,
 .sortable-drag td,
 .sortable-fallback td {
-  background-color: #1a1c22 !important;
-  color: #e2e8f0 !important;
+  background-color: #000000 !important;
+  color: #f5f5f5 !important;
 }
 
 /* Explicit Light Mode Override when html.light is present */

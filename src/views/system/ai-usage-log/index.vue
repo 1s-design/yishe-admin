@@ -72,13 +72,10 @@
                 <el-option label="成功" value="success" />
                 <el-option label="失败" value="error" />
               </el-select>
-              <el-date-picker
+              <ListDateRangePicker
                 v-model="timeRange"
                 type="daterange"
                 value-format="YYYY-MM-DD 00:00:00"
-                start-placeholder="开始日期"
-                end-placeholder="结束日期"
-                size="small"
                 class="ai-usage-daterange"
                 @change="handleSearch"
               />
@@ -206,8 +203,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from "vue";
-import { useWindowSize } from "@vueuse/core";
+import { computed, onMounted, reactive, ref, shallowRef } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import {
   cleanupAiUsageLog,
@@ -222,12 +218,13 @@ import {
   type AiUsageLogRecord,
   type AiUsageStats,
 } from "@/api/system/ai-usage-log";
-import { buildOperationColumn, commonGridOptions } from "@/common/table";
+import { buildOperationColumn, commonGridOptions, useSharedWindowSize } from "@/common/table";
+import ListDateRangePicker from "@/components/ListDateRangePicker/index.vue";
 
 const loading = ref(false);
 const cleanupLoading = ref(false);
 const activeTab = ref<"detail" | AiUsageAggregateDimension>("detail");
-const detailList = ref<AiUsageLogRecord[]>([]);
+const detailList = shallowRef<AiUsageLogRecord[]>([]);
 const detailTotal = ref(0);
 const aggregateList = ref<AiUsageAggregateRow[]>([]);
 const selectedIds = ref<number[]>([]);
@@ -265,7 +262,7 @@ const cleanupRetentionDays = ref(90);
 const cleanupBefore = ref("");
 const cleanupPreview = ref<{ willDelete: number } | null>(null);
 
-const { height } = useWindowSize();
+const { height } = useSharedWindowSize();
 const tableMaxHeight = computed(() => Math.max(height.value - 360, 320));
 
 const formatNumber = (value: number) => Number(value || 0).toLocaleString("en-US");
@@ -598,19 +595,19 @@ onMounted(() => {
 }
 
 .ai-usage-search {
-  width: 200px;
+  width: var(--list-filter-col-base, 196px);
 }
 
 .ai-usage-select {
-  width: 140px;
+  width: var(--list-filter-col-narrow, 152px);
 
   &--narrow {
-    width: 100px;
+    width: var(--list-filter-col-xs, 120px);
   }
 }
 
 .ai-usage-daterange {
-  width: 240px;
+  width: var(--list-filter-col-wide, 256px);
 }
 
 .ai-usage-cleanup-preview {

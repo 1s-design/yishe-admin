@@ -1608,6 +1608,8 @@ export const NODE_MANIFEST_REGISTRY: NodeManifest[] = [
       name: '执行素材采集源',
       config: {
         collectSourceIds: [],
+        keyword: '',
+        page: 1,
         maxItemsPerSource: 20,
         force: false,
         timeoutMs: 300000,
@@ -1621,6 +1623,23 @@ export const NODE_MANIFEST_REGISTRY: NodeManifest[] = [
         required: false,
         description:
           '留空则自动执行全部「启用且未处于冷却期」的采集源；已停用或已删除的源会自动过滤',
+      },
+      {
+        field: 'keyword',
+        label: '关键词或入口地址',
+        type: 'string',
+        required: false,
+        placeholder: '留空按默认地址采集；可填搜索词或完整页面地址，支持 {{变量}}',
+        description:
+          '运行时动态传入搜索关键词或完整入口网址（如最新页/分类页地址），支持 {{变量}} 编排',
+      },
+      {
+        field: 'page',
+        label: '起始页码',
+        type: 'number',
+        required: false,
+        defaultValue: 1,
+        description: '本次采集的起始页码，默认 1',
       },
       {
         field: 'maxItemsPerSource',

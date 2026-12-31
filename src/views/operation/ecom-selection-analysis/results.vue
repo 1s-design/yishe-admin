@@ -11,7 +11,7 @@
 
           <el-form :model="filters" label-position="top" class="list-page-search-form">
             <el-row :gutter="12" class="list-page-search-form__row">
-              <el-col :xs="24" :sm="12" :md="8" :lg="7">
+              <el-col :xs="24" :sm="12" :md="8" :lg="7" class="list-page-search-form__col--base">
                 <el-form-item :label="t('operation.analysisTask')">
                   <el-select v-model="filters.taskId" clearable filterable :placeholder="t('operation.allTasks')">
                     <el-option
@@ -23,12 +23,12 @@
                   </el-select>
                 </el-form-item>
               </el-col>
-              <el-col :xs="24" :sm="12" :md="8" :lg="6">
+              <el-col :xs="24" :sm="12" :md="8" :lg="6" class="list-page-search-form__col--xs">
                 <el-form-item :label="t('operation.runId')">
                   <el-input v-model="filters.runId" clearable :placeholder="t('operation.runId')" />
                 </el-form-item>
               </el-col>
-              <el-col :xs="24" :sm="12" :md="8" :lg="5">
+              <el-col :xs="24" :sm="12" :md="8" :lg="5" class="list-page-search-form__col--base">
                 <el-form-item :label="t('operation.analysisType')">
                   <el-select v-model="filters.analysisType" clearable :placeholder="t('operation.allTypes')">
                     <el-option :label="t('operation.hotSellingSelection')" value="hot_selling_selection" />
@@ -85,7 +85,7 @@
 
                 <template #operationSlot="{ row }">
                   <div class="flex justify-start">
-                    <el-dropdown
+                    <el-dropdown :persistent="false"
                       class="operation-dropdown"
                       placement="bottom-end"
                       @command="(command) => handleOperationCommand(String(command), row)"
@@ -294,7 +294,6 @@
 
 <script setup lang="ts">
 import { computed, onActivated, onMounted, reactive, ref, watch, watchEffect } from "vue";
-import { useWindowSize } from "@vueuse/core";
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
@@ -309,7 +308,7 @@ import {
   type EcomSelectionAnalysisResult,
   type EcomSelectionAnalysisTask,
 } from "@/api/operation/ecomSelectionAnalysis";
-import { buildOperationColumn, buildTimeColumn, commonGridOptions } from "@/common/table";
+import { buildOperationColumn, buildTimeColumn, commonGridOptions, useSharedWindowSize } from "@/common/table";
 import CompactNotice from "@/components/CompactNotice/index.vue";
 import ListPageLayout from "@/components/ListPageLayout/index.vue";
 import Pagination from "@/components/Pagination/index.vue";
@@ -461,7 +460,7 @@ const getListResultCount = (row: EcomSelectionAnalysisResult) => {
   return Number(row?.output?.customResult?.items?.length || 0);
 };
 
-const { height } = useWindowSize();
+const { height } = useSharedWindowSize();
 
 const gridOptions = ref<VxeGridProps<EcomSelectionAnalysisResult>>({
   ...(commonGridOptions as VxeGridProps<EcomSelectionAnalysisResult>),

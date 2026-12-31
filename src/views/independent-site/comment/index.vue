@@ -30,7 +30,7 @@
               </el-col>
 
               <el-col
-                class="list-page-search-form__col--base"
+                class="list-page-search-form__col--xs"
                 :xs="24"
                 :sm="12"
                 :md="8"
@@ -167,10 +167,10 @@
                   <div class="leading-relaxed">
                     <p class="margin-0">{{ row.content }}</p>
                     <div v-if="row.images && row.images.length" class="flex gap-1.5 mt-1">
-                      <el-image
+                      <el-image lazy
                         v-for="(img, idx) in row.images"
                         :key="idx"
-                        :src="img"
+                        :src="getFastPreviewImageUrl(img, { width: 160 }) || (img)"
                         :preview-src-list="row.images"
                         :initial-index="idx"
                         fit="cover"
@@ -291,10 +291,10 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, onMounted, watchEffect } from "vue";
-import { commonGridOptions } from "@/common/table";
+import { getFastPreviewImageUrl } from "@/utils/image";
+import { ref, reactive, onMounted, watchEffect, shallowRef } from "vue";
+import { commonGridOptions, useSharedWindowSize } from "@/common/table";
 import { formatTimestamp } from "@/common/date";
-import { useWindowSize } from "@vueuse/core";
 import { Search, Refresh, Delete } from "@element-plus/icons-vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import {
@@ -312,7 +312,7 @@ import ContentWrap from "@/components/ContentWrap/src/ContentWrap.vue";
 defineOptions({ name: "IndependentSiteProductComment" });
 
 const loading = ref(false);
-const dataSource = ref<ProductCommentVO[]>([]);
+const dataSource = shallowRef<ProductCommentVO[]>([]);
 const total = ref(0);
 const gridRef = ref();
 const ids = ref<string[]>([]);
@@ -330,7 +330,7 @@ const currentReplyRow = ref<ProductCommentVO | null>(null);
 const replyText = ref("");
 const replySubmitting = ref(false);
 
-const { height } = useWindowSize();
+const { height } = useSharedWindowSize();
 
 const gridOptions = ref({
   ...commonGridOptions,

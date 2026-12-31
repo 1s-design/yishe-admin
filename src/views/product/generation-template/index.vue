@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watchEffect } from "vue";
+import { computed, onMounted, reactive, ref, watchEffect, shallowRef } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
-import { useWindowSize } from "@vueuse/core";
 import ContentWrap from "@/components/ContentWrap/src/ContentWrap.vue";
 import ListPageLayout from "@/components/ListPageLayout/index.vue";
-import { buildOperationColumn, commonGridOptions } from "@/common/table";
+import { buildOperationColumn, commonGridOptions, useSharedWindowSize } from "@/common/table";
 import { formatTimestamp } from "@/common/date";
 import { productGenerationTemplateApi } from "@/api/product-generation-template";
 import { psdTemplateApi } from "@/api/psdTemplate";
@@ -13,7 +12,7 @@ import { getPrimaryThumbnail, normalizeThumbnailList } from "@/utils/thumbnail";
 
 const loading = ref(false);
 const submitLoading = ref(false);
-const tableData = ref<any[]>([]);
+const tableData = shallowRef<any[]>([]);
 const total = ref(0);
 const psdTemplateBindingHydrating = ref(false);
 const selectedPsdTemplateBinding = ref<any | null>(null);
@@ -31,7 +30,7 @@ const queryParams = reactive({
   searchText: "",
 });
 
-const { height } = useWindowSize();
+const { height } = useSharedWindowSize();
 const gridMaxHeight = ref(0);
 const psdTemplatePickerTableHeight = computed(() => Math.max(420, height.value - 188));
 watchEffect(() => {
@@ -494,7 +493,7 @@ onMounted(() => {
         <div class="list-page-filter list-page-filter--flat">
           <el-form :model="queryParams" label-position="top" class="list-page-search-form">
             <el-row :gutter="12" class="list-page-search-form__row">
-              <el-col :xs="24" :sm="12" :md="8" :lg="6" :xl="5">
+              <el-col :xs="24" :sm="12" :md="8" :lg="6" :xl="5" class="list-page-search-form__col--wide">
                 <el-form-item label="关键词">
                   <el-input
                     v-model="queryParams.searchText"

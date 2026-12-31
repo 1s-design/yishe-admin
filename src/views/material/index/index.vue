@@ -53,7 +53,7 @@
                 </el-form-item>
               </el-col>
 
-              <el-col class="list-page-search-form__col--narrow" :xs="24" :sm="12" :md="8" :lg="3" :xl="2">
+              <el-col class="list-page-search-form__col--xs" :xs="24" :sm="12" :md="8" :lg="3" :xl="2">
                 <el-form-item :label="t('common.id')">
                   <el-input v-model="queryParams.id" size="small" :placeholder="t('common.id')" clearable @change="
                     (val) => {
@@ -63,7 +63,7 @@
                 </el-form-item>
               </el-col>
 
-              <el-col class="list-page-search-form__col--narrow" :xs="24" :sm="12" :md="8" :lg="3" :xl="3">
+              <el-col class="list-page-search-form__col--wide" :xs="24" :sm="12" :md="8" :lg="3" :xl="3">
                 <el-form-item :label="t('material.imageLink')">
                   <el-input v-model="queryParams.url" size="small" :placeholder="t('material.enterFullImageUrl')" clearable @change="
                     (val) => {
@@ -73,7 +73,7 @@
                 </el-form-item>
               </el-col>
 
-              <el-col class="list-page-search-form__col--narrow" :xs="24" :sm="12" :md="8" :lg="3" :xl="3">
+              <el-col class="list-page-search-form__col--xs" :xs="24" :sm="12" :md="8" :lg="3" :xl="3">
                 <el-form-item :label="t('material.custom')">
                   <el-select v-model="queryParams.isCustom" size="small" :placeholder="t('material.custom')" clearable @change="getList">
                     <el-option :label="t('material.all')" value="" />
@@ -83,7 +83,7 @@
                 </el-form-item>
               </el-col>
 
-              <el-col class="list-page-search-form__col--narrow" :xs="24" :sm="12" :md="8" :lg="3" :xl="3">
+              <el-col class="list-page-search-form__col--xs" :xs="24" :sm="12" :md="8" :lg="3" :xl="3">
                 <el-form-item :label="t('material.infringement')">
                   <el-select v-model="queryParams.isInfringement" size="small" :placeholder="t('material.infringement')" clearable
                     @change="getList">
@@ -94,7 +94,7 @@
                 </el-form-item>
               </el-col>
 
-              <el-col class="list-page-search-form__col--narrow" :xs="24" :sm="12" :md="8" :lg="3" :xl="3">
+              <el-col class="list-page-search-form__col--xs" :xs="24" :sm="12" :md="8" :lg="3" :xl="3">
                 <el-form-item :label="t('material.cutout')">
                   <el-select v-model="queryParams.isCutout" size="small" :placeholder="t('material.cutout')" clearable @change="getList">
                     <el-option :label="t('material.all')" value="" />
@@ -104,7 +104,17 @@
                 </el-form-item>
               </el-col>
 
-              <el-col class="list-page-search-form__col--narrow" :xs="24" :sm="12" :md="8" :lg="3" :xl="3">
+              <el-col class="list-page-search-form__col--xs" :xs="24" :sm="12" :md="8" :lg="3" :xl="3">
+                <el-form-item label="裁剪">
+                  <el-select v-model="queryParams.canCrop" size="small" placeholder="适合裁剪" clearable @change="getList">
+                    <el-option :label="t('material.all')" value="" />
+                    <el-option label="可裁剪" :value="true" />
+                    <el-option label="不可裁剪" :value="false" />
+                  </el-select>
+                </el-form-item>
+              </el-col>
+
+              <el-col class="list-page-search-form__col--xs" :xs="24" :sm="12" :md="8" :lg="3" :xl="3">
                 <el-form-item :label="t('material.seamless')">
                   <el-select v-model="queryParams.seamless" size="small" :placeholder="t('material.seamless')" clearable @change="getList">
                     <el-option :label="t('material.all')" value="" />
@@ -571,6 +581,13 @@
                 <el-option :label="t('material.all')" value="" />
                 <el-option :label="t('material.yes')" :value="true" />
                 <el-option :label="t('material.no')" :value="false" />
+              </el-select>
+            </el-form-item>
+            <el-form-item label="适合裁剪">
+              <el-select v-model="queryParams.canCrop" placeholder="选择裁剪属性">
+                <el-option :label="t('material.all')" value="" />
+                <el-option label="可裁剪" :value="true" />
+                <el-option label="不可裁剪" :value="false" />
               </el-select>
             </el-form-item>
             <el-form-item :label="t('material.seamless')">
@@ -1852,13 +1869,13 @@
                       <div class="config-image-wrapper">
                         <template v-if="template.materialId !== undefined">
                           <!-- 单素材模式：显示单个匹配的素材图 -->
-                          <img v-if="getMatchedMaterialId(index)"
+                          <img decoding="async" loading="lazy" v-if="getMatchedMaterialId(index)"
                             :src="getMaterialImageUrl(getMatchedMaterialId(index))" :alt="t('material.materialImage')" class="config-image" />
                           <span v-else class="config-image-placeholder">{{ t('material.noMatchingMaterial') }}</span>
                         </template>
                         <template v-else>
                           <!-- 合并模式：显示所有素材图 -->
-                          <img v-for="materialId in ids" :key="materialId" :src="getMaterialImageUrl(materialId)"
+                          <img decoding="async" loading="lazy" v-for="materialId in ids" :key="materialId" :src="getMaterialImageUrl(materialId)"
                             :alt="t('material.materialImage')" class="config-image" />
                           <span v-if="!ids.length" class="config-image-placeholder">{{ t('material.noMaterial') }}</span>
                         </template>
@@ -1867,7 +1884,7 @@
                     <div class="config-image-item">
                       <div class="config-image-label">{{ t('material.templateConfigImage') }}</div>
                       <div class="config-image-wrapper">
-                        <img v-if="getPrimaryThumbnail(template.thumbnail)" :src="getFastPreviewImageUrl(getPrimaryThumbnail(template.thumbnail), { width: 200 })"
+                        <img decoding="async" loading="lazy" v-if="getPrimaryThumbnail(template.thumbnail)" :src="getFastPreviewImageUrl(getPrimaryThumbnail(template.thumbnail), { width: 200 })"
                           :alt="template.name" class="config-image" />
                         <span v-else class="config-image-placeholder">{{ t('material.noThumbnail') }}</span>
                       </div>
@@ -1900,7 +1917,7 @@
             <div class="detail-layout">
               <div class="detail-left">
                 <div class="detail-thumbnail">
-                  <img v-if="
+                  <img decoding="async" v-if="
                     getPrimaryThumbnail(currentPsdTemplate.thumbnail) ||
                     currentPsdTemplate.preview ||
                     currentPsdTemplate.image
@@ -2082,6 +2099,13 @@
                   <el-tag :type="row.isCutout ? 'success' : 'info'" effect="plain" size="small" class="cutout-tag">
                     {{ row.isCutout ? t('material.yes') : t('material.no') }}
                   </el-tag>
+                </template>
+
+                <template #canCropSlot="{ row }">
+                  <el-tag v-if="row.canCrop === false" type="warning" effect="plain" size="small">
+                    禁裁
+                  </el-tag>
+                  <span v-else class="table-cell-empty">可裁</span>
                 </template>
 
                 <template #nameBilingualSlot="{ row }">
@@ -2292,7 +2316,7 @@
 
                 <template #operationDefaultSlot="{ row }">
                   <div class="flex items-center gap-1">
-                    <el-dropdown :ref="(el) => setOperationDropdownRef(row.id, el)" class="operation-dropdown"
+                    <el-dropdown :persistent="false" :ref="(el) => setOperationDropdownRef(row.id, el)" class="operation-dropdown"
                       popper-class="operation-dropdown-popper" placement="bottom-end" trigger="click"
                       @visible-change="(visible) => handleOperationDropdownVisibleChange(visible, row)">
                       <el-button type="primary" link size="small" class="operation-trigger-button"
@@ -2682,6 +2706,11 @@
                 </el-form-item>
               </el-col>
               <el-col :xs="12" :sm="8" :lg="4">
+                <el-form-item label="适合裁剪">
+                  <el-switch v-model="editForm.canCrop" size="small" :active-text="t('material.yes')" :inactive-text="t('material.no')" />
+                </el-form-item>
+              </el-col>
+              <el-col :xs="12" :sm="8" :lg="4">
                 <el-form-item :label="t('material.seamless')">
                   <el-switch v-model="editForm.seamless" size="small" :active-text="t('material.yes')" :inactive-text="t('material.no')" />
                 </el-form-item>
@@ -2805,6 +2834,9 @@
                 </el-tag>
                 <el-tag v-if="stickerDetailCurrent.isCutout" size="small" type="success" effect="plain">
                   {{ t('material.cutout') }}
+                </el-tag>
+                <el-tag v-if="stickerDetailCurrent.canCrop === false" size="small" type="warning" effect="plain">
+                  不可裁剪
                 </el-tag>
                 <el-tag v-if="normalizeBooleanValue(stickerDetailCurrent.seamless)" size="small" type="warning"
                   effect="plain">
@@ -2989,6 +3021,10 @@
               <div class="material-detail-field">
                 <span class="material-detail-label">{{ t('material.cutout') }}</span>
                 <span class="material-detail-value">{{ formatBooleanDetail(stickerDetailCurrent.isCutout) }}</span>
+              </div>
+              <div class="material-detail-field">
+                <span class="material-detail-label">适合裁剪</span>
+                <span class="material-detail-value">{{ formatBooleanDetail(stickerDetailCurrent.canCrop !== false) }}</span>
               </div>
               <div class="material-detail-field">
                 <span class="material-detail-label">{{ t('material.seamless') }}</span>
@@ -3370,7 +3406,7 @@
         <el-empty v-if="!publishUsageLoading && !publishUsageRecords.length" :description="t('material.noPublishBinding')" />
         <vxe-grid v-else v-bind="publishUsageGridOptions" :data="publishUsageRecords">
           <template #usageImageSlot="{ row }">
-            <el-image v-if="row.imageUrl" :src="row.imageUrl" fit="cover" class="publish-usage-image"
+            <el-image lazy v-if="row.imageUrl" :src="row.imageUrl" fit="cover" class="publish-usage-image"
               :preview-src-list="[row.imageUrl]" :preview-teleported="true" />
           </template>
           <template #usageConfigSlot="{ row }">
@@ -3466,7 +3502,7 @@ import { ResourceLibraryApi } from "@/api/resource-library";
 import { uploadToCOS } from "@/api/cos";
 import { stickerPsdSetApi } from "@/api/stickerPsdSet";
 
-import { buildOperationColumn, commonGridOptions } from "@/common/table";
+import { buildOperationColumn, commonGridOptions, useSharedWindowSize } from "@/common/table";
 import { formatTimestamp } from "@/common/date";
 import CryptoJS from "crypto-js";
 
@@ -3474,7 +3510,6 @@ import {
   useDebounceFn,
   useLocalStorage,
   useSessionStorage,
-  useWindowSize,
   useMouse,
 } from "@vueuse/core";
 import { sortTypeOptions, defaultSortingValue } from "@/common/sort";
@@ -3711,7 +3746,7 @@ const getCutoutModeLabel = (mode: string) => {
 
 const form = ref({});
 
-const { height } = useWindowSize();
+const { height } = useSharedWindowSize();
 const maxHeight = ref(Math.max(height.value - 280, 360));
 
 watchEffect(() => {
@@ -3734,6 +3769,7 @@ const queryParams = reactive({
   isCustom: "" as boolean | string, // 空字符串表示"全部"，请求时转为 null
   isInfringement: "" as boolean | string,
   isCutout: "" as boolean | string,
+  canCrop: "" as boolean | string,
   seamless: "" as boolean | string,
   sizeShape: [] as string[], // 尺寸形状：landscape(横图) | portrait(竖图) | square(正方图) | ultra-wide | wide | slightly-wide | slightly-long | long | ultra-long（支持多选）
   minAspectRatio: undefined as number | undefined,
@@ -4121,6 +4157,12 @@ const gridOptions = computed(() => {
       slots: { default: "cutoutSlot" },
     },
     {
+      title: "裁剪",
+      field: "canCrop",
+      width: 68,
+      slots: { default: "canCropSlot" },
+    },
+    {
       title: t("material.folder"),
       field: "folder",
       minWidth: 140,
@@ -4397,6 +4439,7 @@ const editForm = ref({
   isTexture: false,
   isInfringement: false,
   isCutout: false,
+  canCrop: true,
   seamless: false,
   originUrl: "",
   source: "",
@@ -4925,6 +4968,7 @@ function openCropReview(inheritFilters = false) {
     // 原样透传列表筛选（与商品快速审核口径一致），交给组件从服务端按条件取数
     cropReviewInitialFilters.value = {
       isCutout: queryParams.isCutout === "" ? undefined : queryParams.isCutout,
+      canCrop: queryParams.canCrop === "" ? undefined : queryParams.canCrop,
       suffix: suffixList,
       sizeShape: sizeShapeList,
       targetAspectRatio: queryParams.targetAspectRatio,
@@ -4993,6 +5037,7 @@ function openMaterialPublishQuickReview(
     // 原样透传列表页的查询条件（含多选形状与自定义比例），避免二次折叠丢失精度
     quickPublishInitialFilters.value = {
       isCutout: queryParams.isCutout === "" ? undefined : queryParams.isCutout,
+      canCrop: queryParams.canCrop === "" ? undefined : queryParams.canCrop,
       suffix: suffixList,
       sizeShape: sizeShapeList,
       targetAspectRatio: queryParams.targetAspectRatio,
@@ -5148,6 +5193,7 @@ async function getList() {
     isCustom: queryParams.isCustom === "" ? null : queryParams.isCustom,
     isInfringement: queryParams.isInfringement === "" ? null : queryParams.isInfringement,
     isCutout: queryParams.isCutout === "" ? null : queryParams.isCutout,
+    canCrop: queryParams.canCrop === "" ? null : queryParams.canCrop,
     seamless: queryParams.seamless === "" ? null : queryParams.seamless,
     suffix: suffixList.length ? suffixList : undefined,
     sizeShape: sizeShapeList.length ? sizeShapeList : undefined,
@@ -5800,6 +5846,7 @@ function resetQuery() {
     isCustom: "",
     isInfringement: "",
     isCutout: "",
+    canCrop: "",
     seamless: "",
     sizeShape: [],
     minAspectRatio: undefined,
@@ -8182,6 +8229,7 @@ async function handleEdit(row) {
     seamless: normalizeBooleanValue(detail.seamless),
     isInfringement: normalizeBooleanValue(detail.isInfringement),
     isCutout: normalizeBooleanValue(detail.isCutout),
+    canCrop: detail.canCrop === undefined || detail.canCrop === null ? true : normalizeBooleanValue(detail.canCrop),
     originUrl: detail.originUrl || "",
     source: detail.source || "",
     folderId: detail.folderId ?? detail.folder?.id ?? null,
@@ -8246,6 +8294,7 @@ async function submitEdit() {
       seamless: editForm.value.seamless,
       isInfringement: editForm.value.isInfringement,
       isCutout: editForm.value.isCutout,
+      canCrop: editForm.value.canCrop,
       originUrl: editForm.value.originUrl,
       source: editForm.value.source,
     };

@@ -307,6 +307,11 @@ const loadPublishConfigOptions = async () => {
       }
       if (spec?.cutoutMode === "required") metaParts.push("抠图");
       else if (spec?.cutoutMode === "forbidden") metaParts.push("非抠图");
+      if (spec?.cropMode === "croppable_only") metaParts.push("仅可裁剪");
+      else if (spec?.cropMode === "non_croppable_only") metaParts.push("仅不可裁剪");
+      if (Array.isArray(spec?.matchRules) && spec.matchRules.length > 1) {
+        metaParts.push(`${spec.matchRules.length}套方案`);
+      }
 
       const meta = metaParts.join(" · ");
       return {

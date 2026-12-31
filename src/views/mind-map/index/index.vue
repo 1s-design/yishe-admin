@@ -57,7 +57,7 @@
               >
                 <template #operationDefaultSlot="{ row }">
                   <div class="flex items-center">
-                    <el-dropdown
+                    <el-dropdown :persistent="false"
                       trigger="click"
                       @command="(command) => handleOperationCommand(command, row)"
                       class="operation-dropdown"
@@ -195,7 +195,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, onMounted, computed } from "vue";
+import { ref, reactive, onMounted, computed, shallowRef } from "vue";
 import { useRouter } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
 import {
@@ -205,11 +205,10 @@ import {
   Edit,
   Share,
 } from "@element-plus/icons-vue";
-import { commonGridOptions } from "@/common/table";
+import { commonGridOptions, useSharedWindowSize } from "@/common/table";
 import ContentWrap from "@/components/ContentWrap/src/ContentWrap.vue";
 import Pagination from "@/components/Pagination/index.vue";
 import ListPageLayout from "@/components/ListPageLayout/index.vue";
-import { useWindowSize } from "@vueuse/core";
 import { useUserStore } from "@/store/modules/user";
 import {
   createMindMapApi,
@@ -223,7 +222,7 @@ import { getUserList } from "@/api/user";
 const router = useRouter();
 const userStore = useUserStore();
 const isAdmin = computed(() => userStore.user?.isAdmin ?? false);
-const { height } = useWindowSize();
+const { height } = useSharedWindowSize();
 
 const queryParams = reactive({
   currentPage: 1,
@@ -279,7 +278,7 @@ const gridOptions = ref({
   ],
 } as any);
 
-const dataSource = ref<MindMapItem[]>([]);
+const dataSource = shallowRef<MindMapItem[]>([]);
 const loading = ref(false);
 const ids = ref<string[]>([]);
 const total = ref(0);

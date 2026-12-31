@@ -135,9 +135,9 @@
                     </span>
                   </span>
                   <span class="env-option__right">
-                    <span v-if="item.clientOnline && item.instanceRunning && !item.busy" class="env-badge is-running">
+                    <AppTag v-if="item.clientOnline && item.instanceRunning && !item.busy" type="success" size="xs">
                       浏览器已开
-                    </span>
+                    </AppTag>
                     <span class="env-option__state" :class="envDotClass(item)">
                       {{ envStatusText(item) }}
                     </span>
@@ -157,9 +157,9 @@
               :key="environmentKeyOf(env)"
               class="env-priority-row"
             >
-              <span class="env-priority-badge" :class="{ 'is-primary': idx === 0 }">
+              <AppTag :type="idx === 0 ? 'primary' : 'neutral'" size="xs">
                 {{ idx === 0 ? '主' : `备${idx}` }}
-              </span>
+              </AppTag>
               <i class="env-dot" :class="envDotClass(env)"></i>
               <div class="env-priority-info">
                 <span class="env-priority-name" :title="env.profileName">
@@ -829,18 +829,6 @@ defineExpose({ open })
   flex: none;
 }
 
-.env-badge {
-  padding: 0 5px;
-  border-radius: 3px;
-  font-size: 11px;
-  line-height: 18px;
-}
-
-.env-badge.is-running {
-  color: var(--el-color-success);
-  background: color-mix(in srgb, var(--el-color-success) 12%, transparent);
-}
-
 .env-option__state {
   font-size: 12px;
 }
@@ -886,24 +874,6 @@ defineExpose({ open })
 
 .env-priority-row:hover {
   border-color: var(--el-border-color);
-}
-
-.env-priority-badge {
-  flex: none;
-  min-width: 28px;
-  padding: 1px 6px;
-  border-radius: 4px;
-  text-align: center;
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 18px;
-  background: var(--el-fill-color);
-  color: var(--el-text-color-secondary);
-}
-
-.env-priority-badge.is-primary {
-  background: color-mix(in srgb, var(--el-color-primary) 14%, transparent);
-  color: var(--el-color-primary);
 }
 
 .env-dot {

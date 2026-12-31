@@ -6,7 +6,7 @@
           <el-form :model="queryParams" label-position="top" class="list-page-search-form">
             <el-row :gutter="12" class="list-page-search-form__row">
               <el-col
-                class="list-page-search-form__col--base"
+                class="list-page-search-form__col--xs"
                 :xs="24"
                 :sm="12"
                 :md="8"
@@ -24,7 +24,7 @@
                 </el-form-item>
               </el-col>
               <el-col
-                class="list-page-search-form__col--base"
+                class="list-page-search-form__col--wide"
                 :xs="24"
                 :sm="12"
                 :md="8"
@@ -43,7 +43,7 @@
                 </el-form-item>
               </el-col>
               <el-col
-                class="list-page-search-form__col--base"
+                class="list-page-search-form__col--wide"
                 :xs="24"
                 :sm="12"
                 :md="8"
@@ -62,7 +62,7 @@
                 </el-form-item>
               </el-col>
               <el-col
-                class="list-page-search-form__col--base"
+                class="list-page-search-form__col--wide"
                 :xs="24"
                 :sm="12"
                 :md="8"
@@ -113,7 +113,7 @@
                 </el-form-item>
               </el-col>
               <el-col
-                class="list-page-search-form__col--narrow"
+                class="list-page-search-form__col--xs"
                 :xs="24"
                 :sm="12"
                 :md="8"
@@ -160,7 +160,7 @@
                 </el-form-item>
               </el-col>
               <el-col
-                class="list-page-search-form__col--wide"
+                class="list-page-search-form__col--base"
                 :xs="24"
                 :sm="12"
                 :md="8"
@@ -184,7 +184,7 @@
                 </el-form-item>
               </el-col>
               <el-col
-                class="list-page-search-form__col--wide"
+                class="list-page-search-form__col--xl"
                 :xs="24"
                 :sm="12"
                 :md="8"
@@ -192,17 +192,13 @@
                 :xl="8"
               >
                 <el-form-item :label="t('queue.createdAt')">
-                  <el-date-picker
+                  <ListDateRangePicker
                     v-model="queryParams.createdDateRange"
                     type="datetimerange"
                     :range-separator="t('queue.to')"
                     :start-placeholder="t('queue.startTime')"
                     :end-placeholder="t('queue.endTime')"
-                    value-format="YYYY-MM-DD HH:mm:ss"
-                    size="small"
-                    clearable
                     :shortcuts="dateRangeShortcuts"
-                    :default-time="[new Date(0, 0, 0, 0, 0, 0), new Date(0, 0, 0, 23, 59, 59)]"
                     @change="handleQueryChange"
                   />
                 </el-form-item>
@@ -417,7 +413,7 @@
                   </template>
 
                   <template #executionInfoDefaultSlot="{ row }">
-                    <el-popover
+                    <el-popover :persistent="false"
                       v-if="hasQueueExecution(row)"
                       placement="left-start"
                       :width="360"
@@ -448,7 +444,7 @@
 
                   <template #conclusionDefaultSlot="{ row }">
                     <div class="queue-conclusion-cell">
-                      <el-popover
+                      <el-popover :persistent="false"
                         v-if="row.error"
                         placement="top"
                         :width="420"
@@ -585,7 +581,7 @@
 
                   <template #operationDefaultSlot="{ row }">
                     <div class="queue-operation-cell">
-                      <el-dropdown
+                      <el-dropdown :persistent="false"
                         class="operation-dropdown"
                         placement="bottom-end"
                         @command="(command) => handleOperationCommand(String(command), row)"
@@ -1159,8 +1155,8 @@
 
 <script setup lang="tsx">
 import { ref, reactive, watchEffect, onMounted, onUnmounted, watch, computed, markRaw } from "vue";
-import { buildOperationColumn, commonGridOptions } from "@/common/table";
-import { useLocalStorage, useWindowSize } from "@vueuse/core";
+import { buildOperationColumn, commonGridOptions, useSharedWindowSize } from "@/common/table";
+import { useLocalStorage } from "@vueuse/core";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { useI18n } from '@/hooks/web/useI18n';
 import { Search, Delete, Plus, Loading, DataAnalysis, Document } from "@element-plus/icons-vue";
@@ -1185,6 +1181,8 @@ import {
 } from "@/api/system/websocket";
 import ContentWrap from "@/components/ContentWrap/src/ContentWrap.vue";
 import ListPageLayout from "@/components/ListPageLayout/index.vue";
+import ListDateRangePicker from "@/components/ListDateRangePicker/index.vue";
+import { createDateRangeShortcuts } from "@/common/dateShortcuts";
 import Pagination from "@/components/Pagination/index.vue";
 import { useUserStore } from "@/store/modules/user";
 import {
@@ -1348,58 +1346,16 @@ const queryParams = reactive({
 });
 
 // 日期范围预设快捷选项
-const dateRangeShortcuts = [
-  {
-    text: t('queue.today'),
-    value: () => {
-      const start = new Date();
-      start.setHours(0, 0, 0, 0);
-      const end = new Date();
-      end.setHours(23, 59, 59, 999);
-      return [start, end];
-    },
+const dateRangeShortcuts = createDateRangeShortcuts({
+  labels: {
+    today: t("queue.today"),
+    last24Hours: t("queue.last24Hours"),
+    last3Days: t("queue.last3Days"),
+    last7Days: t("queue.last7Days"),
+    last30Days: t("queue.last30Days"),
+    last90Days: t("queue.last90Days"),
   },
-  {
-    text: t('queue.last24Hours'),
-    value: () => {
-      const end = new Date();
-      const start = new Date(end.getTime() - 24 * 60 * 60 * 1000);
-      return [start, end];
-    },
-  },
-  {
-    text: t('queue.last3Days'),
-    value: () => {
-      const end = new Date();
-      const start = new Date(end.getTime() - 3 * 24 * 60 * 60 * 1000);
-      return [start, end];
-    },
-  },
-  {
-    text: t('queue.last7Days'),
-    value: () => {
-      const end = new Date();
-      const start = new Date(end.getTime() - 7 * 24 * 60 * 60 * 1000);
-      return [start, end];
-    },
-  },
-  {
-    text: t('queue.last30Days'),
-    value: () => {
-      const end = new Date();
-      const start = new Date(end.getTime() - 30 * 24 * 60 * 60 * 1000);
-      return [start, end];
-    },
-  },
-  {
-    text: t('queue.last90Days'),
-    value: () => {
-      const end = new Date();
-      const start = new Date(end.getTime() - 90 * 24 * 60 * 60 * 1000);
-      return [start, end];
-    },
-  },
-];
+});
 
 function getSelectedQueryTypes() {
   return queryParams.types.map((item) => String(item || "").trim()).filter(Boolean);
@@ -1425,7 +1381,7 @@ const stats = ref<QueueStats>({
   total: 0,
 });
 
-const { height } = useWindowSize();
+const { height } = useSharedWindowSize();
 
 const gridOptions = ref({
   ...commonGridOptions,
@@ -3441,6 +3397,7 @@ async function refreshRuntimeLogDialogDetail(options: { silent?: boolean } = {})
 function startRuntimeLogDialogAutoRefresh() {
   stopRuntimeLogDialogAutoRefresh();
   runtimeLogDialogRefreshTimer = setInterval(() => {
+    if (typeof document !== "undefined" && document.hidden) return;
     void refreshRuntimeLogDialogDetail({ silent: true });
   }, 2000);
 }
@@ -5112,34 +5069,35 @@ onUnmounted(() => {
   gap: 5px;
   flex: 0 0 auto;
   height: 22px;
-  padding: 0 8px;
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 999px;
-  background: var(--el-fill-color-light);
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--el-text-color-secondary);
+  padding: 0 10px;
+  border: none;
+  border-radius: 9999px;
+  background: var(--cf-tag-neutral-bg);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  color: var(--cf-tag-neutral-text);
 }
 
 .queue-dispatch-panel__status.is-success {
-  border-color: rgb(103 194 58 / 24%);
-  color: #67c23a;
+  background: var(--cf-tag-success-bg);
+  color: var(--cf-tag-success-text);
 }
 
 .queue-dispatch-panel__status.is-info {
-  border-color: rgb(144 147 153 / 24%);
-  color: #909399;
+  background: var(--cf-tag-neutral-bg);
+  color: var(--cf-tag-neutral-text);
 }
 
 .queue-dispatch-panel__status.is-warning {
-  border-color: rgb(249 115 22 / 24%);
-  color: #f97316;
+  background: var(--cf-tag-warning-bg);
+  color: var(--cf-tag-warning-text);
 }
 
 .queue-dispatch-panel__status-dot {
   width: 6px;
   height: 6px;
-  border-radius: 999px;
+  border-radius: 50%;
   background: currentColor;
 }
 
@@ -5700,20 +5658,19 @@ html.dark .queue-page :deep(.queue-selected-count__clear) {
   align-items: center;
   height: 20px;
   padding: 0 8px;
-  border: 1px solid color-mix(in srgb, var(--el-color-primary) 32%, transparent);
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--el-color-primary) 7%, transparent);
-  color: var(--el-color-primary);
+  border: none;
+  border-radius: 9999px;
+  background: var(--cf-tag-primary-bg);
+  color: var(--cf-tag-primary-text);
   font-size: 11px;
+  font-weight: 500;
   line-height: 1;
-  letter-spacing: 0.2px;
 }
 
 /* Agent 直投标记：warning 色，与普通 chip 区分 */
 .queue-page :deep(.queue-task-cell__chip--agent) {
-  border-color: color-mix(in srgb, var(--el-color-warning) 35%, transparent);
-  background: color-mix(in srgb, var(--el-color-warning) 9%, transparent);
-  color: var(--el-color-warning);
+  background: var(--cf-tag-warning-bg);
+  color: var(--cf-tag-warning-text);
 }
 
 /* 平台 chip：实心品牌色底 + 白字，保证对比度和辨识度 */
@@ -5723,11 +5680,11 @@ html.dark .queue-page :deep(.queue-selected-count__clear) {
   height: 20px;
   padding: 0 8px;
   border: none;
-  border-radius: 10px;
+  border-radius: 9999px;
   font-size: 11px;
   line-height: 1;
   font-weight: 600;
-  letter-spacing: 0.2px;
+  letter-spacing: 0.1px;
   color: #ffffff;
   background: var(--el-color-info);
 }
@@ -5767,7 +5724,7 @@ html.dark .queue-page :deep(.queue-selected-count__clear) {
   white-space: pre-wrap;
 }
 
-/* ── 列表：状态胶囊（结论 / 套图 / 标题 统一圆角样式） ── */
+/* ── 列表：状态标签（结论 / 套图 / 标题 对齐全局 --cf-tag-* 变量，保留原生 DOM 保证虚拟滚动性能） ── */
 .queue-page :deep(.queue-status-pill),
 .queue-page :deep(.queue-conclusion) {
   display: inline-flex;
@@ -5775,7 +5732,10 @@ html.dark .queue-page :deep(.queue-selected-count__clear) {
   gap: 5px;
   height: 22px;
   padding: 0 10px;
-  border-radius: 11px;
+  border: none;
+  border-radius: 9999px;
+  background: var(--cf-tag-neutral-bg);
+  color: var(--cf-tag-neutral-text);
   font-size: 12px;
   font-weight: 500;
   line-height: 1;
@@ -5789,12 +5749,6 @@ html.dark .queue-page :deep(.queue-selected-count__clear) {
   border-radius: 50%;
   background: currentColor;
   flex: none;
-  opacity: 0.85;
-}
-
-.queue-page :deep(.queue-status-pill) {
-  background: var(--el-fill-color-light);
-  color: var(--el-text-color-regular);
 }
 
 .queue-page :deep(.queue-status-detail-cell) {
@@ -5808,12 +5762,11 @@ html.dark .queue-page :deep(.queue-selected-count__clear) {
 
 .queue-page :deep(.queue-status-pill--interactive) {
   cursor: pointer;
-  transition: opacity 0.12s ease, transform 0.12s ease;
+  transition: opacity 0.12s ease;
   user-select: none;
 
   &:hover {
-    opacity: 0.88;
-    transform: translateY(-1px);
+    opacity: 0.82;
   }
 }
 
@@ -5880,77 +5833,89 @@ html.dark .queue-page :deep(.queue-selected-count__clear) {
 }
 
 .queue-page :deep(.queue-status-pill--success) {
-  color: var(--el-color-success);
-  background: color-mix(in srgb, var(--el-color-success) 12%, transparent);
+  color: var(--cf-tag-success-text);
+  background: var(--cf-tag-success-bg);
+  border-color: var(--cf-tag-success-border);
 }
 
 .queue-page :deep(.queue-status-pill--primary) {
-  color: var(--queue-status-running, #409eff);
-  background: color-mix(in srgb, var(--queue-status-running, #409eff) 12%, transparent);
+  color: var(--cf-tag-primary-text);
+  background: var(--cf-tag-primary-bg);
+  border-color: var(--cf-tag-primary-border);
 }
 
 .queue-page :deep(.queue-status-pill--warning) {
-  color: var(--el-color-warning);
-  background: color-mix(in srgb, var(--el-color-warning) 12%, transparent);
+  color: var(--cf-tag-warning-text);
+  background: var(--cf-tag-warning-bg);
+  border-color: var(--cf-tag-warning-border);
 }
 
 .queue-page :deep(.queue-status-pill--danger) {
-  color: var(--el-color-danger);
-  background: color-mix(in srgb, var(--el-color-danger) 12%, transparent);
+  color: var(--cf-tag-danger-text);
+  background: var(--cf-tag-danger-bg);
+  border-color: var(--cf-tag-danger-border);
 }
 
 .queue-page :deep(.queue-status-pill--info) {
-  color: var(--el-text-color-regular);
-  background: var(--el-fill-color-light);
+  color: var(--cf-tag-neutral-text);
+  background: var(--cf-tag-neutral-bg);
+  border-color: var(--cf-tag-neutral-border);
 }
 
 /* 媒体任务人工审核徽标：未审核=警示橙、已通过=成功绿、已驳回=危险红 */
 .queue-page :deep(.queue-review-pill--pending) {
-  color: var(--el-color-warning);
-  background: color-mix(in srgb, var(--el-color-warning) 12%, transparent);
+  color: var(--cf-tag-warning-text);
+  background: var(--cf-tag-warning-bg);
+  border-color: var(--cf-tag-warning-border);
 }
 
 .queue-page :deep(.queue-review-pill--approved) {
-  color: var(--el-color-success);
-  background: color-mix(in srgb, var(--el-color-success) 12%, transparent);
+  color: var(--cf-tag-success-text);
+  background: var(--cf-tag-success-bg);
+  border-color: var(--cf-tag-success-border);
 }
 
 .queue-page :deep(.queue-review-pill--rejected) {
-  color: var(--el-color-danger);
-  background: color-mix(in srgb, var(--el-color-danger) 12%, transparent);
+  color: var(--cf-tag-danger-text);
+  background: var(--cf-tag-danger-bg);
+  border-color: var(--cf-tag-danger-border);
 }
 
 .queue-page :deep(.queue-review-pill--none) {
-  color: var(--el-text-color-regular);
-  background: var(--el-fill-color-light);
-}
-
-.queue-page :deep(.queue-conclusion) {
-  background: color-mix(in srgb, currentColor 10%, transparent);
+  color: var(--cf-tag-neutral-text);
+  background: var(--cf-tag-neutral-bg);
+  border-color: var(--cf-tag-neutral-border);
 }
 
 .queue-page :deep(.queue-conclusion--completed) {
-  color: var(--el-color-success);
+  color: var(--cf-tag-success-text);
+  background: var(--cf-tag-success-bg);
+  border-color: var(--cf-tag-success-border);
 }
 
 .queue-page :deep(.queue-conclusion--failed) {
-  color: var(--el-color-danger);
+  color: var(--cf-tag-danger-text);
+  background: var(--cf-tag-danger-bg);
+  border-color: var(--cf-tag-danger-border);
 }
 
 .queue-page :deep(.queue-conclusion--processing) {
-  color: var(--queue-status-running, #409eff);
+  color: var(--cf-tag-primary-text);
+  background: var(--cf-tag-primary-bg);
+  border-color: var(--cf-tag-primary-border);
 }
 
-.queue-page :deep(.queue-conclusion--pending-ready) {
-  color: var(--el-text-color-regular);
-}
-
+.queue-page :deep(.queue-conclusion--pending-ready),
 .queue-page :deep(.queue-conclusion--waiting) {
-  color: var(--el-text-color-secondary);
+  color: var(--cf-tag-neutral-text);
+  background: var(--cf-tag-neutral-bg);
+  border-color: var(--cf-tag-neutral-border);
 }
 
 .queue-page :deep(.queue-conclusion--pending-blocked) {
-  color: var(--el-color-warning);
+  color: var(--cf-tag-warning-text);
+  background: var(--cf-tag-warning-bg);
+  border-color: var(--cf-tag-warning-border);
 }
 
 .queue-page :deep(.queue-conclusion.is-running .queue-conclusion__dot) {
@@ -6379,30 +6344,35 @@ html[class*="dark"] .queue-status-detail-popover .el-popper__arrow::before {
     &__badge {
       display: inline-flex;
       align-items: center;
+      height: 20px;
       font-size: 11px;
-      font-weight: 600;
-      padding: 1px 6px;
-      border-radius: 4px;
+      font-weight: 500;
+      line-height: 1;
+      padding: 0 8px;
+      border: none;
+      border-radius: 9999px;
+      color: var(--cf-tag-neutral-text);
+      background: var(--cf-tag-neutral-bg);
 
       &.is-success {
-        color: #67c23a;
-        background: rgba(103, 194, 58, 0.18);
+        color: var(--cf-tag-success-text);
+        background: var(--cf-tag-success-bg);
       }
       &.is-primary {
-        color: #409eff;
-        background: rgba(64, 158, 255, 0.18);
+        color: var(--cf-tag-primary-text);
+        background: var(--cf-tag-primary-bg);
       }
       &.is-warning {
-        color: #e6a23c;
-        background: rgba(230, 162, 60, 0.2);
+        color: var(--cf-tag-warning-text);
+        background: var(--cf-tag-warning-bg);
       }
       &.is-danger {
-        color: #f56c6c;
-        background: rgba(245, 108, 108, 0.2);
+        color: var(--cf-tag-danger-text);
+        background: var(--cf-tag-danger-bg);
       }
       &.is-info {
-        color: #909399;
-        background: rgba(144, 147, 153, 0.2);
+        color: var(--cf-tag-neutral-text);
+        background: var(--cf-tag-neutral-bg);
       }
     }
 
@@ -6438,31 +6408,34 @@ html[class*="dark"] .queue-status-detail-popover .el-popper__arrow::before {
     gap: 4px;
     height: 20px;
     padding: 0 8px;
-    border-radius: 10px;
+    border: none;
+    border-radius: 9999px;
     font-size: 11px;
     font-weight: 500;
     line-height: 1;
     white-space: nowrap;
+    color: var(--cf-tag-neutral-text);
+    background: var(--cf-tag-neutral-bg);
 
     &--success {
-      color: var(--el-color-success);
-      background: color-mix(in srgb, var(--el-color-success) 12%, transparent);
+      color: var(--cf-tag-success-text);
+      background: var(--cf-tag-success-bg);
     }
     &--primary {
-      color: #409eff;
-      background: color-mix(in srgb, #409eff 12%, transparent);
+      color: var(--cf-tag-primary-text);
+      background: var(--cf-tag-primary-bg);
     }
     &--warning {
-      color: var(--el-color-warning);
-      background: color-mix(in srgb, var(--el-color-warning) 12%, transparent);
+      color: var(--cf-tag-warning-text);
+      background: var(--cf-tag-warning-bg);
     }
     &--danger {
-      color: var(--el-color-danger);
-      background: color-mix(in srgb, var(--el-color-danger) 12%, transparent);
+      color: var(--cf-tag-danger-text);
+      background: var(--cf-tag-danger-bg);
     }
     &--info {
-      color: var(--el-text-color-regular);
-      background: var(--el-fill-color-light);
+      color: var(--cf-tag-neutral-text);
+      background: var(--cf-tag-neutral-bg);
     }
   }
 }

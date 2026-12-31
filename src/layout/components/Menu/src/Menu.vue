@@ -363,6 +363,7 @@ export default defineComponent({
       "/external/google-art": "google-art",
       "/content/image-processing-record": "image-processing",
       "/content/video-record": "video-template",
+      "/video/video-record": "video-template",
     };
     const busyIndicatorDisabledRoutes = new Set([
       "/operation/toolkit",
@@ -441,6 +442,8 @@ export default defineComponent({
         enabled?: boolean;
         variant?: "queue" | "psd" | "message" | "ai";
         label?: string;
+        showDot?: boolean;
+        warning?: boolean;
       },
     ) => {
       return renderMenuStatusHint(
@@ -450,10 +453,15 @@ export default defineComponent({
             options?.enabled === false
               ? `${prefixCls}__auto-badge--muted`
               : `${prefixCls}__auto-badge--enabled`,
+            options?.warning ? `${prefixCls}__auto-badge--warning` : undefined,
+            options?.showDot ? `${prefixCls}__auto-badge--with-dot` : undefined,
             options?.variant ? `${prefixCls}__auto-badge--${options.variant}` : undefined,
           ]}
         >
-          {options?.label || (options?.enabled === false ? t("layout.menu.manual") : t("layout.menu.auto"))}
+          {options?.showDot ? <span class={`${prefixCls}__auto-badge-dot`} /> : undefined}
+          <span class={`${prefixCls}__auto-badge-label`}>
+            {options?.label || (options?.enabled === false ? t("layout.menu.manual") : t("layout.menu.auto"))}
+          </span>
         </span>,
         title,
       );
@@ -558,6 +566,10 @@ export default defineComponent({
           available: t("layout.menu.videoTemplateAvailable"),
           offline: t("layout.menu.videoTemplateUnavailable"),
         },
+        "/video/video-record": {
+          available: t("layout.menu.videoTemplateAvailable"),
+          offline: t("layout.menu.videoTemplateUnavailable"),
+        },
         "/publish-center/queue": {
           available: t("layout.menu.publishTaskAvailable"),
           offline: t("layout.menu.publishTaskUnavailable"),
@@ -623,7 +635,8 @@ export default defineComponent({
     const isQueueRoute = (routePath: string) => routePath === "/publish-center/queue";
     const isImageProcessingRoute = (routePath: string) =>
       routePath === "/content/image-processing-record";
-    const isVideoTemplateRoute = (routePath: string) => routePath === "/content/video-record";
+    const isVideoTemplateRoute = (routePath: string) =>
+      routePath === "/video/video-record" || routePath === "/content/video-record";
 
     const renderPsdSetAutoDot = (routePath: string) => {
       if (!isPsdSetRoute(routePath)) {
@@ -639,6 +652,7 @@ export default defineComponent({
         {
           enabled: userAutoSchedulingEnabled.value,
           variant: "psd",
+          showDot: true,
         },
       );
     };
@@ -653,16 +667,26 @@ export default defineComponent({
       }
 
       if (!publishTaskAutoSchedulingEnabled.value) {
-        return undefined;
+        return renderAutoModeBadge(
+          publishTaskTooltipText.value || t("layout.menu.manual"),
+          {
+            enabled: false,
+            variant: "queue",
+            showDot: true,
+          },
+        );
       }
 
+      const isOffline = publishTaskMenuStatusTone.value === "offline";
       return renderAutoModeBadge(
-        publishTaskMenuStatusTone.value === "offline"
+        isOffline
           ? t("layout.menu.autoExecuteEnabledButTaskUnavailable")
           : t("layout.menu.autoExecuteEnabled"),
         {
           enabled: true,
           variant: "queue",
+          showDot: true,
+          warning: isOffline,
         },
       );
     };
@@ -1474,8 +1498,8 @@ $prefix-cls: #{$namespace}-menu;
 .#{$prefix-cls} {
   height: 100%;
   overflow: hidden scroll;
-  background: var(--left-menu-bg-color, #141414);
-  border-right: 1px solid var(--left-menu-border-color, #2f3542);
+  background: var(--left-menu-bg-color, #000000);
+  border-right: 1px solid var(--left-menu-border-color, rgba(255, 255, 255, 0.13));
   scrollbar-gutter: stable;
   scrollbar-width: thin;
   scrollbar-color: var(--app-scrollbar-thumb-color) transparent;
@@ -1558,7 +1582,7 @@ $prefix-cls: #{$namespace}-menu;
     z-index: 2;
     padding: var(--left-menu-logo-padding-top) 0 var(--left-menu-logo-padding-bottom);
     margin-bottom: var(--left-menu-logo-margin-bottom);
-    background: var(--left-menu-bg-color, #141414);
+    background: var(--left-menu-bg-color, #000000);
     border-bottom: 1px solid var(--left-menu-divider-color);
   }
 
@@ -1573,7 +1597,7 @@ $prefix-cls: #{$namespace}-menu;
     z-index: 2;
     display: flex;
     padding: 6px 0 8px;
-    background: var(--left-menu-bg-color, #141414);
+    background: var(--left-menu-bg-color, #000000);
     border-bottom: 1px solid var(--left-menu-divider-color);
     align-items: center;
     gap: 4px;
@@ -1791,7 +1815,6 @@ $prefix-cls: #{$namespace}-menu;
   &__link:hover {
     color: var(--left-menu-link-hover-color);
     background: var(--left-menu-link-hover-bg);
-    transform: translateX(1px);
   }
 
   &__link::-moz-focus-inner {
@@ -1885,20 +1908,58 @@ $prefix-cls: #{$namespace}-menu;
     color: rgb(255 140 0 / 94%);
   }
 
-  &__auto-badge--psd.#{$prefix-cls}__auto-badge--enabled {
-    background: linear-gradient(135deg, rgb(245 158 11 / 26%) 0%, rgb(251 191 36 / 16%) 100%);
-    border-color: rgb(245 158 11 / 30%);
-    box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 6%),
-      0 4px 12px rgb(245 158 11 / 14%);
+  &__auto-badge--with-dot {
+    height: 16px;
+    min-width: 0;
+    padding: 0 5px 0 4px;
+    gap: 3px;
+    font-size: 9px;
+    font-weight: 500;
+    letter-spacing: 0.01em;
+    text-indent: 0;
+    border-radius: 999px;
+    box-shadow: none;
+    backdrop-filter: none;
+    transition:
+      background-color 0.16s ease,
+      border-color 0.16s ease,
+      color 0.16s ease;
   }
 
+  &__auto-badge-dot {
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: currentcolor;
+    flex: 0 0 4px;
+  }
+
+  &__auto-badge-label {
+    line-height: 1;
+  }
+
+  &__auto-badge--psd.#{$prefix-cls}__auto-badge--enabled,
   &__auto-badge--queue.#{$prefix-cls}__auto-badge--enabled {
-    background: linear-gradient(135deg, rgb(245 158 11 / 26%) 0%, rgb(251 191 36 / 16%) 100%);
+    color: rgb(110 231 183 / 96%);
+    background: rgb(16 185 129 / 12%);
+    border-color: rgb(16 185 129 / 28%);
+    box-shadow: none;
+
+    .#{$prefix-cls}__auto-badge-dot {
+      background: #34d399;
+      box-shadow: 0 0 0 2px rgb(52 211 153 / 18%);
+    }
+  }
+
+  &__auto-badge--queue.#{$prefix-cls}__auto-badge--enabled.#{$prefix-cls}__auto-badge--warning {
+    color: rgb(252 211 77 / 96%);
+    background: rgb(245 158 11 / 12%);
     border-color: rgb(245 158 11 / 30%);
-    box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 6%),
-      0 4px 12px rgb(245 158 11 / 14%);
+
+    .#{$prefix-cls}__auto-badge-dot {
+      background: #f59e0b;
+      box-shadow: 0 0 0 2px rgb(245 158 11 / 18%);
+    }
   }
 
   &__auto-badge--message.#{$prefix-cls}__auto-badge--enabled {
@@ -1933,6 +1994,26 @@ $prefix-cls: #{$namespace}-menu;
     color: rgb(203 213 225 / 56%);
     background: rgb(148 163 184 / 8%);
     border-color: rgb(148 163 184 / 16%);
+  }
+
+  &__auto-badge--psd.#{$prefix-cls}__auto-badge--muted,
+  &__auto-badge--queue.#{$prefix-cls}__auto-badge--muted {
+    color: rgb(148 163 184 / 84%);
+    background: rgb(148 163 184 / 8%);
+    border-color: rgb(148 163 184 / 20%);
+    box-shadow: none;
+
+    .#{$prefix-cls}__auto-badge-dot {
+      background: transparent;
+      border: 1.25px solid rgb(148 163 184 / 76%);
+      box-shadow: none;
+    }
+  }
+
+  &__link:hover &__auto-badge--psd.#{$prefix-cls}__auto-badge--muted,
+  &__link:hover &__auto-badge--queue.#{$prefix-cls}__auto-badge--muted {
+    color: rgb(203 213 225 / 92%);
+    border-color: rgb(148 163 184 / 34%);
   }
 
   &__design-tool-badge {
@@ -2308,10 +2389,27 @@ $prefix-cls: #{$namespace}-menu;
 
 :global(html.light .v-menu__auto-badge--psd.v-menu__auto-badge--enabled),
 :global(html.light .v-menu__auto-badge--queue.v-menu__auto-badge--enabled) {
-  color: rgb(154 52 18 / 98%) !important;
-  background: rgb(255 247 237 / 98%) !important;
-  border-color: rgb(217 119 6 / 46%) !important;
+  color: rgb(4 120 87 / 98%) !important;
+  background: rgb(236 253 245 / 98%) !important;
+  border-color: rgb(16 185 129 / 36%) !important;
   box-shadow: none !important;
+}
+
+:global(html.light .v-menu__auto-badge--psd.v-menu__auto-badge--enabled .v-menu__auto-badge-dot),
+:global(html.light .v-menu__auto-badge--queue.v-menu__auto-badge--enabled .v-menu__auto-badge-dot) {
+  background: #10b981 !important;
+  box-shadow: 0 0 0 2px rgb(16 185 129 / 16%) !important;
+}
+
+:global(html.light .v-menu__auto-badge--queue.v-menu__auto-badge--enabled.v-menu__auto-badge--warning) {
+  color: rgb(180 83 9 / 98%) !important;
+  background: rgb(255 251 235 / 98%) !important;
+  border-color: rgb(217 119 6 / 38%) !important;
+}
+
+:global(html.light .v-menu__auto-badge--queue.v-menu__auto-badge--enabled.v-menu__auto-badge--warning .v-menu__auto-badge-dot) {
+  background: #d97706 !important;
+  box-shadow: 0 0 0 2px rgb(217 119 6 / 16%) !important;
 }
 
 :global(html.light .v-menu__auto-badge--message.v-menu__auto-badge--enabled),
@@ -2327,6 +2425,20 @@ $prefix-cls: #{$namespace}-menu;
   color: rgb(51 65 85 / 98%) !important;
   background: rgb(248 250 252 / 98%) !important;
   border-color: rgb(100 116 139 / 40%) !important;
+}
+
+:global(html.light .v-menu__auto-badge--psd.v-menu__auto-badge--muted),
+:global(html.light .v-menu__auto-badge--queue.v-menu__auto-badge--muted) {
+  color: rgb(100 116 139 / 95%) !important;
+  background: rgb(241 245 249 / 96%) !important;
+  border-color: rgb(148 163 184 / 34%) !important;
+}
+
+:global(html.light .v-menu__auto-badge--psd.v-menu__auto-badge--muted .v-menu__auto-badge-dot),
+:global(html.light .v-menu__auto-badge--queue.v-menu__auto-badge--muted .v-menu__auto-badge-dot) {
+  background: transparent !important;
+  border-color: rgb(100 116 139 / 72%) !important;
+  box-shadow: none !important;
 }
 </style>
 

@@ -17,7 +17,7 @@
                   />
                 </el-form-item>
               </el-col>
-              <el-col class="list-page-search-form__col--narrow" :xs="24" :sm="12" :md="8" :lg="5" :xl="4">
+              <el-col class="list-page-search-form__col--xs" :xs="24" :sm="12" :md="8" :lg="5" :xl="4">
                 <el-form-item label="状态">
                   <el-select v-model="queryParams.isEnabled" size="small" clearable placeholder="全部" @change="load(1)">
                     <el-option label="已启用" :value="true" />
@@ -33,7 +33,7 @@
                   </el-select>
                 </el-form-item>
               </el-col>
-              <el-col class="list-page-search-form__col--narrow" :xs="24" :sm="12" :md="8" :lg="5" :xl="4">
+              <el-col class="list-page-search-form__col--xs" :xs="24" :sm="12" :md="8" :lg="5" :xl="4">
                 <el-form-item label="来源">
                   <el-select v-model="queryParams.source" size="small" clearable placeholder="全部" @change="load(1)">
                     <el-option label="AI 自建" value="ai" />
@@ -104,7 +104,7 @@
 
                 <template #operationSlot="{ row }">
                   <div class="flex items-center">
-                    <el-dropdown placement="bottom-end" @command="(cmd: string) => handleCommand(cmd, row)">
+                    <el-dropdown :persistent="false" placement="bottom-end" @command="(cmd: string) => handleCommand(cmd, row)">
                       <el-button type="primary" link size="small">
                         操作
                         <el-icon class="el-icon--right"><ArrowDown /></el-icon>

@@ -52,7 +52,7 @@ const hasSidebar = computed(() => Boolean(slots.sidebar));
   min-height: 0;
   flex-direction: column;
   gap: 10px;
-  padding: 12px;
+  padding: 12px 16px;
   box-sizing: border-box;
 }
 

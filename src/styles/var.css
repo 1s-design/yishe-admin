@@ -5,18 +5,18 @@ html.light {
     "Source Han Sans SC", -apple-system, BlinkMacSystemFont, sans-serif;
   --el-font-family: var(--app-font-family-sans);
 
-  /* 统一极简扁平设计 Token（Linear / Vercel 扁平质感 + Squircle 顺滑圆角） */
-  --ui-radius-xs: 6px;
-  --ui-radius-sm: 9px;
-  --ui-radius-md: 12px;
-  --ui-radius-lg: 16px;
-  --ui-control-height-sm: 28px;
-  --ui-control-height: 32px;
-  --ui-control-height-lg: 36px;
-  --ui-font-xs: 11.5px;
-  --ui-font-sm: 12.5px;
-  --ui-font-md: 13px;
-  --ui-font-lg: 14px;
+  /* 统一极简扁平设计 Token（Linear / Vercel 精致紧凑尺度 + Squircle 顺滑圆角） */
+  --ui-radius-xs: 5px;
+  --ui-radius-sm: 7px;
+  --ui-radius-md: 10px;
+  --ui-radius-lg: 14px;
+  --ui-control-height-sm: 24px;
+  --ui-control-height: 28px;
+  --ui-control-height-lg: 32px;
+  --ui-font-xs: 11px;
+  --ui-font-sm: 12px;
+  --ui-font-md: 12.5px;
+  --ui-font-lg: 13.5px;
   --ui-border-subtle: rgba(15, 23, 42, 0.06);
   --ui-border-default: rgba(15, 23, 42, 0.11);
   --ui-border-strong: rgba(15, 23, 42, 0.18);
@@ -28,6 +28,8 @@ html.light {
   --ui-shadow-none: none;
   --ui-shadow-popover: 0 4px 14px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.04);
   --ui-motion-fast: 0.14s ease;
+  --table-min-height: 360px;
+  --table-max-height: calc(100vh - 280px);
 
   --login-bg-color: #f8fafc;
 
@@ -239,11 +241,11 @@ html.light {
   --app-form-label-weight: 600;
   --app-form-label-color: #334155;
   --app-form-label-spacing: 0.02em;
-  --app-form-item-margin: 12px;
-  --app-form-item-top-margin: 10px;
-  --app-form-item-error-space: 18px;
-  --app-form-label-top-gap: 4px;
-  --app-form-error-font-size: 9px;
+  --app-form-item-margin: 10px;
+  --app-form-item-top-margin: 8px;
+  --app-form-item-error-space: 16px;
+  --app-form-label-top-gap: 3px;
+  --app-form-error-font-size: 10px;
   --app-form-error-line-height: 1.3;
   --app-form-error-padding-top: 1px;
 
@@ -453,131 +455,131 @@ html.light {
 html.dark {
   color-scheme: dark;
 
-  --ui-border-subtle: rgba(255, 255, 255, 0.05);
-  --ui-border-default: rgba(255, 255, 255, 0.09);
-  --ui-border-strong: rgba(255, 255, 255, 0.16);
-  --ui-surface-canvas: #101012;
-  --ui-surface-panel: #141417;
-  --ui-surface-muted: #1a1a1e;
-  --ui-surface-hover: #202025;
-  --ui-surface-active: #27272d;
-  --ui-shadow-popover: 0 6px 18px rgba(0, 0, 0, 0.34), 0 0 0 1px rgba(255, 255, 255, 0.06);
+  --ui-border-subtle: rgba(255, 255, 255, 0.07);
+  --ui-border-default: rgba(255, 255, 255, 0.13);
+  --ui-border-strong: rgba(255, 255, 255, 0.22);
+  --ui-surface-canvas: #000000;
+  --ui-surface-panel: #0a0a0a;
+  --ui-surface-muted: #111111;
+  --ui-surface-hover: #171717;
+  --ui-surface-active: #202020;
+  --ui-shadow-popover: 0 8px 24px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.1);
 
-  --login-bg-color: #101012;
+  --login-bg-color: #000000;
 
-  --left-menu-bg-color: #101012;
-  --left-menu-bg-light-color: #141417;
+  --left-menu-bg-color: #000000;
+  --left-menu-bg-light-color: #0a0a0a;
   --left-menu-bg-active-color: color-mix(
     in srgb,
-    var(--el-color-primary) 14%,
-    #18181b 86%
+    var(--el-color-primary) 16%,
+    #0a0a0a 84%
   );
-  --left-menu-text-color: rgba(255, 255, 255, 0.74);
+  --left-menu-text-color: rgba(255, 255, 255, 0.78);
   --left-menu-text-active-color: var(--el-color-primary);
   --left-menu-collapse-bg-active-color: color-mix(
     in srgb,
-    var(--el-color-primary) 14%,
-    #18181b 86%
+    var(--el-color-primary) 16%,
+    #0a0a0a 84%
   );
   --left-menu-border-color: var(--ui-border-default);
   --left-menu-divider-color: var(--ui-border-subtle);
-  --left-menu-hover-color: #18181c;
-  --left-menu-icon-color: #8e97a7;
-  --left-menu-title-color: #d4d8e0;
-  --left-menu-arrow-color: #7f8796;
-  --left-menu-link-text-color: rgba(255, 255, 255, 0.66);
-  --left-menu-link-hover-color: rgba(255, 255, 255, 0.94);
-  --left-menu-link-hover-bg: rgba(255, 255, 255, 0.04);
+  --left-menu-hover-color: #111111;
+  --left-menu-icon-color: #8c8c8c;
+  --left-menu-title-color: #e5e5e5;
+  --left-menu-arrow-color: #737373;
+  --left-menu-link-text-color: rgba(255, 255, 255, 0.68);
+  --left-menu-link-hover-color: #ffffff;
+  --left-menu-link-hover-bg: rgba(255, 255, 255, 0.06);
   --left-menu-link-active-bg: color-mix(
     in srgb,
-    var(--el-color-primary) 16%,
-    transparent 84%
+    var(--el-color-primary) 18%,
+    transparent 82%
   );
   --left-menu-link-active-border-color: var(--el-color-primary);
   --left-menu-link-active-color: var(--el-color-primary);
   --left-menu-shadow: 1px 0 0 var(--ui-border-default);
 
-  --logo-title-text-color: #f3f4f6;
+  --logo-title-text-color: #ffffff;
 
-  --top-header-bg-color: rgba(16, 16, 16, 0.96);
-  --top-header-text-color: #d8dde6;
-  --top-header-hover-color: #1c1c20;
-  --top-tool-border-color: #242428;
+  --top-header-bg-color: #000000;
+  --top-header-text-color: #e5e5e5;
+  --top-header-hover-color: #141414;
+  --top-tool-border-color: var(--ui-border-default);
   --top-header-shadow: none;
-  --top-header-breadcrumb-color: rgba(255, 255, 255, 0.52);
-  --top-header-breadcrumb-muted-color: rgba(255, 255, 255, 0.24);
-  --top-header-breadcrumb-active-color: rgba(255, 255, 255, 0.9);
+  --top-header-breadcrumb-color: rgba(255, 255, 255, 0.54);
+  --top-header-breadcrumb-muted-color: rgba(255, 255, 255, 0.26);
+  --top-header-breadcrumb-active-color: #f5f5f5;
 
-  --header-glass-bg: rgba(24, 24, 28, 0.85);
-  --header-glass-border: rgba(255, 255, 255, 0.08);
+  --header-glass-bg: rgba(0, 0, 0, 0.92);
+  --header-glass-border: var(--ui-border-default);
   --header-glass-shadow: none;
   --header-glass-blur: blur(8px);
   --header-action-size: 28px;
   --header-action-radius: 6px;
   --header-action-bar-radius: 8px;
-  --header-action-hover-bg: rgba(255, 255, 255, 0.06);
+  --header-action-hover-bg: rgba(255, 255, 255, 0.08);
 
-  --tags-view-border-color: rgba(255, 255, 255, 0.06);
-  --tags-view-tool-color: rgba(255, 255, 255, 0.44);
-  --tags-view-tool-hover-color: rgba(255, 255, 255, 0.8);
-  --tags-view-tool-hover-bg: rgba(255, 255, 255, 0.04);
+  --tags-view-border-color: var(--ui-border-subtle);
+  --tags-view-tool-color: rgba(255, 255, 255, 0.48);
+  --tags-view-tool-hover-color: #ffffff;
+  --tags-view-tool-hover-bg: rgba(255, 255, 255, 0.06);
   --tags-view-item-bg: transparent;
   --tags-view-item-border-color: transparent;
   --tags-view-item-color: rgba(255, 255, 255, 0.64);
-  --tags-view-item-hover-bg: rgba(255, 255, 255, 0.04);
-  --tags-view-item-hover-color: rgba(255, 255, 255, 0.95);
+  --tags-view-item-hover-bg: rgba(255, 255, 255, 0.06);
+  --tags-view-item-hover-color: #ffffff;
   --tags-view-item-active-bg: transparent;
-  --tags-view-item-active-border-color: color-mix(in srgb, var(--el-color-primary) 28%, transparent);
-  --tags-view-item-active-color: color-mix(in srgb, var(--el-color-primary) 50%, #ffffff);
+  --tags-view-item-active-border-color: color-mix(in srgb, var(--el-color-primary) 32%, transparent);
+  --tags-view-item-active-color: color-mix(in srgb, var(--el-color-primary) 55%, #ffffff);
   --tags-view-item-shadow: none;
 
-  --app-content-bg-color: var(--left-menu-bg-color);
-  --app-content-surface-color: #141417;
-  --app-content-surface-muted-color: #1a1a1e;
-  --app-content-border-color: rgba(255, 255, 255, 0.08);
+  --app-content-bg-color: #000000;
+  --app-content-surface-color: #0a0a0a;
+  --app-content-surface-muted-color: #111111;
+  --app-content-border-color: var(--ui-border-default);
   --app-content-shadow: none;
   --app-content-highlight-color: transparent;
-  --app-overlay-color: rgba(0, 0, 0, 0.5);
-  --app-scrollbar-thumb-color: rgba(143, 154, 173, 0.34);
-  --app-scrollbar-thumb-hover-color: rgba(143, 154, 173, 0.6);
-  --folder-tree-node-hover-bg: rgba(255, 255, 255, 0.04);
+  --app-overlay-color: rgba(0, 0, 0, 0.72);
+  --app-scrollbar-thumb-color: rgba(255, 255, 255, 0.22);
+  --app-scrollbar-thumb-hover-color: rgba(255, 255, 255, 0.4);
+  --folder-tree-node-hover-bg: rgba(255, 255, 255, 0.06);
   --folder-tree-node-hover-border-color: transparent;
   --folder-tree-node-hover-shadow: none;
-  --folder-tree-node-active-bg: color-mix(in srgb, var(--el-color-primary) 14%, transparent);
-  --folder-tree-node-active-border-color: color-mix(in srgb, var(--el-color-primary) 28%, transparent);
-  --folder-tree-node-active-color: color-mix(in srgb, var(--el-color-primary) 50%, #ffffff);
+  --folder-tree-node-active-bg: color-mix(in srgb, var(--el-color-primary) 16%, transparent);
+  --folder-tree-node-active-border-color: color-mix(in srgb, var(--el-color-primary) 32%, transparent);
+  --folder-tree-node-active-color: color-mix(in srgb, var(--el-color-primary) 55%, #ffffff);
   --folder-tree-node-active-shadow: none;
-  --folder-tree-node-drop-bg: color-mix(in srgb, var(--el-color-primary) 16%, transparent);
-  --folder-tree-node-drop-border-color: color-mix(in srgb, var(--el-color-primary) 36%, transparent);
-  --folder-tree-node-drop-color: color-mix(in srgb, var(--el-color-primary) 50%, #ffffff);
+  --folder-tree-node-drop-bg: color-mix(in srgb, var(--el-color-primary) 18%, transparent);
+  --folder-tree-node-drop-border-color: color-mix(in srgb, var(--el-color-primary) 38%, transparent);
+  --folder-tree-node-drop-color: color-mix(in srgb, var(--el-color-primary) 55%, #ffffff);
   --folder-tree-node-drop-shadow: none;
   --folder-tree-node-accent-color: color-mix(in srgb, var(--el-color-primary) 55%, #ffffff);
-  --folder-tree-toggle-bg: #18181b;
-  --folder-tree-toggle-hover-bg: #222226;
-  --folder-tree-toggle-color: rgba(255, 255, 255, 0.64);
+  --folder-tree-toggle-bg: #0f0f0f;
+  --folder-tree-toggle-hover-bg: #1a1a1a;
+  --folder-tree-toggle-color: rgba(255, 255, 255, 0.68);
   --folder-tree-toggle-hover-color: #ffffff;
   --folder-tree-toggle-shadow: none;
-  --folder-tree-action-icon-bg: rgba(255, 255, 255, 0.04);
-  --folder-tree-action-icon-color: rgba(255, 255, 255, 0.64);
-  --folder-tree-action-icon-hover-bg: color-mix(in srgb, var(--el-color-primary) 16%, transparent);
-  --folder-tree-action-icon-hover-color: color-mix(in srgb, var(--el-color-primary) 50%, #ffffff);
+  --folder-tree-action-icon-bg: rgba(255, 255, 255, 0.06);
+  --folder-tree-action-icon-color: rgba(255, 255, 255, 0.68);
+  --folder-tree-action-icon-hover-bg: color-mix(in srgb, var(--el-color-primary) 18%, transparent);
+  --folder-tree-action-icon-hover-color: color-mix(in srgb, var(--el-color-primary) 55%, #ffffff);
 
-  --table-row-drag-handle-color: rgba(255, 255, 255, 0.42);
-  --table-row-drag-handle-hover-color: color-mix(in srgb, var(--el-color-primary) 50%, #ffffff);
-  --table-row-drag-handle-active-color: color-mix(in srgb, var(--el-color-primary) 50%, #ffffff);
-  --table-row-drag-handle-bg: rgba(255, 255, 255, 0.03);
-  --table-row-drag-handle-hover-bg: color-mix(in srgb, var(--el-color-primary) 14%, transparent);
-  --table-row-drag-handle-active-bg: color-mix(in srgb, var(--el-color-primary) 18%, transparent);
-  --table-row-drag-handle-border-color: rgba(255, 255, 255, 0.08);
-  --table-row-drag-handle-hover-border-color: color-mix(in srgb, var(--el-color-primary) 28%, transparent);
+  --table-row-drag-handle-color: rgba(255, 255, 255, 0.45);
+  --table-row-drag-handle-hover-color: color-mix(in srgb, var(--el-color-primary) 55%, #ffffff);
+  --table-row-drag-handle-active-color: color-mix(in srgb, var(--el-color-primary) 55%, #ffffff);
+  --table-row-drag-handle-bg: rgba(255, 255, 255, 0.04);
+  --table-row-drag-handle-hover-bg: color-mix(in srgb, var(--el-color-primary) 16%, transparent);
+  --table-row-drag-handle-active-bg: color-mix(in srgb, var(--el-color-primary) 20%, transparent);
+  --table-row-drag-handle-border-color: var(--ui-border-default);
+  --table-row-drag-handle-hover-border-color: color-mix(in srgb, var(--el-color-primary) 32%, transparent);
   --table-row-drag-handle-shadow: none;
   --table-row-drag-handle-hover-shadow: none;
   --table-row-drag-handle-active-shadow: none;
-  --table-row-drag-active-bg: color-mix(in srgb, var(--el-color-primary) 10%, transparent);
-  --table-row-drag-active-border-color: color-mix(in srgb, var(--el-color-primary) 24%, transparent);
-  --table-row-drag-ghost-bg: color-mix(in srgb, var(--el-color-primary) 12%, transparent);
+  --table-row-drag-active-bg: color-mix(in srgb, var(--el-color-primary) 12%, transparent);
+  --table-row-drag-active-border-color: color-mix(in srgb, var(--el-color-primary) 28%, transparent);
+  --table-row-drag-ghost-bg: color-mix(in srgb, var(--el-color-primary) 14%, transparent);
 
-  --app-form-label-color: rgba(255, 255, 255, 0.66);
+  --app-form-label-color: rgba(255, 255, 255, 0.72);
 }
 
 html,
@@ -609,7 +611,7 @@ body {
 }
 
 .el-form .el-form-item__label {
-  min-height: var(--el-component-size, var(--ep-cover-control-height, 32px));
+  min-height: var(--el-component-size, var(--ep-cover-control-height, 28px));
   align-items: center;
   font-size: var(--app-form-label-size);
   font-weight: var(--app-form-label-weight);
@@ -625,7 +627,7 @@ body {
 }
 
 .el-form .el-form-item__content {
-  min-height: var(--el-component-size, var(--ep-cover-control-height, 32px));
+  min-height: var(--el-component-size, var(--ep-cover-control-height, 28px));
   line-height: normal;
 }
 

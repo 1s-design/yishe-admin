@@ -10,14 +10,14 @@
             <div class="list-page-filter list-page-filter--flat">
               <el-form :model="queryParams" label-position="top" class="list-page-search-form">
                 <el-row :gutter="12" class="list-page-search-form__row">
-                  <el-col class="list-page-search-form__col--base" :xs="24" :sm="12" :md="8" :lg="6">
+                  <el-col class="list-page-search-form__col--narrow" :xs="24" :sm="12" :md="8" :lg="6">
                     <el-form-item label="类型">
                       <el-select v-model="queryParams.module" size="small" clearable placeholder="全部" @change="handleSearch">
                         <el-option v-for="m in moduleList" :key="m.module" :label="m.label" :value="m.module" />
                       </el-select>
                     </el-form-item>
                   </el-col>
-                  <el-col class="list-page-search-form__col--base" :xs="24" :sm="12" :md="8" :lg="6">
+                  <el-col class="list-page-search-form__col--narrow" :xs="24" :sm="12" :md="8" :lg="6">
                     <el-form-item label="平台">
                       <el-select v-model="queryParams.platform" size="small" clearable filterable placeholder="全部平台" @change="handleSearch">
                         <el-option v-for="p in platforms" :key="p.platformKey" :label="p.platformName" :value="p.platformKey" />
@@ -118,7 +118,7 @@
 </template>
 
 <script setup lang="ts" name="HotSearch">
-import { ref, reactive, onMounted, watch } from 'vue'
+import { ref, reactive, onMounted, watch, shallowRef } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Search, Refresh, Delete } from '@element-plus/icons-vue'
 import ContentWrap from '@/components/ContentWrap/src/ContentWrap.vue'
@@ -148,7 +148,7 @@ const loading = ref(false)
 const refreshing = ref(false)
 const clearing = ref(false)
 const overviewRef = ref<InstanceType<typeof HotSearchOverview>>()
-const dataList = ref<HotsearchSnapshot[]>([])
+const dataList = shallowRef<HotsearchSnapshot[]>([])
 const platforms = ref<HotsearchPlatformInfo[]>([])
 const moduleList = ref<HotsearchModuleInfo[]>([])
 const total = ref(0)

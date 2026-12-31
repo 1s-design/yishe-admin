@@ -399,11 +399,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, reactive, ref, watchEffect } from 'vue'
-import { useWindowSize } from '@vueuse/core'
+import { computed, onActivated, onDeactivated, onMounted, onUnmounted, reactive, ref, watchEffect } from 'vue'
 import type { VxeGridInstance, VxeGridProps } from 'vxe-table'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { buildOperationColumn, buildTimeColumn, commonGridOptions } from '@/common/table'
+import { buildOperationColumn, buildTimeColumn, commonGridOptions, useSharedWindowHeight } from '@/common/table'
 import ContentWrap from '@/components/ContentWrap/src/ContentWrap.vue'
 import ListPageLayout from '@/components/ListPageLayout/index.vue'
 import Pagination from '@/components/Pagination/index.vue'
@@ -516,7 +515,7 @@ const detailParsedParams = computed(() => {
   }
 })
 
-const { height } = useWindowSize()
+const height = useSharedWindowHeight()
 
 const gridOptions = ref<VxeGridProps<NotifyMessageVO>>({
   ...commonGridOptions,
@@ -1064,6 +1063,14 @@ const stopPolling = () => {
 onMounted(() => {
   void fetchList()
   startPolling()
+})
+
+onActivated(() => {
+  startPolling()
+})
+
+onDeactivated(() => {
+  stopPolling()
 })
 
 onUnmounted(() => {

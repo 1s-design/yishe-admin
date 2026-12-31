@@ -8,7 +8,7 @@
         <div class="list-page-filter list-page-filter--flat">
           <el-form :model="queryParams" label-position="top" class="list-page-search-form">
             <el-row :gutter="12" class="list-page-search-form__row">
-              <el-col class="list-page-search-form__col--wide" :xs="24" :sm="12" :md="8" :lg="6">
+              <el-col class="list-page-search-form__col--base" :xs="24" :sm="12" :md="8" :lg="6">
                 <el-form-item :label="t('fileResource.searchByName')">
                   <el-input
                     v-model="queryParams.keyword"
@@ -36,7 +36,7 @@
                   </el-select>
                 </el-form-item>
               </el-col>
-              <el-col class="list-page-search-form__col--narrow" :xs="24" :sm="12" :md="8" :lg="4">
+              <el-col class="list-page-search-form__col--xs" :xs="24" :sm="12" :md="8" :lg="4">
                 <el-form-item :label="t('fileResource.fileType')">
                   <el-select
                     v-model="queryParams.fileType"
@@ -58,7 +58,7 @@
                   </el-select>
                 </el-form-item>
               </el-col>
-              <el-col class="list-page-search-form__col--narrow" :xs="24" :sm="12" :md="8" :lg="4">
+              <el-col class="list-page-search-form__col--xs" :xs="24" :sm="12" :md="8" :lg="4">
                 <el-form-item :label="t('fileResource.suffix')">
                   <el-select
                     v-model="queryParams.suffix"
@@ -77,7 +77,7 @@
                   </el-select>
                 </el-form-item>
               </el-col>
-              <el-col class="list-page-search-form__col--narrow" :xs="24" :sm="12" :md="8" :lg="4">
+              <el-col class="list-page-search-form__col--xs" :xs="24" :sm="12" :md="8" :lg="4">
                 <el-form-item :label="t('fileResource.idExactQuery')">
                   <el-input
                     v-model="queryParams.id"
@@ -293,9 +293,9 @@
                       controls
                       preload="metadata"
                     />
-                    <img
+                    <img decoding="async" loading="lazy"
                       v-else-if="row.url && isImageFile(row.suffix)"
-                      :src="row.url"
+                      :src="getFastPreviewImageUrl(row.url, { width: 160 }) || (row.url)"
                       :alt="row.name || t('fileResource.imageFile')"
                       class="table-file-cell__image"
                       @click="openFilePreview(row)"
@@ -403,7 +403,7 @@
 
                 <template #operationDefaultSlot="{ row }">
                   <div class="flex items-center">
-                    <el-dropdown
+                    <el-dropdown :persistent="false"
                       class="operation-dropdown"
                       placement="bottom-end"
                       @command="(command) => handleOperationCommand(String(command), row)"
@@ -642,7 +642,8 @@
 </template>
 
 <script setup lang="tsx">
-import { ref, reactive, computed, nextTick, watchEffect } from "vue";
+import { getFastPreviewImageUrl } from "@/utils/image";
+import { ref, reactive, computed, nextTick, watchEffect, shallowRef } from "vue";
 
 import {
   getFileResourceList,
@@ -656,10 +657,10 @@ import {
 import { ResourceLibraryApi } from "@/api/resource-library";
 import { getUserList } from "@/api/user";
 
-import { buildOperationColumn, commonGridOptions } from "@/common/table";
+import { buildOperationColumn, commonGridOptions, useSharedWindowSize } from "@/common/table";
 import { formatTimestamp } from "@/common/date";
 
-import { useDebounceFn, useLocalStorage, useWindowSize } from "@vueuse/core";
+import { useDebounceFn, useLocalStorage } from "@vueuse/core";
 
 import { useUserStore } from "@/store/modules/user";
 import fileResourceUpload from "./file-resource-upload.vue";
@@ -744,7 +745,7 @@ function resetCheckStatus() {
   ids.value = [];
 }
 
-const { height } = useWindowSize();
+const { height } = useSharedWindowSize();
 
 const gridOptions = ref({
   ...commonGridOptions,
@@ -815,7 +816,7 @@ watchEffect(() => {
   gridOptions.value.maxHeight = Math.max(height.value - 280, 360);
 });
 
-const dataSource = ref([]);
+const dataSource = shallowRef([]);
 const loading = ref(false);
 const ids = ref<any[]>([]);
 const total = ref(0);

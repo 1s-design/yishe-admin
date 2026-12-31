@@ -922,7 +922,7 @@
                 @checkbox-all="onPriceReviewSelectionChange"
               >
                 <template #priceReviewImageSlot="{ row }">
-                  <el-image
+                  <el-image lazy
                     v-if="row.imageUrl && row.imageUrl !== '-'"
                     class="temu-workspace__preview-image"
                     :src="row.imageUrl"
@@ -1166,7 +1166,7 @@
                 @checkbox-all="onJitSelectionChange"
               >
                 <template #jitImageSlot="{ row }">
-                  <el-image
+                  <el-image lazy
                     v-if="row.imageUrl && row.imageUrl !== '-'"
                     :src="row.imageUrl"
                     :preview-src-list="[row.imageUrl]"
@@ -1353,7 +1353,7 @@
                 @checkbox-all="onRealPictureSelectionChange"
               >
                 <template #realPictureImageSlot="{ row }">
-                  <el-image
+                  <el-image lazy
                     v-if="row.imageUrl && row.imageUrl !== '-'"
                     class="temu-workspace__preview-image"
                     :src="row.imageUrl"
@@ -1630,7 +1630,7 @@
                 @checkbox-all="onConfirmationSelectionChange"
               >
                 <template #confirmationImageSlot="{ row }">
-                  <el-image
+                  <el-image lazy
                     v-if="row.imageUrl && row.imageUrl !== '-'"
                     class="temu-workspace__preview-image"
                     :src="row.imageUrl"
@@ -1775,7 +1775,7 @@
               @checkbox-all="onPublishedSiteSelectionChange"
             >
               <template #publishedSiteImageSlot="{ row }">
-                <el-image
+                <el-image lazy
                   v-if="row.imageUrl && row.imageUrl !== '-'"
                   class="temu-workspace__preview-image"
                   :src="row.imageUrl"
@@ -2272,7 +2272,7 @@ import {
   watch,
   watchEffect,
 } from "vue";
-import { useLocalStorage, useWindowSize } from "@vueuse/core";
+import { useLocalStorage } from "@vueuse/core";
 import { useI18n } from "@/hooks/web/useI18n";
 import type { VxeGridInstance, VxeGridProps } from "vxe-table";
 import type { ToolkitToolItem } from "@/api/external/toolkit";
@@ -2304,7 +2304,7 @@ import {
   type TemuTaskRunLogEntry,
   type TemuTaskRunSummary,
 } from "@/api/external/toolkit/temu";
-import { commonGridOptions } from "@/common/table";
+import { commonGridOptions, useSharedWindowSize } from "@/common/table";
 import { useTemuBatchProgressStoreWithOut } from "@/store/modules/temuBatchProgress";
 
 const temuBatchProgressStore = useTemuBatchProgressStoreWithOut();
@@ -2802,7 +2802,7 @@ const complianceTemplateResponse = ref<TemuActionResponse | null>(null);
 const complianceEditorForm = reactive<Record<string, any>>({});
 let taskRunPollTimer: number | null = null;
 
-const { height } = useWindowSize();
+const { height } = useSharedWindowSize();
 
 const taskRunGridOptions = ref<VxeGridProps<TemuTaskRunSummary>>({
   ...(commonGridOptions as VxeGridProps<TemuTaskRunSummary>),
@@ -5968,6 +5968,7 @@ const BATCH_PROGRESS_POLL_INTERVAL_MS = 10000; // 10 秒轮询间隔
 const startBatchProgressPolling = () => {
   if (batchProgressPollTimer !== null) return;
   batchProgressPollTimer = window.setInterval(async () => {
+    if (typeof document !== "undefined" && document.hidden) return;
     if (liveFloatingBatchProgressItems.value.length) {
       stopBatchProgressPolling();
       return;
@@ -6465,6 +6466,7 @@ const ensureTaskRunPolling = () => {
   }
 
   taskRunPollTimer = window.setInterval(() => {
+    if (typeof document !== "undefined" && document.hidden) return;
     void pollTaskRuns();
   }, 2500);
 };

@@ -5,7 +5,7 @@
         <div class="list-page-filter list-page-filter--flat">
           <el-form :model="filters" label-position="top" class="list-page-search-form">
             <el-row :gutter="12" class="list-page-search-form__row">
-              <el-col :xs="24" :sm="12" :md="8" :lg="8">
+              <el-col :xs="24" :sm="12" :md="8" :lg="8" class="list-page-search-form__col--wide">
                 <el-form-item :label="t('operation.taskNameOrPlatformOrType')">
                   <el-input
                     v-model="filters.keyword"
@@ -15,7 +15,7 @@
                   />
                 </el-form-item>
               </el-col>
-              <el-col :xs="24" :sm="12" :md="8" :lg="6">
+              <el-col :xs="24" :sm="12" :md="8" :lg="6" class="list-page-search-form__col--narrow">
                 <el-form-item :label="t('operation.platform')">
                   <el-select
                     v-model="filters.platform"
@@ -32,7 +32,7 @@
                   </el-select>
                 </el-form-item>
               </el-col>
-              <el-col :xs="24" :sm="12" :md="8" :lg="6">
+              <el-col :xs="24" :sm="12" :md="8" :lg="6" class="list-page-search-form__col--base">
                 <el-form-item :label="t('operation.taskType')">
                   <el-select
                     v-model="filters.taskType"
@@ -95,25 +95,25 @@
 
                 <template #platformSceneSlot="{ row }">
                   <div class="inline-chip-list">
-                    <span class="info-chip info-chip--platform">
+                    <AppTag type="primary">
                       {{ getPlatformLabel(catalog, row.platform) }}
-                    </span>
-                    <span class="info-chip info-chip--task mono-text">
+                    </AppTag>
+                    <AppTag mono>
                       {{ row.taskType || "-" }}
-                    </span>
+                    </AppTag>
                   </div>
                 </template>
 
                 <template #configSlot="{ row }">
                   <div class="config-chip-list">
-                    <span
+                    <AppTag
                       v-for="item in getTaskConfigParts(row)"
                       :key="`${row.id}-${item.label}`"
-                      class="config-chip"
+                      :prefix="item.label"
+                      variant="outline"
                     >
-                      <span class="config-chip__label">{{ item.label }}</span>
-                      <span class="config-chip__value">{{ item.value }}</span>
-                    </span>
+                      {{ item.value }}
+                    </AppTag>
                     <span v-if="!getTaskConfigParts(row).length" class="table-meta-text">
                       {{ t('operation.executeByFormConfig') }}
                     </span>
@@ -122,7 +122,7 @@
 
                 <template #operationSlot="{ row }">
                   <div class="flex justify-start">
-                    <el-dropdown
+                    <el-dropdown :persistent="false"
                       class="operation-dropdown"
                       placement="bottom-end"
                       :disabled="!!triggeringTaskId"
@@ -199,7 +199,6 @@
 
 <script setup lang="ts">
 import { computed, onActivated, onMounted, reactive, ref, watchEffect } from "vue";
-import { useWindowSize } from "@vueuse/core";
 import { useI18n } from 'vue-i18n';
 import { ElMessage, ElMessageBox, ElNotification } from "element-plus";
 import { Delete, Edit, VideoPlay } from "@element-plus/icons-vue";
@@ -214,7 +213,7 @@ import {
 } from "@/api/operation/ecomPlatformCollect";
 import ListPageLayout from "@/components/ListPageLayout/index.vue";
 import Pagination from "@/components/Pagination/index.vue";
-import { buildOperationColumn, buildTimeColumn, commonGridOptions } from "@/common/table";
+import { buildOperationColumn, buildTimeColumn, commonGridOptions, useSharedWindowSize } from "@/common/table";
 import TaskExecutionTriggerDialog from "@/components/TaskExecutionTriggerDialog.vue";
 import EcomCollectTaskDialog from "./components/EcomCollectTaskDialog.vue";
 import {
@@ -312,7 +311,7 @@ const getTaskConfigParts = (task: EcomPlatformCollectTask) => {
   ].filter(Boolean) as Array<{ label: string; value: string }>;
 };
 
-const { height } = useWindowSize();
+const { height } = useSharedWindowSize();
 
 const gridOptions = ref<VxeGridProps<EcomPlatformCollectTask>>({
   ...(commonGridOptions as VxeGridProps<EcomPlatformCollectTask>),
@@ -661,56 +660,5 @@ onActivated(() => {
   min-width: 0;
 }
 
-.info-chip,
-.config-chip {
-  display: inline-flex;
-  max-width: 100%;
-  min-height: 20px;
-  font-size: 11px;
-  line-height: 1.2;
-  white-space: nowrap;
-  border-radius: 6px;
-  align-items: center;
-}
 
-.info-chip {
-  padding: 0 7px;
-  color: var(--el-text-color-regular);
-  background: color-mix(in srgb, var(--el-fill-color-light) 72%, transparent);
-  border: 1px solid var(--el-border-color-lighter);
-}
-
-.info-chip--platform {
-  font-weight: 600;
-  color: var(--el-color-primary);
-  background: color-mix(in srgb, var(--el-color-primary) 12%, transparent);
-  border-color: color-mix(in srgb, var(--el-color-primary) 34%, var(--el-border-color));
-}
-
-.info-chip--task {
-  overflow: hidden;
-  color: var(--el-text-color-secondary);
-  text-overflow: ellipsis;
-}
-
-.config-chip {
-  overflow: hidden;
-  background: var(--el-bg-color-overlay);
-  border: 1px solid var(--el-border-color-extra-light);
-}
-
-.config-chip__label {
-  padding: 3px 5px;
-  color: var(--el-text-color-secondary);
-  background: color-mix(in srgb, var(--el-fill-color) 76%, transparent);
-}
-
-.config-chip__value {
-  max-width: 220px;
-  padding: 3px 6px;
-  overflow: hidden;
-  font-weight: 500;
-  color: var(--el-text-color-primary);
-  text-overflow: ellipsis;
-}
 </style>

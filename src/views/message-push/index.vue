@@ -50,7 +50,7 @@
 
                 <template #platformSlot="{ row }">
                   <div class="platform-cell">
-                    <img
+                    <img decoding="async" loading="lazy"
                       :src="row.platform === 'feishu' ? feishuIcon : wecomIcon"
                       class="platform-icon"
                       :alt="row.platform"
@@ -75,7 +75,7 @@
 
                 <template #operationDefaultSlot="{ row }">
                   <div class="flex justify-start">
-                    <el-dropdown
+                    <el-dropdown :persistent="false"
                       class="operation-dropdown"
                       placement="bottom-end"
                       @command="(command) => handleOperationCommand(String(command), row)"
@@ -118,7 +118,6 @@
 
 <script setup lang="ts">
 import { onMounted, ref, watchEffect } from "vue";
-import { useWindowSize } from "@vueuse/core";
 import { ElMessage, ElMessageBox } from "element-plus";
 import {
   deleteMessagePush,
@@ -127,7 +126,7 @@ import {
   type MessagePushPlatform,
 } from "@/api/messagePush";
 import { feishuIcon, wecomIcon } from "@/assets/icons/apps";
-import { buildOperationColumn, buildTimeColumn, commonGridOptions } from "@/common/table";
+import { buildOperationColumn, buildTimeColumn, commonGridOptions, useSharedWindowSize } from "@/common/table";
 import { syncMessagePushMenuState } from "@/services/messagePushState";
 import MessagePushDialog from "./components/MessagePushDialog.vue";
 import MessagePushSettingPanel from "./components/MessagePushSettingPanel.vue";
@@ -146,7 +145,7 @@ const platformLabelMap: Record<MessagePushPlatform, string> = {
   wecom: "企业微信",
 };
 
-const { height } = useWindowSize();
+const { height } = useSharedWindowSize();
 
 const gridOptions = ref({
   ...commonGridOptions,

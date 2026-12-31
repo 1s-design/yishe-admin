@@ -198,7 +198,7 @@
                 <template #previewSlot="{ row }">
                   <div class="material-compact-preview">
                     <div class="material-compact-preview__image-wrap">
-                      <el-image
+                      <el-image lazy
                         :src="getFastPreviewImageUrl(row.url, { width: 160, quality: 82, format: 'webp' })"
                         :preview-src-list="row.url ? [row.url] : []"
                         preview-teleported
@@ -274,7 +274,7 @@
                   <span class="time-cell" :title="`更新时间: ${formatTime(row.updateTime || row.createTime)}`">{{ formatTime(row.updateTime || row.createTime) }}</span>
                 </template>
                 <template #operationSlot="{ row }">
-                  <el-dropdown trigger="click" @command="(command) => handleOperation(command, row)">
+                  <el-dropdown :persistent="false" trigger="click" @command="(command) => handleOperation(command, row)">
                     <el-button type="primary" link size="small">操作</el-button>
                     <template #dropdown>
                       <el-dropdown-menu class="operation-menu-compact">
@@ -613,17 +613,17 @@ import Pagination from '@/components/Pagination/index.vue'
 import FolderTree from '@/components/material/FolderTree.vue'
 import TableRowDragHandle from '@/components/TableRowDragHandle/index.vue'
 import { useFolderRowDrag } from '@/hooks/useFolderRowDrag'
-import { buildOperationColumn, commonGridOptions } from '@/common/table'
+import { buildOperationColumn, commonGridOptions, useSharedWindowSize } from '@/common/table'
 import { getFastPreviewImageUrl } from '@/utils/image'
 import { FOLDER_FILTER, convertFolderIdToApiParam } from '@/constants/folder'
-import { useLocalStorage, useWindowSize } from '@vueuse/core'
+import { useLocalStorage } from '@vueuse/core'
 import { CustomStickerApi, type CustomSticker, type CustomStickerTransferAction } from '@/api/custom-sticker'
 import { getUserList } from '@/api/user'
 import CustomStickerQuickReview from './CustomStickerQuickReview.vue'
 
 const folderTreeCollapsed = useLocalStorage('custom_sticker_folder_collapsed', false)
 const selectedFolderId = ref<string | null>(FOLDER_FILTER.ALL)
-const { height } = useWindowSize()
+const { height } = useSharedWindowSize()
 const loading = ref(false)
 const rows = ref<CustomSticker[]>([])
 const total = ref(0)

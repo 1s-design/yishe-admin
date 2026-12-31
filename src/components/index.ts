@@ -14,6 +14,8 @@ import SingleImage from './SingleImage.vue'
 import RemoteSelect from './RemoteSelect/index.vue'
 import DateRangePicker from './DateRangePicker.vue'
 import ImagePreview from './ImagePreview/index.vue'
+import VxeDataTable from './VxeDataTable/index.vue'
+import AppTag from './AppTag/index.vue'
 
 export const setupGlobCom = (app: App<Element>): void => {
   setupAppLoading(app)
@@ -23,4 +25,6 @@ export const setupGlobCom = (app: App<Element>): void => {
   app.component('RemoteSelect', RemoteSelect)
   app.component('Icon', Icon)
   app.component('ImagePreview', ImagePreview)
+  app.component('VxeDataTable', VxeDataTable)
+  app.component('AppTag', AppTag)
 }

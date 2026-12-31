@@ -15,8 +15,7 @@ import {
 import ContentWrap from "@/components/ContentWrap/src/ContentWrap.vue";
 import ListPageLayout from "@/components/ListPageLayout/index.vue";
 import { formatTime } from "@/utils";
-import { buildOperationColumn, commonGridOptions } from "@/common/table";
-import { useWindowSize } from "@vueuse/core";
+import { buildOperationColumn, commonGridOptions, useSharedWindowSize } from "@/common/table";
 import {
   getTaskTypeConfig,
   getTaskTypeDefaultData,
@@ -59,7 +58,7 @@ const queryParams = reactive({
   sortType: "updateTime_DESC" as "" | "createTime_DESC" | "createTime_ASC" | "updateTime_DESC" | "updateTime_ASC",
 });
 
-const { height } = useWindowSize();
+const { height } = useSharedWindowSize();
 const gridMaxHeight = ref<number>(0);
 
 watchEffect(() => {
@@ -95,7 +94,7 @@ const gridOptions = computed(() => ({
     },
     { field: "vendor", title: "关联厂家/商品", minWidth: 200, headerAlign: "left" as const, slots: { default: "vendorSlot" } },
     { field: "templateBinding", title: "关联主图模板", width: 160, headerAlign: "left" as const, align: "center" as const, slots: { default: "templateSlot" } },
-    { field: "imageSpec", title: "图案规格", width: 200, headerAlign: "left" as const, align: "center" as const, slots: { default: "imageSpecSlot" } },
+    { field: "imageSpec", title: "图案规格", width: 220, headerAlign: "left" as const, align: "left" as const, slots: { default: "imageSpecSlot" } },
     {
       field: "isActive",
       title: t("common.status"),
@@ -522,9 +521,23 @@ watch(isDoudianPublishConfig, (value) => {
 // ──────────────────────────────────────────────────────────
 // 图案与素材规格配置 (Image / Artwork Spec)
 // ──────────────────────────────────────────────────────────
+interface MatchRuleForm {
+  label: string;
+  ratioMode: "fixed" | "range" | "unlimited";
+  cutoutMode: "any" | "required" | "forbidden";
+  cropMode: "any_no_crop" | "croppable_only" | "non_croppable_only";
+  aspectRatio: number | undefined;
+  aspectRatioMin: number | undefined;
+  aspectRatioMax: number | undefined;
+  aspectRatioTolerance: number | undefined;
+  aspectRatioLabel: string;
+}
+
 const imageSpecForm = reactive({
+  label: "",
   ratioMode: "fixed" as "fixed" | "range" | "unlimited",
   cutoutMode: "any" as "any" | "required" | "forbidden",
+  cropMode: "croppable_only" as "any_no_crop" | "croppable_only" | "non_croppable_only",
   aspectRatio: undefined as number | undefined,
   aspectRatioMin: undefined as number | undefined,
   aspectRatioMax: undefined as number | undefined,
@@ -533,6 +546,165 @@ const imageSpecForm = reactive({
   minWidth: undefined as number | undefined,
   minHeight: undefined as number | undefined,
 });
+
+const extraMatchRules = ref<MatchRuleForm[]>([]);
+const allMatchRules = computed<MatchRuleForm[]>(() => [imageSpecForm, ...extraMatchRules.value]);
+
+const ratioToleranceOptions = [
+  { value: 0, label: "0% (绝对精确，无容差)" },
+  { value: 0.01, label: "±1% (极精细)" },
+  { value: 0.02, label: "±2% (极严格)" },
+  { value: 0.03, label: "±3% (严格)" },
+  { value: 0.05, label: "±5% (适中)" },
+  { value: 0.08, label: "±8% (推荐默认)" },
+  { value: 0.1, label: "±10% (宽松)" },
+  { value: 0.15, label: "±15% (较宽松)" },
+  { value: 0.2, label: "±20% (广阔)" },
+  { value: 0.25, label: "±25% (超广阔)" },
+  { value: 0.3, label: "±30% (大容差)" },
+  { value: 0.4, label: "±40% (很大容差)" },
+  { value: 0.5, label: "±50% (超大容差)" },
+];
+
+function addExtraMatchRule() {
+  const defaultCrop =
+    imageSpecForm.cropMode === "croppable_only"
+      ? "non_croppable_only"
+      : imageSpecForm.cropMode === "non_croppable_only"
+        ? "croppable_only"
+        : "croppable_only";
+  extraMatchRules.value.push({
+    label: "",
+    ratioMode: imageSpecForm.ratioMode,
+    cutoutMode: imageSpecForm.cutoutMode,
+    cropMode: defaultCrop,
+    aspectRatio: imageSpecForm.aspectRatio,
+    aspectRatioMin: imageSpecForm.aspectRatioMin,
+    aspectRatioMax: imageSpecForm.aspectRatioMax,
+    aspectRatioTolerance: imageSpecForm.ratioMode === "range" ? 0 : 0.02,
+    aspectRatioLabel: imageSpecForm.aspectRatioLabel || "",
+  });
+}
+
+function removeMatchRule(idx: number) {
+  if (idx === 0) {
+    if (extraMatchRules.value.length === 0) return;
+    const next = extraMatchRules.value.shift()!;
+    Object.assign(imageSpecForm, next);
+    return;
+  }
+  extraMatchRules.value.splice(idx - 1, 1);
+}
+
+function parseRawMatchRule(r: any): MatchRuleForm {
+  const rRatio =
+    r?.aspectRatio !== undefined && r?.aspectRatio !== null && r?.aspectRatio !== "" && Number(r.aspectRatio) > 0
+      ? Number(r.aspectRatio)
+      : undefined;
+  const rMin =
+    r?.aspectRatioMin !== undefined && r?.aspectRatioMin !== null && r?.aspectRatioMin !== "" && Number(r.aspectRatioMin) > 0
+      ? Number(r.aspectRatioMin)
+      : undefined;
+  const rMax =
+    r?.aspectRatioMax !== undefined && r?.aspectRatioMax !== null && r?.aspectRatioMax !== "" && Number(r.aspectRatioMax) > 0
+      ? Number(r.aspectRatioMax)
+      : undefined;
+  const hasRange = rMin !== undefined && rMax !== undefined;
+  const ratioMode: "fixed" | "range" | "unlimited" =
+    r?.ratioMode === "unlimited"
+      ? "unlimited"
+      : r?.ratioMode === "range" || (!rRatio && hasRange)
+        ? "range"
+        : rRatio
+          ? "fixed"
+          : "unlimited";
+  return {
+    label: r?.label || "",
+    ratioMode,
+    cutoutMode: r?.cutoutMode === "required" || r?.cutoutMode === "forbidden" ? r.cutoutMode : "any",
+    cropMode: r?.cropMode === "any_no_crop" || r?.cropMode === "non_croppable_only" || r?.cropMode === "croppable_only" ? r.cropMode : "croppable_only",
+    aspectRatio: rRatio,
+    aspectRatioMin: hasRange ? Math.min(rMin!, rMax!) : rMin,
+    aspectRatioMax: hasRange ? Math.max(rMin!, rMax!) : rMax,
+    aspectRatioTolerance:
+      r?.aspectRatioTolerance !== undefined && r?.aspectRatioTolerance !== null
+        ? Number(r.aspectRatioTolerance)
+        : ratioMode === "range"
+          ? 0
+          : 0.08,
+    aspectRatioLabel: r?.aspectRatioLabel || "",
+  };
+}
+
+function normalizeMatchRuleForSubmit(rule: Partial<MatchRuleForm>) {
+  const ratioMode: "fixed" | "range" | "unlimited" =
+    rule.ratioMode === "unlimited"
+      ? "unlimited"
+      : rule.ratioMode === "range"
+        ? "range"
+        : "fixed";
+  const cutoutMode =
+    rule.cutoutMode === "required" || rule.cutoutMode === "forbidden"
+      ? rule.cutoutMode
+      : "any";
+  const cropMode =
+    rule.cropMode === "any_no_crop" || rule.cropMode === "non_croppable_only" || rule.cropMode === "croppable_only"
+      ? rule.cropMode
+      : "croppable_only";
+  const aspectRatio =
+    ratioMode === "fixed" &&
+    rule.aspectRatio !== undefined &&
+    rule.aspectRatio !== null &&
+    !isNaN(Number(rule.aspectRatio)) &&
+    Number(rule.aspectRatio) > 0
+      ? Number(Number(rule.aspectRatio).toFixed(4))
+      : undefined;
+  const rawMin =
+    ratioMode === "range" &&
+    rule.aspectRatioMin !== undefined &&
+    rule.aspectRatioMin !== null &&
+    !isNaN(Number(rule.aspectRatioMin)) &&
+    Number(rule.aspectRatioMin) > 0
+      ? Number(rule.aspectRatioMin)
+      : undefined;
+  const rawMax =
+    ratioMode === "range" &&
+    rule.aspectRatioMax !== undefined &&
+    rule.aspectRatioMax !== null &&
+    !isNaN(Number(rule.aspectRatioMax)) &&
+    Number(rule.aspectRatioMax) > 0
+      ? Number(rule.aspectRatioMax)
+      : undefined;
+  const aspectRatioMin =
+    rawMin !== undefined && rawMax !== undefined
+      ? Number(Math.min(rawMin, rawMax).toFixed(4))
+      : undefined;
+  const aspectRatioMax =
+    rawMin !== undefined && rawMax !== undefined
+      ? Number(Math.max(rawMin, rawMax).toFixed(4))
+      : undefined;
+  const aspectRatioTolerance =
+    ratioMode === "unlimited"
+      ? undefined
+      : rule.aspectRatioTolerance !== undefined &&
+          rule.aspectRatioTolerance !== null &&
+          !isNaN(Number(rule.aspectRatioTolerance))
+        ? Number(Math.max(0, Number(rule.aspectRatioTolerance)).toFixed(4))
+        : ratioMode === "range"
+          ? 0
+          : 0.08;
+  return {
+    label: rule.label?.trim() || undefined,
+    ratioMode,
+    cutoutMode,
+    cropMode,
+    aspectRatio,
+    aspectRatioMin,
+    aspectRatioMax,
+    aspectRatioTolerance,
+    aspectRatioLabel: rule.aspectRatioLabel?.trim() || undefined,
+  };
+}
 
 const commonRatioPresets = [
   { label: "1:1", value: 1.0, name: "1:1 正方形" },
@@ -544,19 +716,19 @@ const commonRatioPresets = [
   { label: "3:2", value: 1.5, name: "3:2 经典横版" },
 ];
 
-function isRatioPresetActive(val: number) {
-  if (imageSpecForm.aspectRatio === undefined || imageSpecForm.aspectRatio === null) return false;
-  return Math.abs(Number(imageSpecForm.aspectRatio) - val) < 0.005;
+function isRatioPresetActiveFor(rule: MatchRuleForm, val: number) {
+  if (rule.aspectRatio === undefined || rule.aspectRatio === null) return false;
+  return Math.abs(Number(rule.aspectRatio) - val) < 0.005;
 }
 
-function applyRatioPreset(item: { label: string; value: number; name: string }) {
-  if (isRatioPresetActive(item.value)) {
-    imageSpecForm.aspectRatio = undefined;
+function applyRatioPresetFor(rule: MatchRuleForm, item: { label: string; value: number; name: string }) {
+  if (isRatioPresetActiveFor(rule, item.value)) {
+    rule.aspectRatio = undefined;
     return;
   }
-  imageSpecForm.aspectRatio = item.value;
-  if (!imageSpecForm.aspectRatioLabel?.trim()) {
-    imageSpecForm.aspectRatioLabel = item.name;
+  rule.aspectRatio = item.value;
+  if (!rule.aspectRatioLabel?.trim()) {
+    rule.aspectRatioLabel = item.name;
   }
 }
 
@@ -575,15 +747,15 @@ function applyRatioFromResolution() {
   }
 }
 
-const effectiveRatioPreview = computed(() => {
-  if (imageSpecForm.ratioMode === "fixed") {
-    const r = Number(imageSpecForm.aspectRatio);
+function getEffectiveRatioPreview(rule: MatchRuleForm) {
+  if (rule.ratioMode === "fixed") {
+    const r = Number(rule.aspectRatio);
     if (!r || isNaN(r) || r <= 0) return null;
     const tol =
-      imageSpecForm.aspectRatioTolerance !== undefined &&
-      imageSpecForm.aspectRatioTolerance !== null &&
-      !isNaN(Number(imageSpecForm.aspectRatioTolerance))
-        ? Math.max(0, Number(imageSpecForm.aspectRatioTolerance))
+      rule.aspectRatioTolerance !== undefined &&
+      rule.aspectRatioTolerance !== null &&
+      !isNaN(Number(rule.aspectRatioTolerance))
+        ? Math.max(0, Number(rule.aspectRatioTolerance))
         : 0.08;
     return {
       min: Number((r * (1 - tol)).toFixed(4)),
@@ -591,17 +763,17 @@ const effectiveRatioPreview = computed(() => {
       tolPct: Math.round(tol * 100),
     };
   }
-  if (imageSpecForm.ratioMode === "range") {
-    const a = Number(imageSpecForm.aspectRatioMin);
-    const b = Number(imageSpecForm.aspectRatioMax);
+  if (rule.ratioMode === "range") {
+    const a = Number(rule.aspectRatioMin);
+    const b = Number(rule.aspectRatioMax);
     if (!a || !b || isNaN(a) || isNaN(b) || a <= 0 || b <= 0) return null;
     const low = Math.min(a, b);
     const high = Math.max(a, b);
     const tol =
-      imageSpecForm.aspectRatioTolerance !== undefined &&
-      imageSpecForm.aspectRatioTolerance !== null &&
-      !isNaN(Number(imageSpecForm.aspectRatioTolerance))
-        ? Math.max(0, Number(imageSpecForm.aspectRatioTolerance))
+      rule.aspectRatioTolerance !== undefined &&
+      rule.aspectRatioTolerance !== null &&
+      !isNaN(Number(rule.aspectRatioTolerance))
+        ? Math.max(0, Number(rule.aspectRatioTolerance))
         : 0;
     return {
       min: Number((low * (1 - tol)).toFixed(4)),
@@ -610,19 +782,21 @@ const effectiveRatioPreview = computed(() => {
     };
   }
   return null;
-});
+}
 
 const hasConfiguredImageSpec = computed(() => {
   return (
     imageSpecForm.ratioMode === "unlimited" ||
     imageSpecForm.ratioMode === "range" ||
     imageSpecForm.cutoutMode !== "any" ||
+    imageSpecForm.cropMode !== "croppable_only" ||
     imageSpecForm.aspectRatio !== undefined ||
     imageSpecForm.aspectRatioMin !== undefined ||
     imageSpecForm.aspectRatioMax !== undefined ||
     Boolean(imageSpecForm.aspectRatioLabel?.trim()) ||
     imageSpecForm.minWidth !== undefined ||
-    imageSpecForm.minHeight !== undefined
+    imageSpecForm.minHeight !== undefined ||
+    extraMatchRules.value.length > 0
   );
 });
 
@@ -2179,9 +2353,105 @@ function getRowTemplateSummary(row: any): { firstId: string; count: number } {
   const legacyId = String(row?.configData?.templateBinding?.psdTemplateId || "").trim();
   return { firstId: legacyId, count: legacyId ? 1 : 0 };
 }
+
+interface RowImageSpecRuleView {
+  label: string;
+  ratioText: string;
+  toleranceText: string;
+  ratioLabel: string;
+  isUnlimited: boolean;
+  cropMode: "croppable_only" | "non_croppable_only" | "any_no_crop";
+  cropText: string;
+  cutoutMode: "any" | "required" | "forbidden";
+  cutoutText: string;
+  resText: string;
+  summaryText: string;
+}
+
+function formatRowRatioNumber(val: unknown): string {
+  const n = Number(val);
+  if (!Number.isFinite(n) || n <= 0) return "";
+  return String(Number(n.toFixed(2)));
+}
+
+function parseRowImageSpecRule(rule: any, fallbackMinRes?: any): RowImageSpecRuleView {
+  const ratioMode = rule?.ratioMode;
+  const minR = formatRowRatioNumber(rule?.aspectRatioMin);
+  const maxR = formatRowRatioNumber(rule?.aspectRatioMax);
+  const fixedR = formatRowRatioNumber(rule?.aspectRatio);
+  const tolNum = Number(rule?.aspectRatioTolerance);
+  const toleranceText = Number.isFinite(tolNum) && tolNum > 0 ? `±${Math.round(tolNum * 100)}%` : "";
+  const rawLabel = String(rule?.aspectRatioLabel || "").trim();
+
+  let ratioText = "";
+  let isUnlimited = false;
+  if (ratioMode === "range" && minR && maxR) {
+    ratioText = `${minR}~${maxR}`;
+  } else if (ratioMode === "unlimited" || !fixedR) {
+    ratioText = "比例不限";
+    isUnlimited = true;
+  } else {
+    ratioText = `${fixedR}:1`;
+  }
+
+  const normalizedRaw = rawLabel.replace(/\s+/g, "");
+  const normalizedRatio = ratioText.replace(/\s+/g, "");
+  const ratioLabel = normalizedRaw && normalizedRaw !== normalizedRatio ? rawLabel : "";
+
+  const rawCrop = rule?.cropMode;
+  const cropMode: "croppable_only" | "non_croppable_only" | "any_no_crop" =
+    rawCrop === "non_croppable_only" || rawCrop === "any_no_crop" || rawCrop === "croppable_only"
+      ? rawCrop
+      : "croppable_only";
+  const cropText =
+    cropMode === "non_croppable_only" ? "禁裁" : cropMode === "any_no_crop" ? "裁剪不限" : "可裁";
+
+  const rawCutout = rule?.cutoutMode;
+  const cutoutMode: "any" | "required" | "forbidden" =
+    rawCutout === "required" || rawCutout === "forbidden" ? rawCutout : "any";
+  const cutoutText = cutoutMode === "required" ? "仅抠图" : cutoutMode === "forbidden" ? "非抠图" : "";
+
+  const minRes = rule?.minResolution || fallbackMinRes || null;
+  const minW = Number(minRes?.minWidth || 0);
+  const minH = Number(minRes?.minHeight || 0);
+  const resText = minW > 0 || minH > 0 ? `≥${minW > 0 ? minW : 0}×${minH > 0 ? minH : 0}` : "";
+
+  const metaParts = [cropText, cutoutText, resText].filter(Boolean);
+  const mainPart = [ratioText, toleranceText, ratioLabel ? `(${ratioLabel})` : ""].filter(Boolean).join(" ");
+  const summaryText = [mainPart, metaParts.join(" · ")].filter(Boolean).join(" · ");
+
+  return {
+    label: String(rule?.label || "").trim(),
+    ratioText,
+    toleranceText,
+    ratioLabel,
+    isUnlimited,
+    cropMode,
+    cropText,
+    cutoutMode,
+    cutoutText,
+    resText,
+    summaryText,
+  };
+}
+
+function getRowImageSpecSummary(row: any): { primary: RowImageSpecRuleView; rules: RowImageSpecRuleView[]; extraCount: number } | null {
+  const spec = row?.configData?.imageSpecConfig;
+  if (!spec || typeof spec !== "object") return null;
+  const rawRules = Array.isArray(spec.matchRules) && spec.matchRules.length > 0 ? spec.matchRules : [spec];
+  const rules = rawRules.map((r: any) => parseRowImageSpecRule(r, spec.minResolution));
+  return {
+    primary: rules[0],
+    rules,
+    extraCount: Math.max(0, rules.length - 1),
+  };
+}
+
 function resetImageSpecForm() {
+  imageSpecForm.label = "";
   imageSpecForm.ratioMode = "fixed";
   imageSpecForm.cutoutMode = "any";
+  imageSpecForm.cropMode = "croppable_only";
   imageSpecForm.aspectRatio = undefined;
   imageSpecForm.aspectRatioMin = undefined;
   imageSpecForm.aspectRatioMax = undefined;
@@ -2189,136 +2459,44 @@ function resetImageSpecForm() {
   imageSpecForm.aspectRatioLabel = "";
   imageSpecForm.minWidth = undefined;
   imageSpecForm.minHeight = undefined;
+  extraMatchRules.value = [];
 }
 
 function hydrateImageSpecForm(spec?: any) {
+  if (spec && typeof spec === "object" && Array.isArray(spec.matchRules) && spec.matchRules.length > 0) {
+    Object.assign(imageSpecForm, parseRawMatchRule(spec.matchRules[0]));
+    const minRes = spec.minResolution ?? spec.matchRules[0]?.minResolution;
+    imageSpecForm.minWidth = minRes?.minWidth !== undefined ? Number(minRes.minWidth) : undefined;
+    imageSpecForm.minHeight = minRes?.minHeight !== undefined ? Number(minRes.minHeight) : undefined;
+    extraMatchRules.value = spec.matchRules.slice(1).map((r: any) => parseRawMatchRule(r));
+    return;
+  }
+
   if (
     spec &&
     typeof spec === "object" &&
     (spec.ratioMode ||
       spec.cutoutMode ||
+      spec.cropMode ||
       spec.aspectRatio ||
       spec.aspectRatioMin ||
       spec.aspectRatioMax ||
       spec.aspectRatioLabel ||
       spec.minResolution)
   ) {
-    const parsedRatio =
-      spec.aspectRatio !== undefined &&
-      spec.aspectRatio !== null &&
-      spec.aspectRatio !== "" &&
-      Number(spec.aspectRatio) > 0
-        ? Number(spec.aspectRatio)
-        : undefined;
-    const parsedMin =
-      spec.aspectRatioMin !== undefined &&
-      spec.aspectRatioMin !== null &&
-      spec.aspectRatioMin !== "" &&
-      Number(spec.aspectRatioMin) > 0
-        ? Number(spec.aspectRatioMin)
-        : undefined;
-    const parsedMax =
-      spec.aspectRatioMax !== undefined &&
-      spec.aspectRatioMax !== null &&
-      spec.aspectRatioMax !== "" &&
-      Number(spec.aspectRatioMax) > 0
-        ? Number(spec.aspectRatioMax)
-        : undefined;
-    const hasRange = parsedMin !== undefined && parsedMax !== undefined;
-    imageSpecForm.ratioMode =
-      spec.ratioMode === "unlimited"
-        ? "unlimited"
-        : spec.ratioMode === "range" || (!parsedRatio && hasRange)
-          ? "range"
-          : parsedRatio
-            ? "fixed"
-            : "unlimited";
-    imageSpecForm.cutoutMode =
-      spec.cutoutMode === "required" || spec.cutoutMode === "forbidden"
-        ? spec.cutoutMode
-        : "any";
-    imageSpecForm.aspectRatio = parsedRatio;
-    imageSpecForm.aspectRatioMin = hasRange ? Math.min(parsedMin!, parsedMax!) : parsedMin;
-    imageSpecForm.aspectRatioMax = hasRange ? Math.max(parsedMin!, parsedMax!) : parsedMax;
-    imageSpecForm.aspectRatioTolerance =
-      spec.aspectRatioTolerance !== undefined &&
-      spec.aspectRatioTolerance !== null
-        ? Number(spec.aspectRatioTolerance)
-        : imageSpecForm.ratioMode === "range"
-          ? 0
-          : 0.08;
-    imageSpecForm.aspectRatioLabel = spec.aspectRatioLabel || "";
-    imageSpecForm.minWidth =
-      spec.minResolution?.minWidth !== undefined
-        ? Number(spec.minResolution.minWidth)
-        : undefined;
-    imageSpecForm.minHeight =
-      spec.minResolution?.minHeight !== undefined
-        ? Number(spec.minResolution.minHeight)
-        : undefined;
+    Object.assign(imageSpecForm, parseRawMatchRule(spec));
+    const minRes = spec.minResolution;
+    imageSpecForm.minWidth = minRes?.minWidth !== undefined ? Number(minRes.minWidth) : undefined;
+    imageSpecForm.minHeight = minRes?.minHeight !== undefined ? Number(minRes.minHeight) : undefined;
+    extraMatchRules.value = [];
   } else {
     resetImageSpecForm();
   }
 }
 
 function getImageSpecConfigForSubmit() {
-  const ratioMode: "fixed" | "range" | "unlimited" =
-    imageSpecForm.ratioMode === "unlimited"
-      ? "unlimited"
-      : imageSpecForm.ratioMode === "range"
-        ? "range"
-        : "fixed";
-  const cutoutMode =
-    imageSpecForm.cutoutMode === "required" || imageSpecForm.cutoutMode === "forbidden"
-      ? imageSpecForm.cutoutMode
-      : "any";
-
-  const aspectRatio =
-    ratioMode === "fixed" &&
-    imageSpecForm.aspectRatio !== undefined &&
-    imageSpecForm.aspectRatio !== null &&
-    !isNaN(Number(imageSpecForm.aspectRatio)) &&
-    Number(imageSpecForm.aspectRatio) > 0
-      ? Number(Number(imageSpecForm.aspectRatio).toFixed(4))
-      : undefined;
-
-  const rawMin =
-    ratioMode === "range" &&
-    imageSpecForm.aspectRatioMin !== undefined &&
-    imageSpecForm.aspectRatioMin !== null &&
-    !isNaN(Number(imageSpecForm.aspectRatioMin)) &&
-    Number(imageSpecForm.aspectRatioMin) > 0
-      ? Number(imageSpecForm.aspectRatioMin)
-      : undefined;
-  const rawMax =
-    ratioMode === "range" &&
-    imageSpecForm.aspectRatioMax !== undefined &&
-    imageSpecForm.aspectRatioMax !== null &&
-    !isNaN(Number(imageSpecForm.aspectRatioMax)) &&
-    Number(imageSpecForm.aspectRatioMax) > 0
-      ? Number(imageSpecForm.aspectRatioMax)
-      : undefined;
-  const aspectRatioMin =
-    rawMin !== undefined && rawMax !== undefined
-      ? Number(Math.min(rawMin, rawMax).toFixed(4))
-      : undefined;
-  const aspectRatioMax =
-    rawMin !== undefined && rawMax !== undefined
-      ? Number(Math.max(rawMin, rawMax).toFixed(4))
-      : undefined;
-
-  const aspectRatioTolerance =
-    ratioMode === "unlimited"
-      ? undefined
-      : imageSpecForm.aspectRatioTolerance !== undefined &&
-          imageSpecForm.aspectRatioTolerance !== null &&
-          !isNaN(Number(imageSpecForm.aspectRatioTolerance))
-        ? Number(Math.max(0, Number(imageSpecForm.aspectRatioTolerance)).toFixed(4))
-        : ratioMode === "range"
-          ? 0
-          : 0.08;
-
-  const aspectRatioLabel = imageSpecForm.aspectRatioLabel?.trim() || undefined;
+  const primary = normalizeMatchRuleForSubmit(imageSpecForm);
+  const extras = extraMatchRules.value.map((r) => normalizeMatchRuleForSubmit(r));
 
   const minWidth =
     imageSpecForm.minWidth !== undefined &&
@@ -2338,27 +2516,39 @@ function getImageSpecConfigForSubmit() {
     minWidth || minHeight ? { minWidth, minHeight } : undefined;
 
   if (
-    !aspectRatio &&
-    !aspectRatioMin &&
-    !aspectRatioMax &&
-    !aspectRatioLabel &&
+    !primary.aspectRatio &&
+    !primary.aspectRatioMin &&
+    !primary.aspectRatioMax &&
+    !primary.aspectRatioLabel &&
     !minResolution &&
-    ratioMode !== "unlimited" &&
-    cutoutMode === "any"
+    primary.ratioMode !== "unlimited" &&
+    primary.cutoutMode === "any" &&
+    primary.cropMode === "croppable_only" &&
+    extras.length === 0
   ) {
     return undefined;
   }
 
-  return {
-    ratioMode,
-    cutoutMode,
-    aspectRatio,
-    aspectRatioMin,
-    aspectRatioMax,
-    aspectRatioTolerance,
-    aspectRatioLabel,
+  const baseSpec = {
+    ratioMode: primary.ratioMode,
+    cutoutMode: primary.cutoutMode,
+    cropMode: primary.cropMode,
+    aspectRatio: primary.aspectRatio,
+    aspectRatioMin: primary.aspectRatioMin,
+    aspectRatioMax: primary.aspectRatioMax,
+    aspectRatioTolerance: primary.aspectRatioTolerance,
+    aspectRatioLabel: primary.aspectRatioLabel,
     minResolution,
   };
+
+  if (extras.length > 0) {
+    return {
+      ...baseSpec,
+      matchRules: [primary, ...extras],
+    };
+  }
+
+  return baseSpec;
 }
 
 const handleAdd = () => {
@@ -2486,12 +2676,19 @@ const submitForm = async () => {
       return;
     }
 
-    if (imageSpecForm.ratioMode === "range") {
-      const minR = Number(imageSpecForm.aspectRatioMin);
-      const maxR = Number(imageSpecForm.aspectRatioMax);
-      if (!minR || !maxR || isNaN(minR) || isNaN(maxR) || minR <= 0 || maxR <= 0) {
-        ElMessage.error("比例范围模式请同时填写最小比例和最大比例");
-        return;
+    for (let i = 0; i < allMatchRules.value.length; i++) {
+      const r = allMatchRules.value[i];
+      if (r.ratioMode === "range") {
+        const minR = Number(r.aspectRatioMin);
+        const maxR = Number(r.aspectRatioMax);
+        if (!minR || !maxR || isNaN(minR) || isNaN(maxR) || minR <= 0 || maxR <= 0) {
+          ElMessage.error(
+            allMatchRules.value.length > 1
+              ? `方案 ${i + 1} 为比例范围模式，请同时填写最小比例和最大比例`
+              : "比例范围模式请同时填写最小比例和最大比例",
+          );
+          return;
+        }
       }
     }
 
@@ -2669,7 +2866,7 @@ onMounted(() => {
                   </el-select>
                 </el-form-item>
               </el-col>
-              <el-col class="list-page-search-form__col--narrow" :xs="24" :sm="12" :md="8" :lg="4">
+              <el-col class="list-page-search-form__col--xs" :xs="24" :sm="12" :md="8" :lg="4">
                 <el-form-item :label="t('common.status')">
                   <el-select
                     v-model="queryParams.isActive"
@@ -2683,7 +2880,7 @@ onMounted(() => {
                   </el-select>
                 </el-form-item>
               </el-col>
-              <el-col class="list-page-search-form__col--wide" :xs="24" :sm="12" :md="8" :lg="7" :xl="8">
+              <el-col class="list-page-search-form__col--base" :xs="24" :sm="12" :md="8" :lg="7" :xl="8">
                 <el-form-item :label="t('publishConfig.sortType')">
                   <el-select
                     v-model="sortType"
@@ -2802,48 +2999,71 @@ onMounted(() => {
 
                 <!-- 图案规格 -->
                 <template #imageSpecSlot="{ row }">
-                  <div v-if="row?.configData?.imageSpecConfig" class="flex flex-wrap items-center justify-center gap-1 text-xs">
-                    <span v-if="row.configData.imageSpecConfig.ratioMode === 'range' && row.configData.imageSpecConfig.aspectRatioMin && row.configData.imageSpecConfig.aspectRatioMax">
-                      {{ row.configData.imageSpecConfig.aspectRatioMin }}~{{ row.configData.imageSpecConfig.aspectRatioMax }}
-                      <span v-if="Number(row.configData.imageSpecConfig.aspectRatioTolerance) > 0" class="text-gray-400">
-                        ±{{ Math.round(Number(row.configData.imageSpecConfig.aspectRatioTolerance) * 100) }}%
-                      </span>
-                      <span v-if="row.configData.imageSpecConfig.aspectRatioLabel" class="text-gray-400">
-                        ({{ row.configData.imageSpecConfig.aspectRatioLabel }})
-                      </span>
-                    </span>
-                    <span v-else-if="row.configData.imageSpecConfig.ratioMode === 'unlimited' || !row.configData.imageSpecConfig.aspectRatio" class="text-amber-600">
-                      尺寸不限
-                    </span>
-                    <span v-else>
-                      {{ row.configData.imageSpecConfig.aspectRatio }}:1
-                      <span v-if="row.configData.imageSpecConfig.aspectRatioLabel" class="text-gray-400">
-                        ({{ row.configData.imageSpecConfig.aspectRatioLabel }})
-                      </span>
-                    </span>
-                    <el-tag
-                      v-if="row.configData.imageSpecConfig.cutoutMode === 'required'"
-                      size="small"
-                      type="success"
-                      effect="plain"
-                    >
-                      仅限抠图
-                    </el-tag>
-                    <el-tag
-                      v-else-if="row.configData.imageSpecConfig.cutoutMode === 'forbidden'"
-                      size="small"
-                      type="warning"
-                      effect="plain"
-                    >
-                      仅限非抠图
-                    </el-tag>
-                    <span
-                      v-if="row.configData.imageSpecConfig.minResolution?.minWidth || row.configData.imageSpecConfig.minResolution?.minHeight"
-                      class="text-gray-400"
-                    >
-                      ≥{{ row.configData.imageSpecConfig.minResolution?.minWidth || 0 }}×{{ row.configData.imageSpecConfig.minResolution?.minHeight || 0 }}
-                    </span>
-                  </div>
+                  <el-tooltip
+                    v-if="getRowImageSpecSummary(row)"
+                    :disabled="getRowImageSpecSummary(row)!.extraCount === 0"
+                    placement="top"
+                    effect="light"
+                    :show-after="150"
+                  >
+                    <template #content>
+                      <div class="publish-config-spec-tooltip">
+                        <div
+                          v-for="(rule, rIdx) in getRowImageSpecSummary(row)!.rules"
+                          :key="rIdx"
+                          class="publish-config-spec-tooltip-item"
+                        >
+                          <span class="publish-config-spec-tooltip-idx">
+                            {{ rule.label || `方案${rIdx + 1}` }}
+                          </span>
+                          <span>{{ rule.summaryText }}</span>
+                        </div>
+                      </div>
+                    </template>
+                    <div class="publish-config-spec-cell">
+                      <div class="publish-config-spec-primary">
+                        <span
+                          class="publish-config-spec-ratio"
+                          :class="{ 'is-unlimited': getRowImageSpecSummary(row)!.primary.isUnlimited }"
+                        >
+                          {{ getRowImageSpecSummary(row)!.primary.ratioText }}
+                        </span>
+                        <span v-if="getRowImageSpecSummary(row)!.primary.toleranceText" class="publish-config-spec-tol">
+                          {{ getRowImageSpecSummary(row)!.primary.toleranceText }}
+                        </span>
+                        <span v-if="getRowImageSpecSummary(row)!.primary.ratioLabel" class="publish-config-spec-label">
+                          {{ getRowImageSpecSummary(row)!.primary.ratioLabel }}
+                        </span>
+                        <span v-if="getRowImageSpecSummary(row)!.extraCount > 0" class="publish-config-spec-extra">
+                          +{{ getRowImageSpecSummary(row)!.extraCount }}
+                        </span>
+                      </div>
+                      <div class="publish-config-spec-meta">
+                        <span
+                          class="publish-config-spec-crop"
+                          :class="{ 'is-non-croppable': getRowImageSpecSummary(row)!.primary.cropMode === 'non_croppable_only' }"
+                        >
+                          {{ getRowImageSpecSummary(row)!.primary.cropText }}
+                        </span>
+                        <template v-if="getRowImageSpecSummary(row)!.primary.cutoutText">
+                          <span class="publish-config-spec-dot">·</span>
+                          <span
+                            class="publish-config-spec-cutout"
+                            :class="{
+                              'is-required': getRowImageSpecSummary(row)!.primary.cutoutMode === 'required',
+                              'is-forbidden': getRowImageSpecSummary(row)!.primary.cutoutMode === 'forbidden',
+                            }"
+                          >
+                            {{ getRowImageSpecSummary(row)!.primary.cutoutText }}
+                          </span>
+                        </template>
+                        <template v-if="getRowImageSpecSummary(row)!.primary.resText">
+                          <span class="publish-config-spec-dot">·</span>
+                          <span>{{ getRowImageSpecSummary(row)!.primary.resText }}</span>
+                        </template>
+                      </div>
+                    </div>
+                  </el-tooltip>
                   <span v-else class="publish-config-empty-text">-</span>
                 </template>
 
@@ -2874,7 +3094,7 @@ onMounted(() => {
                 </template>
 
                 <template #action="{ row }">
-                  <el-dropdown class="operation-dropdown" placement="bottom-end">
+                  <el-dropdown :persistent="false" class="operation-dropdown" placement="bottom-end">
                     <el-button type="primary" link size="small" class="operation-trigger-button"
                       >{{ t('common.operation') }}</el-button
                     >
@@ -3588,128 +3808,194 @@ onMounted(() => {
               <div class="publish-config-panel__header">
                 <div>
                   <div class="publish-config-panel__title">图案与素材规格配置</div>
-                  <div class="publish-config-panel__desc">设定商品所需的印花宽高比及分辨率要求，用于智能选图及套图匹配</div>
+                  <div class="publish-config-panel__desc">
+                    {{
+                      allMatchRules.length > 1
+                        ? `已配置 ${allMatchRules.length} 套匹配方案，素材命中任意一套即算匹配`
+                        : "设定商品所需的印花宽高比及分辨率要求，用于智能选图及套图匹配"
+                    }}
+                  </div>
                 </div>
-                <el-button
-                  v-if="hasConfiguredImageSpec"
-                  link
-                  type="info"
-                  size="small"
-                  @click="resetImageSpecForm"
-                >
-                  清空规格
-                </el-button>
+                <div class="flex items-center gap-2">
+                  <el-button size="small" type="primary" plain @click="addExtraMatchRule">
+                    + 添加匹配方案
+                  </el-button>
+                  <el-button
+                    v-if="hasConfiguredImageSpec"
+                    link
+                    type="info"
+                    size="small"
+                    @click="resetImageSpecForm"
+                  >
+                    清空规格
+                  </el-button>
+                </div>
               </div>
 
               <div class="publish-config-spec-form">
-                <el-row :gutter="20">
-                  <el-col :xs="24" :sm="12" :md="12">
-                    <el-form-item label="尺寸/比例模式">
-                      <el-radio-group v-model="imageSpecForm.ratioMode">
-                        <el-radio-button value="fixed">固定比例</el-radio-button>
-                        <el-radio-button value="range">比例范围</el-radio-button>
-                        <el-radio-button value="unlimited">不限制尺寸/比例</el-radio-button>
-                      </el-radio-group>
-                    </el-form-item>
-                  </el-col>
-
-                  <el-col :xs="24" :sm="12" :md="12">
-                    <el-form-item label="抠图要求">
-                      <el-radio-group v-model="imageSpecForm.cutoutMode">
-                        <el-radio-button value="any">不限</el-radio-button>
-                        <el-radio-button value="required">仅限抠图</el-radio-button>
-                        <el-radio-button value="forbidden">仅限非抠图</el-radio-button>
-                      </el-radio-group>
-                    </el-form-item>
-                  </el-col>
-                </el-row>
-
-                <el-row v-if="imageSpecForm.ratioMode !== 'unlimited'" :gutter="20">
-                  <el-col :xs="24" :sm="12" :md="12">
-                    <el-form-item v-if="imageSpecForm.ratioMode === 'fixed'" label="目标宽高比">
-                      <el-input-number
-                        v-model="imageSpecForm.aspectRatio"
-                        :controls="false"
-                        :precision="4"
-                        :step="0.01"
-                        :min="0.05"
-                        :max="20"
-                        placeholder="如 0.75 或 2.13 (选填)"
-                        style="width: 100%;"
-                      />
-                      <div class="publish-config-spec-presets">
-                        <span class="publish-config-spec-preset-label">快捷：</span>
-                        <button
-                          v-for="item in commonRatioPresets"
-                          :key="item.label"
-                          type="button"
-                          class="publish-config-spec-preset-btn"
-                          :class="{ 'is-active': isRatioPresetActive(item.value) }"
-                          @click="applyRatioPreset(item)"
-                        >
-                          {{ item.label }}
-                        </button>
-                      </div>
-                    </el-form-item>
-                    <el-form-item v-else label="比例范围">
-                      <div class="publish-config-res-row">
-                        <el-input-number
-                          v-model="imageSpecForm.aspectRatioMin"
-                          :controls="false"
-                          :precision="4"
-                          :step="0.05"
-                          :min="0.05"
-                          :max="20"
-                          placeholder="最小比例（如 1.6）"
-                          style="width: 100%;"
-                        />
-                        <span class="publish-config-res-x">~</span>
-                        <el-input-number
-                          v-model="imageSpecForm.aspectRatioMax"
-                          :controls="false"
-                          :precision="4"
-                          :step="0.05"
-                          :min="0.05"
-                          :max="20"
-                          placeholder="最大比例（如 2.2）"
-                          style="width: 100%;"
-                        />
-                      </div>
-                    </el-form-item>
-                  </el-col>
-
-                  <el-col :xs="24" :sm="12" :md="12">
-                    <el-form-item label="容差比例">
-                      <el-select
-                        v-model="imageSpecForm.aspectRatioTolerance"
-                        :placeholder="imageSpecForm.ratioMode === 'range' ? '默认 0% (严格范围)' : '默认 ±8%'"
-                        style="width: 100%;"
+                <div
+                  v-for="(rule, rIdx) in allMatchRules"
+                  :key="rIdx"
+                  :class="
+                    allMatchRules.length > 1
+                      ? 'mb-3 p-3.5 pb-0.5 rounded-md border border-[var(--el-border-color-lighter)] bg-[var(--el-fill-color-blank)]'
+                      : ''
+                  "
+                >
+                  <div
+                    v-if="allMatchRules.length > 1"
+                    class="flex items-center justify-between gap-2 mb-3 pb-2 border-b border-[var(--el-border-color-lighter)]"
+                  >
+                    <div class="flex items-center gap-2 flex-1 min-w-0">
+                      <el-tag size="small" :type="rIdx === 0 ? 'primary' : 'info'" effect="plain">
+                        方案 {{ rIdx + 1 }}
+                      </el-tag>
+                      <el-input
+                        v-model="rule.label"
+                        size="small"
+                        placeholder="方案备注（选填，如：可裁剪宽松比例）"
+                        style="max-width: 280px;"
                         clearable
-                      >
-                        <el-option :value="0" label="0% (绝对精确，无容差)" />
-                        <el-option :value="0.01" label="±1% (极精细)" />
-                        <el-option :value="0.02" label="±2% (极严格)" />
-                        <el-option :value="0.03" label="±3% (严格)" />
-                        <el-option :value="0.05" label="±5% (适中)" />
-                        <el-option :value="0.08" label="±8% (推荐默认)" />
-                        <el-option :value="0.10" label="±10% (宽松)" />
-                        <el-option :value="0.15" label="±15% (较宽松)" />
-                        <el-option :value="0.20" label="±20% (广阔)" />
-                        <el-option :value="0.25" label="±25% (超广阔)" />
-                        <el-option :value="0.30" label="±30% (大容差)" />
-                        <el-option :value="0.40" label="±40% (很大容差)" />
-                        <el-option :value="0.50" label="±50% (超大容差)" />
-                      </el-select>
-                      <div v-if="effectiveRatioPreview" class="publish-config-form-tip">
-                        {{ effectiveRatioPreview.tolPct > 0 ? `实际匹配：${effectiveRatioPreview.min} ~ ${effectiveRatioPreview.max}（含 ±${effectiveRatioPreview.tolPct}% 容差）` : `严格匹配：${effectiveRatioPreview.min} ~ ${effectiveRatioPreview.max}` }}
-                      </div>
-                    </el-form-item>
-                  </el-col>
-                </el-row>
+                      />
+                    </div>
+                    <el-button size="small" link type="danger" @click="removeMatchRule(rIdx)">
+                      删除
+                    </el-button>
+                  </div>
 
-                <el-row :gutter="20">
+                  <el-row :gutter="20">
+                    <el-col :xs="24" :sm="12" :md="12">
+                      <el-form-item label="尺寸/比例模式">
+                        <el-radio-group v-model="rule.ratioMode">
+                          <el-radio-button value="fixed">固定比例</el-radio-button>
+                          <el-radio-button value="range">比例范围</el-radio-button>
+                          <el-radio-button value="unlimited">不限制尺寸/比例</el-radio-button>
+                        </el-radio-group>
+                      </el-form-item>
+                    </el-col>
+
+                    <el-col :xs="24" :sm="12" :md="12">
+                      <el-form-item label="抠图要求">
+                        <el-radio-group v-model="rule.cutoutMode">
+                          <el-radio-button value="any">不限</el-radio-button>
+                          <el-radio-button value="required">仅限抠图</el-radio-button>
+                          <el-radio-button value="forbidden">仅限非抠图</el-radio-button>
+                        </el-radio-group>
+                      </el-form-item>
+                    </el-col>
+                  </el-row>
+
+                  <el-row :gutter="20">
+                    <el-col :span="24">
+                      <el-form-item label="裁剪策略">
+                        <el-radio-group v-model="rule.cropMode">
+                          <el-radio-button value="any_no_crop">不限</el-radio-button>
+                          <el-radio-button value="croppable_only">仅限可裁剪</el-radio-button>
+                          <el-radio-button value="non_croppable_only">仅限不可裁剪</el-radio-button>
+                        </el-radio-group>
+                      </el-form-item>
+                    </el-col>
+                  </el-row>
+
+                  <el-row v-if="rule.ratioMode !== 'unlimited'" :gutter="20">
+                    <el-col :xs="24" :sm="12" :md="12">
+                      <el-form-item v-if="rule.ratioMode === 'fixed'" label="目标宽高比">
+                        <el-input-number
+                          v-model="rule.aspectRatio"
+                          :controls="false"
+                          :precision="4"
+                          :step="0.01"
+                          :min="0.05"
+                          :max="20"
+                          placeholder="如 0.75 或 2.13 (选填)"
+                          style="width: 100%;"
+                        />
+                        <div class="publish-config-spec-presets">
+                          <span class="publish-config-spec-preset-label">快捷：</span>
+                          <button
+                            v-for="item in commonRatioPresets"
+                            :key="item.label"
+                            type="button"
+                            class="publish-config-spec-preset-btn"
+                            :class="{ 'is-active': isRatioPresetActiveFor(rule, item.value) }"
+                            @click="applyRatioPresetFor(rule, item)"
+                          >
+                            {{ item.label }}
+                          </button>
+                        </div>
+                      </el-form-item>
+                      <el-form-item v-else label="比例范围">
+                        <div class="publish-config-res-row">
+                          <el-input-number
+                            v-model="rule.aspectRatioMin"
+                            :controls="false"
+                            :precision="4"
+                            :step="0.05"
+                            :min="0.05"
+                            :max="20"
+                            placeholder="最小比例（如 1.6）"
+                            style="width: 100%;"
+                          />
+                          <span class="publish-config-res-x">~</span>
+                          <el-input-number
+                            v-model="rule.aspectRatioMax"
+                            :controls="false"
+                            :precision="4"
+                            :step="0.05"
+                            :min="0.05"
+                            :max="20"
+                            placeholder="最大比例（如 2.2）"
+                            style="width: 100%;"
+                          />
+                        </div>
+                      </el-form-item>
+                    </el-col>
+
+                    <el-col :xs="24" :sm="12" :md="12">
+                      <el-form-item label="容差比例">
+                        <el-select
+                          v-model="rule.aspectRatioTolerance"
+                          :placeholder="rule.ratioMode === 'range' ? '默认 0% (严格范围)' : '默认 ±8%'"
+                          style="width: 100%;"
+                          clearable
+                        >
+                          <el-option
+                            v-for="opt in ratioToleranceOptions"
+                            :key="opt.value"
+                            :value="opt.value"
+                            :label="opt.label"
+                          />
+                        </el-select>
+                        <div v-if="getEffectiveRatioPreview(rule)" class="publish-config-form-tip">
+                          {{
+                            getEffectiveRatioPreview(rule)!.tolPct > 0
+                              ? `实际匹配：${getEffectiveRatioPreview(rule)!.min} ~ ${getEffectiveRatioPreview(rule)!.max}（含 ±${getEffectiveRatioPreview(rule)!.tolPct}% 容差）`
+                              : `严格匹配：${getEffectiveRatioPreview(rule)!.min} ~ ${getEffectiveRatioPreview(rule)!.max}`
+                          }}
+                        </div>
+                      </el-form-item>
+                    </el-col>
+                  </el-row>
+
+                  <el-row v-if="allMatchRules.length > 1" :gutter="20">
+                    <el-col :xs="24" :sm="12" :md="12">
+                      <el-form-item label="规格说明">
+                        <el-input
+                          v-model="rule.aspectRatioLabel"
+                          placeholder="如：横版笔袋 / 3:4 竖版"
+                        />
+                        <div class="publish-config-form-tip">选填，便于素材库中按规格归类与快速识别</div>
+                      </el-form-item>
+                    </el-col>
+                  </el-row>
+                </div>
+
+                <el-row
+                  :gutter="20"
+                  :class="allMatchRules.length > 1 ? 'pt-2 border-t border-[var(--el-border-color-lighter)]' : ''"
+                >
                   <el-col :xs="24" :sm="12" :md="12">
-                    <el-form-item label="最小分辨率">
+                    <el-form-item :label="allMatchRules.length > 1 ? '全局最小分辨率' : '最小分辨率'">
                       <div class="publish-config-res-wrapper">
                         <div class="publish-config-res-row">
                           <el-input-number
@@ -3749,7 +4035,7 @@ onMounted(() => {
                     </el-form-item>
                   </el-col>
 
-                  <el-col :xs="24" :sm="12" :md="12">
+                  <el-col v-if="allMatchRules.length === 1" :xs="24" :sm="12" :md="12">
                     <el-form-item label="规格说明">
                       <el-input
                         v-model="imageSpecForm.aspectRatioLabel"
@@ -4841,6 +5127,114 @@ onMounted(() => {
 .publish-config-empty-text {
   color: var(--el-text-color-placeholder);
   font-size: 13px;
+}
+
+/* ── 图案规格 ── */
+.publish-config-spec-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  line-height: 1.35;
+  min-width: 0;
+  width: 100%;
+}
+
+.publish-config-spec-primary {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  width: 100%;
+  min-width: 0;
+}
+
+.publish-config-spec-ratio {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--el-text-color-primary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.publish-config-spec-ratio.is-unlimited {
+  color: var(--el-color-warning-dark-2, #b88230);
+  font-weight: 500;
+}
+
+.publish-config-spec-tol,
+.publish-config-spec-label {
+  font-size: 11px;
+  color: var(--el-text-color-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.publish-config-spec-extra {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: 11px;
+  line-height: 16px;
+  padding: 0 5px;
+  border-radius: 3px;
+  background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
+  font-variant-numeric: tabular-nums;
+  cursor: default;
+}
+
+.publish-config-spec-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--el-text-color-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.publish-config-spec-dot {
+  color: var(--el-text-color-placeholder);
+  user-select: none;
+}
+
+.publish-config-spec-crop.is-non-croppable {
+  color: var(--el-color-danger);
+  font-weight: 500;
+}
+
+.publish-config-spec-cutout.is-required {
+  color: var(--el-color-success);
+}
+
+.publish-config-spec-cutout.is-forbidden {
+  color: var(--el-color-warning-dark-2, #b88230);
+}
+
+.publish-config-spec-tooltip {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+
+.publish-config-spec-tooltip-item {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.publish-config-spec-tooltip-idx {
+  color: var(--el-text-color-secondary);
+  font-weight: 500;
+  white-space: nowrap;
 }
 
 /* ── 创建人 ── */

@@ -16,6 +16,14 @@
             <button
               type="button"
               class="tab-nav__item"
+              :class="{ 'is-active': activeTab === 'bookmarks' }"
+              @click="switchTab('bookmarks')"
+            >
+              网站收藏
+            </button>
+            <button
+              type="button"
+              class="tab-nav__item"
               :class="{ 'is-active': activeTab === 'google-art' }"
               @click="switchTab('google-art')"
             >
@@ -34,6 +42,24 @@
             <span class="dot-sep">·</span>
             <span>入库 {{ stats.totalCollected }}</span>
           </span>
+
+          <span v-show="activeTab === 'bookmarks'" class="inline-metrics">
+            <span>{{ bookmarks.length }} 个网站</span>
+          </span>
+        </div>
+
+        <div v-show="activeTab === 'bookmarks'" class="top-bar__right">
+          <el-input
+            v-model="bookmarkKeyword"
+            placeholder="搜索名称或描述"
+            clearable
+            size="small"
+            class="minimal-search"
+            @keyup.enter="fetchBookmarks"
+            @clear="fetchBookmarks"
+          />
+          <el-button size="small" :loading="bookmarksLoading" @click="fetchBookmarks">刷新</el-button>
+          <el-button type="primary" size="small" @click="openCreateBookmark">新增收藏</el-button>
         </div>
 
         <div v-show="activeTab === 'sources'" class="top-bar__right">
@@ -91,7 +117,7 @@
             <tr>
               <th>采集源</th>
               <th class="col-driver">驱动</th>
-              <th>队列 / 断点</th>
+              <th>默认地址模板</th>
               <th class="col-status">状态</th>
               <th class="col-yield">入库</th>
               <th class="col-switch">启用</th>
@@ -119,20 +145,12 @@
               </td>
 
               <td>
-                <template v-if="row.queue && row.queue.length">
-                  <div class="cell-queue">
-                    <span class="cell-queue__first" :title="row.queue[0].value">
-                      {{ row.queue[0].label || row.queue[0].value }}
-                    </span>
-                    <span class="mono-sub">
-                      {{ row.queue[0].exhausted ? '完' : `P${row.queue[0].page || 1}` }}
-                    </span>
-                    <span v-if="row.queue.length > 1" class="mono-sub">
-                      +{{ row.queue.length - 1 }}
-                    </span>
-                  </div>
-                </template>
-                <span v-else class="text-quiet">单入口</span>
+                <span
+                  class="cell-url"
+                  :title="row.config?.apiUrlTemplate || row.config?.urlTemplate || ''"
+                >
+                  {{ row.config?.apiUrlTemplate || row.config?.urlTemplate || '-' }}
+                </span>
               </td>
 
               <td class="col-status">
@@ -192,7 +210,6 @@
                         <el-dropdown-item command="clearCooldown" :disabled="row.status !== 'cooldown'">
                           解除冷却
                         </el-dropdown-item>
-                        <el-dropdown-item command="resetCursor">重置断点游标</el-dropdown-item>
                         <el-dropdown-item command="delete" divided class="is-danger-item">
                           删除
                         </el-dropdown-item>
@@ -215,6 +232,57 @@
         </table>
       </div>
 
+      <!-- 网站收藏（名称 + 网址 + 描述，点开即可浏览） -->
+      <div v-show="activeTab === 'bookmarks'" v-loading="bookmarksLoading" class="bookmarks-panel">
+        <div v-if="bookmarks.length" class="bookmark-grid">
+          <div v-for="item in bookmarks" :key="item.id" class="bookmark-card">
+            <div class="bookmark-card__head">
+              <a
+                :href="item.url"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="bookmark-card__name"
+                :title="item.name"
+              >
+                {{ item.name }}
+              </a>
+              <div class="bookmark-card__ops">
+                <a
+                  :href="item.url"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="bookmark-link-btn"
+                >
+                  访问
+                </a>
+                <el-button link size="small" @click="openEditBookmark(item)">编辑</el-button>
+                <el-button link size="small" class="is-danger-btn" @click="handleDeleteBookmark(item)">
+                  删除
+                </el-button>
+              </div>
+            </div>
+            <a
+              :href="item.url"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="bookmark-card__url"
+              :title="item.url"
+            >
+              {{ item.url }}
+            </a>
+            <div class="bookmark-card__desc" :title="item.description || ''">
+              {{ item.description || '暂无描述' }}
+            </div>
+          </div>
+        </div>
+        <div v-else-if="!bookmarksLoading" class="bookmark-empty">
+          <span>暂无收藏网站</span>
+          <el-button link type="primary" size="small" @click="openCreateBookmark">
+            立即新增
+          </el-button>
+        </div>
+      </div>
+
       <!-- Google Arts 特殊采集（首次切入后挂载，后续 v-show 瞬切保活） -->
       <div v-if="googleArtMounted" v-show="activeTab === 'google-art'" class="special-body">
         <GoogleArtView />
@@ -229,88 +297,87 @@
         class="collect-source-fullscreen-dialog"
       >
         <el-form :model="formState" label-position="top" size="small" class="minimal-form">
-          <div class="editor-columns">
-            <!-- 左栏：核心配置 + 默认折叠的高级配置 -->
-            <div class="editor-col">
-              <div class="section-label">核心配置</div>
-              <div class="name-row">
-                <el-form-item label="名称" required style="flex: 1">
-                  <el-input v-model="formState.name" placeholder="例如：WallpaperCave 复古壁纸" />
-                </el-form-item>
-                <el-form-item label="启用" class="switch-item">
-                  <el-switch v-model="formState.enabled" size="small" />
-                </el-form-item>
-              </div>
-
-              <el-form-item label="驱动模式" required>
+          <div class="editor-container">
+            <div class="section-label">核心配置</div>
+            <div class="core-top-row">
+              <el-form-item label="名称" required class="core-top-row__name">
+                <el-input v-model="formState.name" placeholder="例如：WallpaperCave" />
+              </el-form-item>
+              <el-form-item label="驱动模式" required class="core-top-row__driver">
                 <el-radio-group v-model="formState.driverMode" size="small">
                   <el-radio-button value="rule">规则提取</el-radio-button>
                   <el-radio-button value="cdp_smart">CDP 智能捞图</el-radio-button>
                   <el-radio-button value="api_script">API / 脚本</el-radio-button>
                 </el-radio-group>
               </el-form-item>
+              <el-form-item label="启用" class="switch-item">
+                <el-switch v-model="formState.enabled" size="small" />
+              </el-form-item>
+            </div>
 
-              <!-- 规则提取：核心项 -->
-              <template v-if="formState.driverMode === 'rule'">
-                <el-form-item label="默认地址模板（支持 {keyword}、{page}；队列填完整地址时可留空）">
+            <!-- 规则提取：核心项 -->
+            <template v-if="formState.driverMode === 'rule'">
+              <div class="core-rule-row">
+                <el-form-item label="默认地址模板（支持 {keyword}、{page}）" required class="core-rule-row__url">
                   <el-input
                     v-model="formState.config.urlTemplate"
                     placeholder="填写默认搜索页或列表页地址模板"
                   />
                 </el-form-item>
-                <div class="grid-2">
-                  <el-form-item label="图片选择器（留空自动提取）">
-                    <el-input v-model="formState.config.listSelector" placeholder="如：img.wpimg" />
-                  </el-form-item>
-                  <el-form-item label="启用 CDP 渲染">
-                    <el-switch v-model="formState.config.useCdp" size="small" />
-                  </el-form-item>
-                </div>
-              </template>
-
-              <!-- CDP 智能捞图：核心项 -->
-              <template v-else-if="formState.driverMode === 'cdp_smart'">
-                <el-form-item label="默认地址模板（支持 {keyword}、{page}；队列填完整地址时可留空）">
-                  <el-input
-                    v-model="formState.config.urlTemplate"
-                    placeholder="填写默认目标页或搜索页地址模板"
-                  />
+                <el-form-item label="图片选择器（留空自动提取）" class="core-rule-row__sel">
+                  <el-input v-model="formState.config.listSelector" placeholder="如：img.wpimg" />
                 </el-form-item>
-              </template>
+                <el-form-item label="CDP 渲染" class="switch-item">
+                  <el-switch v-model="formState.config.useCdp" size="small" />
+                </el-form-item>
+              </div>
+            </template>
 
-              <!-- API / 脚本：核心项 -->
-              <template v-else>
-                <el-form-item label="默认接口模板（支持 {keyword}、{page}；队列填完整地址时可留空）">
+            <!-- CDP 智能捞图：核心项 -->
+            <template v-else-if="formState.driverMode === 'cdp_smart'">
+              <el-form-item label="默认地址模板（支持 {keyword}、{page}）" required>
+                <el-input
+                  v-model="formState.config.urlTemplate"
+                  placeholder="填写默认目标页或搜索页地址模板"
+                />
+              </el-form-item>
+            </template>
+
+            <!-- API / 脚本：核心项 -->
+            <template v-else>
+              <div class="core-api-row">
+                <el-form-item label="默认接口模板（支持 {keyword}、{page}）" required>
                   <el-input
                     v-model="formState.config.apiUrlTemplate"
                     placeholder="填写 JSON 接口地址模板"
                   />
                 </el-form-item>
-                <div class="grid-2">
-                  <el-form-item label="列表路径 (itemsPath)">
-                    <el-input v-model="formState.config.itemsPath" placeholder="如：data.items" />
-                  </el-form-item>
-                  <el-form-item label="图片地址字段">
-                    <el-input v-model="formState.config.imageUrlField" placeholder="如：urls.full" />
-                  </el-form-item>
-                </div>
-              </template>
-
-              <!-- 高级配置折叠开关 -->
-              <div class="advanced-bar">
-                <button
-                  type="button"
-                  class="advanced-toggle"
-                  @click="showAdvanced = !showAdvanced"
-                >
-                  <span>{{ showAdvanced ? '收起高级配置' : '展开高级配置' }}</span>
-                  <span class="advanced-toggle__hint">
-                    {{ showAdvanced ? '' : '标识、选择器进阶、请求头、质量与熔断策略' }}
-                  </span>
-                </button>
+                <el-form-item label="列表路径 (itemsPath)">
+                  <el-input v-model="formState.config.itemsPath" placeholder="如：data.items" />
+                </el-form-item>
+                <el-form-item label="图片地址字段">
+                  <el-input v-model="formState.config.imageUrlField" placeholder="如：urls.full" />
+                </el-form-item>
               </div>
+            </template>
 
-              <div v-if="showAdvanced" class="advanced-block">
+            <!-- 高级配置折叠开关 -->
+            <div class="advanced-bar">
+              <button
+                type="button"
+                class="advanced-toggle"
+                @click="showAdvanced = !showAdvanced"
+              >
+                <span>{{ showAdvanced ? '收起高级配置' : '展开高级配置' }}</span>
+                <span class="advanced-toggle__hint">
+                  {{ showAdvanced ? '' : '标识、选择器进阶、请求头、质量与熔断策略' }}
+                </span>
+              </button>
+            </div>
+
+            <div v-if="showAdvanced" class="advanced-split">
+              <div class="advanced-col">
+                <div class="section-label">基础信息</div>
                 <div class="grid-2">
                   <el-form-item label="站点标识 (siteKey，留空自动生成)">
                     <el-input v-model="formState.siteKey" placeholder="自动按域名或名称生成" />
@@ -435,14 +502,16 @@
                     />
                   </el-form-item>
                 </template>
+              </div>
 
+              <div class="advanced-col advanced-col--side">
                 <div class="section-label">请求与过滤</div>
                 <div class="grid-2">
                   <el-form-item label="自定义请求头 (JSON)">
-                    <el-input v-model="headersJsonText" type="textarea" :rows="2" class="code-textarea" placeholder='{"Accept-Language": "en-US"}' />
+                    <el-input v-model="headersJsonText" type="textarea" :rows="3" class="code-textarea" placeholder='{"Accept-Language": "en-US"}' />
                   </el-form-item>
                   <el-form-item label="排除路径正则（每行一条）">
-                    <el-input v-model="excludePatternsText" type="textarea" :rows="2" placeholder="如：watermark|placeholder" />
+                    <el-input v-model="excludePatternsText" type="textarea" :rows="3" placeholder="如：watermark|placeholder" />
                   </el-form-item>
                 </div>
 
@@ -477,27 +546,6 @@
                 </div>
               </div>
             </div>
-
-            <!-- 右栏：任务队列与断点 -->
-            <div class="editor-col editor-col--side">
-              <div class="section-label section-label--between">
-                <span>任务队列（可选）</span>
-                <el-button link type="primary" size="small" @click="addQueueRow">添加一行</el-button>
-              </div>
-              <div class="queue-editor">
-                <div v-for="(item, idx) in formState.queue" :key="item.id || idx" class="queue-row">
-                  <el-input v-model="item.value" placeholder="关键词，或完整入口地址（支持 {page}）" style="flex: 2" />
-                  <el-input v-model="item.label" placeholder="标签（如 最新/热门）" style="flex: 1" />
-                  <el-input-number v-model="item.page" :min="1" :max="9999" controls-position="right" style="width: 82px" />
-                  <el-checkbox v-model="item.exhausted">完</el-checkbox>
-                  <el-button link type="danger" @click="removeQueueRow(idx)">删</el-button>
-                </div>
-                <div class="queue-batch">
-                  <el-input v-model="batchQueueText" type="textarea" :rows="4" placeholder="批量追加：每行一个关键词，或完整入口地址（支持 {page}）" />
-                  <el-button size="small" @click="appendBatchQueue">加入</el-button>
-                </div>
-              </div>
-            </div>
           </div>
         </el-form>
 
@@ -524,7 +572,7 @@
           <el-input
             v-model="testForm.keyword"
             size="small"
-            placeholder="关键词或专辑地址（留空取队列首项）"
+            placeholder="输入关键词或完整入口网址（如最新页地址）"
             style="flex: 1"
           />
           <el-input-number v-model="testForm.page" size="small" :min="1" :max="999" controls-position="right" style="width: 86px" />
@@ -602,6 +650,38 @@
           </div>
         </div>
       </el-dialog>
+
+      <!-- 新增 / 编辑网站收藏弹窗 -->
+      <el-dialog
+        v-model="bookmarkDialogVisible"
+        :title="editingBookmarkId ? '编辑收藏网站' : '新增收藏网站'"
+        width="480px"
+        destroy-on-close
+      >
+        <el-form :model="bookmarkForm" label-position="top" size="small" class="minimal-form">
+          <el-form-item label="网站名称" required>
+            <el-input v-model="bookmarkForm.name" placeholder="例如：WallpaperCave" maxlength="128" />
+          </el-form-item>
+          <el-form-item label="网站地址" required>
+            <el-input v-model="bookmarkForm.url" placeholder="例如：wallpapercave.com" maxlength="500" />
+          </el-form-item>
+          <el-form-item label="描述">
+            <el-input
+              v-model="bookmarkForm.description"
+              type="textarea"
+              :rows="3"
+              placeholder="记录这个网站适合找什么素材"
+              maxlength="500"
+            />
+          </el-form-item>
+        </el-form>
+        <template #footer>
+          <el-button @click="bookmarkDialogVisible = false">取消</el-button>
+          <el-button type="primary" :loading="bookmarkSaving" @click="handleSaveBookmark">
+            保存
+          </el-button>
+        </template>
+      </el-dialog>
     </div>
   </ContentWrap>
 </template>
@@ -623,11 +703,15 @@ import {
   testPreviewCollectSource,
   runSingleCollectSource,
   runBatchCollectSources,
+  listCollectBookmarks,
+  createCollectBookmark,
+  updateCollectBookmark,
+  deleteCollectBookmark,
   type CollectSourceItem,
   type CollectSourceStats,
   type CollectSourceDriverMode,
-  type CollectSourceQueueItem,
   type TestCollectResponse,
+  type CollectBookmarkItem,
 } from '@/api/external/collect-source'
 
 defineOptions({
@@ -636,14 +720,23 @@ defineOptions({
 
 const route = useRoute()
 
-const activeTab = ref<'sources' | 'google-art'>(
-  route.query.tab === 'google-art' ? 'google-art' : 'sources',
-)
-const googleArtMounted = ref(activeTab.value === 'google-art')
+type PageTab = 'sources' | 'bookmarks' | 'google-art'
+const resolveTabFromQuery = (val: unknown): PageTab => {
+  if (val === 'google-art') return 'google-art'
+  if (val === 'bookmarks') return 'bookmarks'
+  return 'sources'
+}
 
-const switchTab = (tab: 'sources' | 'google-art') => {
+const activeTab = ref<PageTab>(resolveTabFromQuery(route.query.tab))
+const googleArtMounted = ref(activeTab.value === 'google-art')
+const bookmarksLoaded = ref(false)
+
+const switchTab = (tab: PageTab) => {
   if (tab === 'google-art') {
     googleArtMounted.value = true
+  }
+  if (tab === 'bookmarks' && !bookmarksLoaded.value) {
+    fetchBookmarks()
   }
   activeTab.value = tab
 }
@@ -651,11 +744,7 @@ const switchTab = (tab: 'sources' | 'google-art') => {
 watch(
   () => route.query.tab,
   (val) => {
-    const next = val === 'google-art' ? 'google-art' : 'sources'
-    if (next === 'google-art') {
-      googleArtMounted.value = true
-    }
-    activeTab.value = next
+    switchTab(resolveTabFromQuery(val))
   },
 )
 
@@ -723,7 +812,6 @@ const createDefaultForm = () => ({
     nextCursorField: '',
     extractScript: '',
   },
-  queue: [] as CollectSourceQueueItem[],
   qualityConfig: {
     minWidth: 1000,
     minHeight: 1000,
@@ -745,7 +833,6 @@ const includePatternsText = ref('')
 const skipPatternsText = ref('')
 const blacklistText = ref('')
 const backoffHoursText = ref('2, 6, 24')
-const batchQueueText = ref('')
 
 const testDialogVisible = ref(false)
 const testTargetId = ref<string | null>(null)
@@ -828,7 +915,6 @@ const openCreateDialog = () => {
   skipPatternsText.value = ''
   blacklistText.value = ''
   backoffHoursText.value = '2, 6, 24'
-  batchQueueText.value = ''
   editorVisible.value = true
 }
 
@@ -843,7 +929,6 @@ const openEditDialog = (row: CollectSourceItem) => {
     driverMode: row.driverMode || 'rule',
     enabled: row.enabled,
     config: { ...base.config, ...(row.config || {}) },
-    queue: Array.isArray(row.queue) ? row.queue.map((q) => ({ ...q })) : [],
     qualityConfig: { ...base.qualityConfig, ...(row.qualityConfig || {}) },
     circuitBreakerConfig: { ...base.circuitBreakerConfig, ...(row.circuitBreakerConfig || {}) },
   }
@@ -853,43 +938,7 @@ const openEditDialog = (row: CollectSourceItem) => {
   skipPatternsText.value = (row.config?.skipUrlPatterns || []).join('\n')
   blacklistText.value = (row.qualityConfig?.blacklistKeywords || []).join(', ')
   backoffHoursText.value = (row.circuitBreakerConfig?.backoffHours || [2, 6, 24]).join(', ')
-  batchQueueText.value = ''
   editorVisible.value = true
-}
-
-const addQueueRow = () => {
-  formState.value.queue.push({
-    id: `q_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-    value: '',
-    label: '',
-    page: formState.value.config.pageStart || 1,
-    exhausted: false,
-  })
-}
-
-const removeQueueRow = (idx: number) => {
-  formState.value.queue.splice(idx, 1)
-}
-
-const appendBatchQueue = () => {
-  const lines = splitLines(batchQueueText.value)
-  if (!lines.length) return
-  const existing = new Set(formState.value.queue.map((q) => q.value.trim()))
-  let added = 0
-  for (const line of lines) {
-    if (existing.has(line)) continue
-    formState.value.queue.push({
-      id: `q_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      value: line,
-      label: '',
-      page: formState.value.config.pageStart || 1,
-      exhausted: false,
-    })
-    existing.add(line)
-    added++
-  }
-  batchQueueText.value = ''
-  ElMessage.success(`已加入 ${added} 项`)
 }
 
 const buildPayloadFromForm = () => {
@@ -912,17 +961,10 @@ const buildPayloadFromForm = () => {
     .map((v) => Number(v.trim()))
     .filter((n) => Number.isFinite(n) && n > 0)
 
-  const isDirectUrlVal = (v?: string) => {
-    const s = String(v || '').trim().toLowerCase()
-    return s.startsWith('http:') || s.startsWith('https:')
-  }
-  const firstDirectQueueUrl = formState.value.queue
-    .map((q) => String(q.value || '').trim())
-    .find((v) => isDirectUrlVal(v))
   const rawUrl =
     (formState.value.driverMode === 'api_script'
       ? formState.value.config.apiUrlTemplate
-      : formState.value.config.urlTemplate) || firstDirectQueueUrl || ''
+      : formState.value.config.urlTemplate) || ''
   let autoSiteKey = formState.value.siteKey.trim()
   if (!autoSiteKey && rawUrl) {
     try {
@@ -953,14 +995,7 @@ const buildPayloadFromForm = () => {
       includeUrlPatterns: splitLines(includePatternsText.value),
       skipUrlPatterns: splitLines(skipPatternsText.value),
     },
-    queue: formState.value.queue
-      .map((q) => ({
-        ...q,
-        value: String(q.value || '').trim(),
-        label: String(q.label || '').trim() || undefined,
-        page: Math.max(1, Number(q.page) || 1),
-      }))
-      .filter((q) => q.value),
+    queue: [],
     qualityConfig: {
       ...formState.value.qualityConfig,
       blacklistKeywords: splitKeywords(blacklistText.value),
@@ -986,12 +1021,8 @@ const handleSave = async () => {
   }
   const requiredUrl =
     payload.driverMode === 'api_script' ? payload.config.apiUrlTemplate : payload.config.urlTemplate
-  const hasDirectQueueUrl = payload.queue.some((q) => {
-    const s = q.value.toLowerCase()
-    return s.startsWith('http:') || s.startsWith('https:')
-  })
-  if (!String(requiredUrl || '').trim() && !hasDirectQueueUrl) {
-    ElMessage.warning('请填写默认地址模板，或在右侧队列添加完整入口地址')
+  if (!String(requiredUrl || '').trim()) {
+    ElMessage.warning('请填写默认地址模板')
     return
   }
 
@@ -1032,15 +1063,6 @@ const handleRowCommand = async (cmd: string, row: CollectSourceItem) => {
     fetchSources()
     return
   }
-  if (cmd === 'resetCursor') {
-    await ElMessageBox.confirm(`重置「${row.name}」全部队列断点为第 1 页？`, '重置游标', {
-      type: 'warning',
-    })
-    await resetCollectSource(row.id, { resetCursor: true })
-    ElMessage.success('游标已重置')
-    fetchSources()
-    return
-  }
   if (cmd === 'delete') {
     await ElMessageBox.confirm(`删除采集源「${row.name}」？`, '确认删除', {
       type: 'warning',
@@ -1056,8 +1078,8 @@ const openTestDialog = (row: CollectSourceItem) => {
   testTargetName.value = row.name
   testUseEditorOverride.value = false
   testResult.value = null
-  testForm.keyword = row.queue?.[0]?.value || ''
-  testForm.page = row.queue?.[0]?.page || 1
+  testForm.keyword = ''
+  testForm.page = row.config?.pageStart || 1
   testForm.limit = 5
   testForm.dryRun = true
   testDialogVisible.value = true
@@ -1068,8 +1090,8 @@ const openTestFromEditor = () => {
   testTargetName.value = formState.value.name || '草稿'
   testUseEditorOverride.value = true
   testResult.value = null
-  testForm.keyword = formState.value.queue?.[0]?.value || ''
-  testForm.page = formState.value.queue?.[0]?.page || 1
+  testForm.keyword = ''
+  testForm.page = formState.value.config.pageStart || 1
   testForm.limit = 5
   testForm.dryRun = true
   testDialogVisible.value = true
@@ -1135,8 +1157,105 @@ const handleRunAllActive = async () => {
   }
 }
 
+// ── 网站收藏（极简书签） ──
+const bookmarks = ref<CollectBookmarkItem[]>([])
+const bookmarksLoading = ref(false)
+const bookmarkKeyword = ref('')
+const bookmarkDialogVisible = ref(false)
+const bookmarkSaving = ref(false)
+const editingBookmarkId = ref<string | null>(null)
+const bookmarkForm = reactive({
+  name: '',
+  url: '',
+  description: '',
+})
+
+const fetchBookmarks = async () => {
+  bookmarksLoading.value = true
+  try {
+    const res = await listCollectBookmarks({
+      keyword: bookmarkKeyword.value.trim() || undefined,
+    })
+    bookmarks.value = Array.isArray(res?.list) ? res.list : []
+    bookmarksLoaded.value = true
+  } catch (err: any) {
+    ElMessage.error(err?.message || '加载网站收藏失败')
+  } finally {
+    bookmarksLoading.value = false
+  }
+}
+
+const openCreateBookmark = () => {
+  editingBookmarkId.value = null
+  bookmarkForm.name = ''
+  bookmarkForm.url = ''
+  bookmarkForm.description = ''
+  bookmarkDialogVisible.value = true
+}
+
+const openEditBookmark = (item: CollectBookmarkItem) => {
+  editingBookmarkId.value = item.id
+  bookmarkForm.name = item.name
+  bookmarkForm.url = item.url
+  bookmarkForm.description = item.description || ''
+  bookmarkDialogVisible.value = true
+}
+
+const handleSaveBookmark = async () => {
+  const name = bookmarkForm.name.trim()
+  const url = bookmarkForm.url.trim()
+  if (!name) {
+    ElMessage.warning('请填写网站名称')
+    return
+  }
+  if (!url) {
+    ElMessage.warning('请填写网站地址')
+    return
+  }
+  bookmarkSaving.value = true
+  try {
+    if (editingBookmarkId.value) {
+      await updateCollectBookmark(editingBookmarkId.value, {
+        name,
+        url,
+        description: bookmarkForm.description.trim(),
+      })
+      ElMessage.success('已更新')
+    } else {
+      await createCollectBookmark({
+        name,
+        url,
+        description: bookmarkForm.description.trim(),
+      })
+      ElMessage.success('已收藏')
+    }
+    bookmarkDialogVisible.value = false
+    fetchBookmarks()
+  } catch (err: any) {
+    ElMessage.error(err?.message || '保存失败')
+  } finally {
+    bookmarkSaving.value = false
+  }
+}
+
+const handleDeleteBookmark = async (item: CollectBookmarkItem) => {
+  await ElMessageBox.confirm(`删除收藏「${item.name}」？`, '确认删除', {
+    type: 'warning',
+  })
+  try {
+    await deleteCollectBookmark(item.id)
+    ElMessage.success('已删除')
+    fetchBookmarks()
+  } catch (err: any) {
+    ElMessage.error(err?.message || '删除失败')
+  }
+}
+
 onMounted(() => {
   fetchSources()
+  if (activeTab.value === 'bookmarks') {
+    fetchBookmarks()
+  }
 })
 </script>
 
@@ -1353,15 +1472,15 @@ onMounted(() => {
   color: var(--el-text-color-placeholder);
 }
 
-.cell-queue {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-
-  &__first {
-    font-size: 12.5px;
-    color: var(--el-text-color-regular);
-  }
+.cell-url {
+  display: inline-block;
+  max-width: 280px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px;
+  color: var(--el-text-color-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .cell-status {
@@ -1471,9 +1590,46 @@ onMounted(() => {
   width: 100%;
 }
 
-.name-row {
+.editor-container {
+  width: 100%;
+}
+
+.core-top-row {
   display: flex;
   align-items: flex-end;
+  gap: 16px;
+  flex-wrap: wrap;
+
+  &__name {
+    flex: 1;
+    min-width: 240px;
+  }
+
+  &__driver {
+    flex-shrink: 0;
+  }
+}
+
+.core-rule-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+  flex-wrap: wrap;
+
+  &__url {
+    flex: 1.6;
+    min-width: 300px;
+  }
+
+  &__sel {
+    flex: 1;
+    min-width: 220px;
+  }
+}
+
+.core-api-row {
+  display: grid;
+  grid-template-columns: minmax(280px, 1.8fr) minmax(180px, 1fr) minmax(180px, 1fr);
   gap: 16px;
 }
 
@@ -1510,27 +1666,32 @@ onMounted(() => {
   }
 }
 
-.advanced-block {
-  margin-top: 14px;
+.advanced-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: 28px;
+  margin-top: 16px;
 }
 
-.editor-columns {
-  display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
-  gap: 28px;
-  align-items: start;
+.advanced-col {
+  min-width: 0;
 
-  @media (max-width: 1080px) {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 20px;
+  &--side {
+    padding-left: 28px;
+    border-left: 1px solid var(--ui-border-default, var(--app-content-border-color));
   }
 }
 
-.editor-col--side {
-  padding-left: 28px;
-  border-left: 1px solid var(--ui-border-default, var(--app-content-border-color));
+@media (max-width: 1024px) {
+  .core-api-row {
+    grid-template-columns: 1fr;
+  }
 
-  @media (max-width: 1080px) {
+  .advanced-split {
+    grid-template-columns: 1fr;
+  }
+
+  .advanced-col--side {
     padding-left: 0;
     border-left: none;
   }
@@ -1544,12 +1705,6 @@ onMounted(() => {
 
   &:first-child {
     margin-top: 0;
-  }
-
-  &--between {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
   }
 }
 
@@ -1574,24 +1729,6 @@ onMounted(() => {
 .code-textarea :deep(textarea) {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 12px;
-}
-
-.queue-editor {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.queue-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.queue-batch {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
 }
 
 .editor-footer {
@@ -1710,6 +1847,133 @@ onMounted(() => {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+}
+
+.bookmarks-panel {
+  width: 100%;
+}
+
+.bookmark-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 1100px) {
+  .bookmark-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 680px) {
+  .bookmark-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.bookmark-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 16px;
+  background: var(--ui-surface-panel, var(--app-content-surface-color));
+  border: 1px solid var(--ui-border-default, var(--app-content-border-color));
+  border-radius: var(--ui-radius-md, 12px);
+  transition: border-color 0.14s ease;
+
+  &:hover {
+    border-color: var(--el-text-color-placeholder);
+  }
+
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  &__name {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--el-text-color-primary);
+    text-decoration: none;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+
+    &:hover {
+      color: var(--el-color-primary);
+    }
+  }
+
+  &__ops {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+
+    :deep(.el-button) {
+      margin: 0;
+      padding: 0;
+      font-size: 12px;
+      font-weight: 500;
+    }
+  }
+
+  &__url {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11.5px;
+    color: var(--el-text-color-placeholder);
+    text-decoration: none;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+
+    &:hover {
+      color: var(--el-color-primary);
+    }
+  }
+
+  &__desc {
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: var(--el-text-color-secondary);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    min-height: 36px;
+  }
+}
+
+.bookmark-link-btn {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--el-color-primary);
+  text-decoration: none;
+
+  &:hover {
+    opacity: 0.8;
+  }
+}
+
+.is-danger-btn {
+  color: var(--el-color-danger) !important;
+}
+
+.bookmark-empty {
+  padding: 48px 16px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--el-text-color-placeholder);
+  background: var(--ui-surface-panel, var(--app-content-surface-color));
+  border: 1px solid var(--ui-border-default, var(--app-content-border-color));
+  border-radius: var(--ui-radius-md, 12px);
+
+  :deep(.el-button) {
+    margin-left: 8px;
+    font-size: 12.5px;
   }
 }
 </style>

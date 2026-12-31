@@ -103,7 +103,7 @@
 
                 <template #operation_default="{ row }">
                   <div class="flex justify-start">
-                    <el-dropdown class="operation-dropdown" placement="bottom-end"
+                    <el-dropdown :persistent="false" class="operation-dropdown" placement="bottom-end"
                       :disabled="!hasAvailableOperations(row)"
                       @command="(command) => handleOperationCommand(command, row)">
                       <el-button type="primary" link size="small" class="operation-trigger-button">
@@ -163,10 +163,9 @@
 </template>
 
 <script lang="ts" setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from "vue";
+import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch, watchEffect } from "vue";
 import type { VxeGridInstance, VxeGridProps } from "vxe-table";
-import { useWindowSize } from "@vueuse/core";
-import { buildOperationColumn, commonGridOptions } from "@/common/table";
+import { buildOperationColumn, commonGridOptions, useSharedWindowHeight } from "@/common/table";
 import ContentWrap from "@/components/ContentWrap/src/ContentWrap.vue";
 import ListPageLayout from "@/components/ListPageLayout/index.vue";
 import { useMessage } from "@/hooks/web/useMessage";
@@ -184,7 +183,7 @@ defineOptions({ name: "SystemWebsocketConnections" });
 type WebsocketConnectionRow = WebsocketConnectionVO;
 const message = useMessage();
 const gridRef = ref<VxeGridInstance>();
-const { height } = useWindowSize();
+const height = useSharedWindowHeight();
 
 const autoRefresh = ref(false);
 const refreshTimer = ref<number | null>(null);
@@ -754,15 +753,28 @@ watchEffect(() => {
   runtimeGridOptions.value.maxHeight = Math.max(height.value - 280, 360);
 });
 
-watch(autoRefresh, (value) => {
+const stopAutoRefreshTimer = () => {
   if (refreshTimer.value !== null) {
     window.clearInterval(refreshTimer.value);
     refreshTimer.value = null;
   }
-  if (value) {
+};
+
+const startAutoRefreshTimer = () => {
+  stopAutoRefreshTimer();
+  if (autoRefresh.value) {
     refreshTimer.value = window.setInterval(() => {
+      if (typeof document !== "undefined" && document.hidden) return;
       void refreshConnectionData();
     }, refreshInterval);
+  }
+};
+
+watch(autoRefresh, (value) => {
+  if (value) {
+    startAutoRefreshTimer();
+  } else {
+    stopAutoRefreshTimer();
   }
 });
 
@@ -811,17 +823,37 @@ const handleRuntimeConnectionChanged = (event: RuntimeConnectionChangedEvent) =>
   connectionRows.value = next.sort(compareRuntimeConnections);
 };
 
+let wsSubscribed = false;
+const subscribeRealtime = () => {
+  if (wsSubscribed) return;
+  wsSubscribed = true;
+  websocketClient.events.on("runtimeConnectionChanged", handleRuntimeConnectionChanged);
+};
+const unsubscribeRealtime = () => {
+  if (!wsSubscribed) return;
+  wsSubscribed = false;
+  websocketClient.events.off("runtimeConnectionChanged", handleRuntimeConnectionChanged);
+};
+
 onMounted(() => {
   void refreshConnectionData();
-  websocketClient.events.on("runtimeConnectionChanged", handleRuntimeConnectionChanged);
+  subscribeRealtime();
+  startAutoRefreshTimer();
+});
+
+onActivated(() => {
+  subscribeRealtime();
+  startAutoRefreshTimer();
+});
+
+onDeactivated(() => {
+  unsubscribeRealtime();
+  stopAutoRefreshTimer();
 });
 
 onBeforeUnmount(() => {
-  websocketClient.events.off("runtimeConnectionChanged", handleRuntimeConnectionChanged);
-  if (refreshTimer.value !== null) {
-    window.clearInterval(refreshTimer.value);
-    refreshTimer.value = null;
-  }
+  unsubscribeRealtime();
+  stopAutoRefreshTimer();
 });
 </script>
 

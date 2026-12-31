@@ -1,6 +1,7 @@
 <script lang="ts" setup>
 import { propTypes } from '@/utils/propTypes'
-import { isClient, useEventListener, useWindowSize } from '@vueuse/core'
+import { isClient, useEventListener } from '@vueuse/core'
+import { useSharedWindowSize } from '@/common/table'
 import type { CSSProperties } from 'vue'
 
 defineOptions({ name: 'Sticky' })
@@ -26,7 +27,7 @@ const height = ref('auto' as string)
 const isSticky = ref(false)
 const refSticky = shallowRef<HTMLElement>()
 const scrollContainer = shallowRef<HTMLElement | Window>()
-const { height: windowHeight } = useWindowSize()
+const { height: windowHeight } = useSharedWindowSize()
 onMounted(() => {
   height.value = refSticky.value?.getBoundingClientRect().height + 'px'
 

@@ -5,7 +5,7 @@
         <div class="list-page-filter list-page-filter--flat">
           <el-form :model="queryParams" label-position="top" class="list-page-search-form">
             <el-row :gutter="12" class="list-page-search-form__row">
-              <el-col class="list-page-search-form__col--wide" :xs="24" :sm="12" :md="8" :lg="5">
+              <el-col class="list-page-search-form__col--narrow" :xs="24" :sm="12" :md="8" :lg="5">
                 <el-form-item label="分类">
                   <el-select
                     v-model="queryParams.collection"
@@ -177,7 +177,7 @@
                 </template>
                 <template #operationDefaultSlot="{ row }">
                   <div class="flex items-center">
-                    <el-dropdown
+                    <el-dropdown :persistent="false"
                       trigger="click"
                       @command="(command: string) => handleOperationCommand(command, row)"
                       class="operation-dropdown"
@@ -339,14 +339,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, reactive, ref } from "vue";
+import { computed, onMounted, onUnmounted, reactive, ref, shallowRef } from "vue";
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from "element-plus";
 import type { VxeGridProps } from "vxe-table";
 import ContentWrap from "@/components/ContentWrap/src/ContentWrap.vue";
-import { useWindowSize } from "@vueuse/core";
 import ListPageLayout from "@/components/ListPageLayout/index.vue";
 import Pagination from "@/components/Pagination/index.vue";
-import { buildOperationColumn, buildTimeColumn, commonGridOptions } from "@/common/table";
+import { buildOperationColumn, buildTimeColumn, commonGridOptions, useSharedWindowSize } from "@/common/table";
 import {
   getCollectionDefinitions,
   getVectorRecords,
@@ -411,7 +410,7 @@ const queryParams = reactive({
 
 // ============ 列表数据 ============
 const loading = ref(false);
-const records = ref<VectorRecord[]>([]);
+const records = shallowRef<VectorRecord[]>([]);
 const selectedIds = ref<number[]>([]);
 
 const pagination = reactive({
@@ -420,7 +419,7 @@ const pagination = reactive({
   total: 0,
 });
 
-const { height } = useWindowSize();
+const { height } = useSharedWindowSize();
 
 // ============ vxe-grid 配置 ============
 const gridOptions = computed<VxeGridProps>(() => ({
@@ -697,6 +696,7 @@ async function loadLatestBuildJob() {
 function startBuildJobPolling() {
   if (buildJobPollTimer) return;
   buildJobPollTimer = window.setInterval(async () => {
+    if (typeof document !== "undefined" && document.hidden) return;
     await loadLatestBuildJob();
     if (!isBuildJobActive()) {
       stopBuildJobPolling();
