@@ -1,6 +1,6 @@
 <template>
   <ContentWrap :plain="true">
-    <el-tabs v-model="materialViewMode" class="material-view-mode-tabs" style="margin-bottom: 8px;">
+    <el-tabs v-model="materialViewMode" class="material-view-mode-tabs">
       <el-tab-pane :label="t('material.singleList')" name="single" />
       <el-tab-pane :label="t('material.groupView')" name="group" />
     </el-tabs>
@@ -28,16 +28,7 @@
                 </el-form-item>
               </el-col>
 
-              <el-col class="list-page-search-form__col--narrow" :xs="24" :sm="12" :md="8" :lg="4" :xl="3">
-                <el-form-item :label="t('material.sort')">
-                  <el-select v-model="queryParams.sortingFields" size="small" :placeholder="t('material.sort')" @change="getList">
-                    <el-option :label="t('material.createTimeDesc')" value="createTime DESC" />
-                    <el-option :label="t('material.createTimeAsc')" value="createTime ASC" />
-                  </el-select>
-                </el-form-item>
-              </el-col>
-
-              <el-col class="list-page-search-form__col--wide" :xs="24" :sm="12" :md="12" :lg="5" :xl="4">
+              <el-col class="list-page-search-form__col--narrow" :xs="24" :sm="12" :md="12" :lg="5" :xl="4">
                 <el-form-item :label="t('material.suffix')">
                   <el-select v-model="queryParams.suffix" size="small" :placeholder="t('material.suffix')" multiple clearable collapse-tags
                     collapse-tags-tooltip @change="getList">
@@ -53,7 +44,7 @@
                 </el-form-item>
               </el-col>
 
-              <el-col class="list-page-search-form__col--xs" :xs="24" :sm="12" :md="8" :lg="3" :xl="2">
+              <el-col class="list-page-search-form__col--narrow" :xs="24" :sm="12" :md="8" :lg="3" :xl="2">
                 <el-form-item :label="t('common.id')">
                   <el-input v-model="queryParams.id" size="small" :placeholder="t('common.id')" clearable @change="
                     (val) => {
@@ -282,7 +273,7 @@
                 </el-form-item>
               </el-col>
 
-              <el-col class="list-page-search-form__col--narrow" :xs="24" :sm="12" :md="8" :lg="2" :xl="2">
+              <el-col class="list-page-search-form__col--xs" :xs="24" :sm="12" :md="8" :lg="2" :xl="2">
                 <el-form-item :label="t('material.random')">
                   <el-select v-model="queryParams.random" size="small" @change="handleRandomChange">
                     <el-option :label="t('material.default')" :value="false" />
@@ -330,11 +321,11 @@
                   </div>
                 </el-form-item>
               </el-col>
-              <el-col class="list-page-search-form__col--wide" :xs="24" :sm="12" :md="12" :lg="6" :xl="6">
+              <el-col class="list-page-search-form__col--xl" :xs="24" :sm="12" :md="12" :lg="6" :xl="6">
                 <el-form-item :label="t('material.duplicateCheckConfig')">
-                  <div class="flex items-center gap-2" style="min-width: 0">
+                  <div class="flex items-center gap-2 w-full" style="min-width: 0">
                     <el-select v-model="queryParams.publishUsageConfigId" size="small" :placeholder="t('material.selectToMarkUsed')" clearable
-                      filterable multiple style="min-width: 200px" @change="handlePublishUsageViewChange">
+                      filterable multiple style="flex: 1; min-width: 0" @change="handlePublishUsageViewChange">
                       <el-option v-for="item in publishUsageConfigOptions" :key="item.id"
                         :label="formatPublishUsageConfigLabel(item)" :value="item.id" />
                     </el-select>
@@ -345,18 +336,28 @@
                 </el-form-item>
               </el-col>
             </el-row>
-            <div class="list-page-search-form__actions material-index-search-form__actions">
-              <el-button size="small" type="primary" :icon="Search" :loading="loading" @click="handleSearchClick">
-                {{ t('material.search') }}
-              </el-button>
-              <el-button size="small" :icon="RefreshLeft" :disabled="loading" @click="resetQuery">
-                {{ t('common.reset') }}
-              </el-button>
-              <el-button size="small" type="success" plain :icon="Picture" :loading="similarImageSubmitting"
+            <ListActionBar
+              class="material-index-search-form__actions"
+              :loading="loading"
+              :show-reset="true"
+              :show-batch-delete="true"
+              :show-clear-selection="true"
+              :selected-count="ids.length"
+              :delete-loading="deleteLoading"
+              :search-text="t('material.search')"
+              :reset-text="t('common.reset')"
+              :batch-delete-text="t('material.batchDelete')"
+              :clear-selection-text="t('material.deselectAll')"
+              @search="handleSearchClick"
+              @reset="resetQuery"
+              @batch-delete="handleDelete(null)"
+              @clear-selection="handleClearSelection"
+            >
+              <el-button size="small" :icon="Picture" :loading="similarImageSubmitting"
                 @click="openSimilarImageDialog()">
                 {{ t('material.fuzzySearch') }}
               </el-button>
-              <el-button size="small" type="primary" @click="
+              <el-button size="small" @click="
                 () => {
                   uploadModalVisible = true;
                 }
@@ -383,8 +384,6 @@
               >
                 <el-button
                   size="small"
-                  type="primary"
-                  plain
                   title="全屏逐张快速审核与创建商品发布任务"
                 >
                   商品快速审核{{ ids.length ? ` (${ids.length})` : '' }}
@@ -413,8 +412,6 @@
               >
                 <el-button
                   size="small"
-                  type="warning"
-                  plain
                   title="全屏逐张预览裁剪效果，勾选方案后交由客户端裁切入库"
                 >
                   <el-icon class="mr-1"><Crop /></el-icon>
@@ -442,15 +439,9 @@
                   </el-dropdown-menu>
                 </template>
               </el-dropdown>
-              <el-button size="small" type="danger" :loading="deleteLoading" @click="handleDelete(null)">
-                <el-icon>
-                  <Delete />
-                </el-icon>
-                <span>{{ t('material.batchDelete') }}</span>
-              </el-button>
               <el-dropdown trigger="click" popper-class="material-tool-dropdown"
                 @command="(cmd: StickerUserTransferAction) => openStickerUserTransferDialog(cmd)">
-                <el-button size="small" type="success" :disabled="loading || !ids.length">
+                <el-button size="small" :disabled="loading || !ids.length">
                   {{ t('material.share') }}
                 </el-button>
                 <template #dropdown>
@@ -470,14 +461,13 @@
               <el-button
                   v-if="isAdmin"
                   size="small"
-                  type="warning"
                   :disabled="loading || !ids.length"
                   @click="handleBatchPublishToLibrary"
                 >
                   {{ t('material.publishToLibrary') }}
                 </el-button>
               <el-dropdown trigger="click" popper-class="material-tool-dropdown" :disabled="loading || !ids.length">
-                <el-button size="small" type="primary" :disabled="loading || !ids.length">
+                <el-button size="small" :disabled="loading || !ids.length">
                   {{ t('material.tools') }}
                 </el-button>
                 <template #dropdown>
@@ -501,13 +491,16 @@
                   </el-dropdown-menu>
                 </template>
               </el-dropdown>
-              <span v-if="ids.length" class="selected-count">
-                {{ t('material.selectedCount', { count: ids.length }) }}
-              </span>
-              <el-button v-if="ids.length" link type="primary" size="small" @click="handleClearSelection">
-                {{ t('material.deselectAll') }}
-              </el-button>
-            </div>
+              <template #right>
+                <ListSortDropdown
+                  v-model="queryParams.sortingFields"
+                  :options="materialSortOptions"
+                  default-value="createTime DESC"
+                  :placeholder="t('material.sort')"
+                  @change="getList"
+                />
+              </template>
+            </ListActionBar>
           </el-form>
         </div>
         <div v-else class="material-index-mobile-filter">
@@ -3502,7 +3495,7 @@ import { ResourceLibraryApi } from "@/api/resource-library";
 import { uploadToCOS } from "@/api/cos";
 import { stickerPsdSetApi } from "@/api/stickerPsdSet";
 
-import { buildOperationColumn, commonGridOptions, useSharedWindowSize } from "@/common/table";
+import { buildOperationColumn, commonGridOptions, useSharedWindowSize, buildTimeColumn } from "@/common/table";
 import { formatTimestamp } from "@/common/date";
 import CryptoJS from "crypto-js";
 
@@ -3513,6 +3506,8 @@ import {
   useMouse,
 } from "@vueuse/core";
 import { sortTypeOptions, defaultSortingValue } from "@/common/sort";
+import ListSortDropdown from "@/components/ListSortDropdown/index.vue";
+import ListActionBar from "@/components/ListActionBar/index.vue";
 import { saveAs } from "file-saver";
 
 import { useUserStore } from "@/store/modules/user";
@@ -3753,6 +3748,11 @@ watchEffect(() => {
   maxHeight.value = Math.max(height.value - 280, 360);
 });
 
+const materialSortOptions = computed(() => [
+  { label: t("material.createTimeDesc"), value: "createTime DESC" },
+  { label: t("material.createTimeAsc"), value: "createTime ASC" },
+]);
+
 const queryParams = reactive({
   currentPage: 1,
   pageSize: 20,
@@ -3984,18 +3984,8 @@ const publishUsageGridOptions = computed(() => ({
     { field: "publishConfigId", title: t("material.publishConfig"), minWidth: 220, slots: { default: "usageConfigSlot" } },
     { field: "status", title: t("material.status"), width: 110, slots: { default: "usageStatusSlot" } },
     { field: "taskId", title: t("material.taskId"), minWidth: 220, showOverflow: true },
-    {
-      field: "createTime",
-      title: t("material.createTime"),
-      width: 170,
-      formatter: ({ cellValue }: any) => formatTimestamp(cellValue),
-    },
-    {
-      field: "updateTime",
-      title: t("material.updateTime"),
-      width: 170,
-      formatter: ({ cellValue }: any) => formatTimestamp(cellValue),
-    },
+    buildTimeColumn(t("material.createTime"), "createTime"),
+    buildTimeColumn(t("material.updateTime"), "updateTime"),
   ],
 }));
 
@@ -4168,20 +4158,8 @@ const gridOptions = computed(() => {
       minWidth: 140,
       formatter: ({ cellValue }: any) => cellValue || t("material.rootDirectory"),
     },
-    {
-      title: t("material.createTime"),
-      field: "createTime",
-      width: 150,
-      className: "table-time-cell",
-      formatter: ({ cellValue }: any) => (cellValue ? formatTimestamp(cellValue) : "-"),
-    },
-    {
-      title: t("material.updateTime"),
-      field: "updateTime",
-      width: 150,
-      className: "table-time-cell",
-      formatter: ({ cellValue }: any) => (cellValue ? formatTimestamp(cellValue) : "-"),
-    },
+    buildTimeColumn(t("material.createTime"), "createTime"),
+    buildTimeColumn(t("material.updateTime"), "updateTime"),
     ...(showSimilarityColumn
       ? [
         {
@@ -7197,8 +7175,23 @@ async function handleCreatePsdSetsByPublishConfig() {
         });
     const createdCount = Array.isArray(res?.list)
       ? res.list.length
-      : Number(res?.total || materialPublishConfigTaskCount.value);
-    ElMessage.success(t("material.psdTasksCreated", { count: createdCount }));
+      : Number(res?.total || 0);
+    const queuedAiCount = Number(res?.asyncAiPlanning?.queuedPairs || 0);
+    if (queuedAiCount > 0 && createdCount === 0) {
+      ElMessage.success(
+        `已提交 ${queuedAiCount} 个任务，AI 正在后台看图决策套图方案并自动创建`,
+      );
+    } else if (queuedAiCount > 0 && createdCount > 0) {
+      ElMessage.success(
+        `已创建 ${createdCount} 个任务，另有 ${queuedAiCount} 个任务正在后台 AI 决策套图方案`,
+      );
+    } else {
+      ElMessage.success(
+        t("material.psdTasksCreated", {
+          count: createdCount || materialPublishConfigTaskCount.value,
+        }),
+      );
+    }
     const skippedCount = Array.isArray(res?.skippedDuplicates)
       ? res.skippedDuplicates.length
       : 0;
@@ -13594,35 +13587,6 @@ body:has(.mcr) .material-tool-dropdown {
   }
 }
 
-:deep(.material-view-mode-tabs) {
-  .el-tabs__nav-wrap::after {
-    display: none !important;
-  }
-
-  .el-tabs__active-bar {
-    display: none !important;
-  }
-
-  .el-tabs__item {
-    padding: 0 6px !important;
-    font-size: 14px;
-    font-weight: 500;
-    color: #606266;
-  }
-
-  .el-tabs__item:first-child {
-    padding-left: 0 !important;
-  }
-
-  .el-tabs__item.is-active {
-    color: #303133;
-    font-weight: 700;
-  }
-
-  .el-tabs__header {
-    margin-bottom: 6px !important;
-  }
-}
 
 .add-to-group-preview {
   width: 100%;

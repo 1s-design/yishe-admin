@@ -15,7 +15,7 @@ import {
 import ContentWrap from "@/components/ContentWrap/src/ContentWrap.vue";
 import ListPageLayout from "@/components/ListPageLayout/index.vue";
 import { formatTime } from "@/utils";
-import { buildOperationColumn, commonGridOptions, useSharedWindowSize } from "@/common/table";
+import { buildOperationColumn, commonGridOptions, useSharedWindowSize, buildTimeColumn } from "@/common/table";
 import {
   getTaskTypeConfig,
   getTaskTypeDefaultData,
@@ -111,15 +111,7 @@ const gridOptions = computed(() => ({
       align: "center" as const,
       slots: { default: "uploaderSlot" },
     },
-    {
-      field: "updateTime",
-      title: "更新时间",
-      width: 160,
-      headerAlign: "left" as const,
-      align: "center" as const,
-      sortable: true,
-      slots: { default: "timeSlot" },
-    },
+    buildTimeColumn("更新时间", "updateTime", undefined, { sortable: true }),
     buildOperationColumn("action"),
   ],
 }));
@@ -188,6 +180,16 @@ const normalizePublishConfigListResponse = (res: any) => {
   if (Array.isArray(res?.data?.list)) return res.data.list;
   return [];
 };
+
+import ListSortDropdown from "@/components/ListSortDropdown/index.vue";
+import ListActionBar from "@/components/ListActionBar/index.vue";
+
+const publishConfigSortOptions = computed(() => [
+  { label: t("publishConfig.createTimeDesc"), value: "createTime_DESC" },
+  { label: t("publishConfig.createTimeAsc"), value: "createTime_ASC" },
+  { label: t("publishConfig.updateTimeDesc"), value: "updateTime_DESC" },
+  { label: t("publishConfig.updateTimeAsc"), value: "updateTime_ASC" },
+]);
 
 const sortType = ref<"" | "createTime_DESC" | "createTime_ASC" | "updateTime_DESC" | "updateTime_ASC">("updateTime_DESC");
 
@@ -353,6 +355,7 @@ type ImageSuiteDraft = {
   id: string;
   name: string;
   enabled: boolean;
+  aiMatchHint?: string;
   templateBinding?: any;
   psdImageIndexes?: string;
   templateBindings?: TemplateSlotSaved[];
@@ -361,7 +364,7 @@ type ImageSuiteDraft = {
 
 const imageSuites = ref<ImageSuiteDraft[]>([]);
 const activeImageSuiteId = ref("");
-const imageSuiteMode = ref<"fixed" | "random">("fixed");
+const imageSuiteMode = ref<"fixed" | "random" | "ai">("fixed");
 const imageOrderMode = ref<"fixed" | "random">("fixed");
 const activeImageSuite = computed(() =>
   imageSuites.value.find((item) => item.id === activeImageSuiteId.value) || imageSuites.value[0] || null,
@@ -377,7 +380,7 @@ const filteredImageSuites = computed(() =>
   imageSuites.value
     .map((suite, index) => ({ suite, index }))
     .filter(({ suite }) => {
-      if (imageSuiteMode.value !== "random") return true;
+      if (imageSuiteMode.value === "fixed") return true;
       if (imageSuiteFilter.value === "enabled") return suite.enabled !== false;
       if (imageSuiteFilter.value === "disabled") return suite.enabled === false;
       return true;
@@ -1601,6 +1604,7 @@ function createEmptyImageSuite(index = 1): ImageSuiteDraft {
     id: `suite_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
     name: `方案 ${index}`,
     enabled: true,
+    aiMatchHint: "",
     templateBinding: undefined,
     psdImageIndexes: "",
     templateBindings: [],
@@ -1730,6 +1734,7 @@ async function addImageSuite(copyCurrent = false) {
         id: createEmptyImageSuite(nextIndex).id,
         name: `方案 ${nextIndex}`,
         enabled: true,
+        aiMatchHint: current.aiMatchHint || "",
         templateBinding: current.templateBinding
           ? JSON.parse(JSON.stringify(current.templateBinding))
           : undefined,
@@ -1767,6 +1772,7 @@ async function initImageSuitesFromConfigData(configData?: any) {
         id: String(raw?.id || "").trim() || createEmptyImageSuite(idx + 1).id,
         name: String(raw?.name || "").trim() || `方案 ${idx + 1}`,
         enabled: raw?.enabled !== false,
+        aiMatchHint: String(raw?.aiMatchHint || ""),
         templateBinding: slots[0]?.templateBinding || undefined,
         templateBindings: slots,
         psdImageIndexes: slots.length === 1 ? slots[0].psdImageIndexes || "" : "",
@@ -1775,7 +1781,12 @@ async function initImageSuitesFromConfigData(configData?: any) {
           : [],
       };
     });
-    imageSuiteMode.value = configData.imageSuiteMode === "random" ? "random" : "fixed";
+    imageSuiteMode.value =
+      configData.imageSuiteMode === "ai"
+        ? "ai"
+        : configData.imageSuiteMode === "random"
+          ? "random"
+          : "fixed";
     imageOrderMode.value = configData.imageOrderMode === "random" ? "random" : "fixed";
     const target =
       imageSuites.value.find((item) => item.id === configData.activeImageSuiteId) ||
@@ -1796,6 +1807,7 @@ async function initImageSuitesFromConfigData(configData?: any) {
   const defaultSuite: ImageSuiteDraft = {
     id: "suite_1",
     enabled: true,
+    aiMatchHint: "",
     name: "方案 1",
     templateBinding: defaultSlots[0]?.templateBinding || undefined,
     templateBindings: defaultSlots,
@@ -1824,10 +1836,12 @@ function buildImageSuitesPayloadForSubmit() {
           ? { psdImageIndexes: String(s.psdImageIndexes || "").trim() }
           : {}),
       }));
+    const aiMatchHint = String(suite.aiMatchHint || "").trim();
     return {
       id: suite.id,
       name: String(suite.name || "").trim() || `方案 ${idx + 1}`,
       enabled: suite.enabled !== false,
+      ...(aiMatchHint ? { aiMatchHint } : {}),
       templateBinding: slots[0]?.templateBinding || undefined,
       templateBindings: slots.length > 0 ? slots : undefined,
       psdImageIndexes:
@@ -2633,10 +2647,14 @@ const submitForm = async () => {
 
     if (
       imageSuites.value.length > 1 &&
-      imageSuiteMode.value === "random" &&
+      (imageSuiteMode.value === "random" || imageSuiteMode.value === "ai") &&
       enabledImageSuiteCount.value === 0
     ) {
-      ElMessage.error("随机抽取方案模式下至少需要开启 1 个图片方案");
+      ElMessage.error(
+        imageSuiteMode.value === "ai"
+          ? "AI 智能决策模式下至少需要开启 1 个图片方案"
+          : "随机抽取方案模式下至少需要开启 1 个图片方案",
+      );
       return;
     }
 
@@ -2880,45 +2898,34 @@ onMounted(() => {
                   </el-select>
                 </el-form-item>
               </el-col>
-              <el-col class="list-page-search-form__col--base" :xs="24" :sm="12" :md="8" :lg="7" :xl="8">
-                <el-form-item :label="t('publishConfig.sortType')">
-                  <el-select
-                    v-model="sortType"
-                    size="small"
-                    :placeholder="t('publishConfig.selectSort')"
-                    @change="handleSortTypeChange"
-                  >
-                    <el-option :label="t('publishConfig.createTimeDesc')" value="createTime_DESC" />
-                    <el-option :label="t('publishConfig.createTimeAsc')" value="createTime_ASC" />
-                    <el-option :label="t('publishConfig.updateTimeDesc')" value="updateTime_DESC" />
-                    <el-option :label="t('publishConfig.updateTimeAsc')" value="updateTime_ASC" />
-                  </el-select>
-                </el-form-item>
-              </el-col>
             </el-row>
-            <div class="list-page-search-form__actions">
-              <el-button size="small" type="primary" :loading="loading" @click="handleSearch"
-                >{{ t('common.search') }}</el-button
-              >
-              <el-button size="small" :disabled="loading" @click="resetQuery">{{ t('common.reset') }}</el-button>
-              <el-button
-                size="small"
-                type="primary"
-                :disabled="loading || deleteLoading"
-                @click="handleAdd"
-                >{{ t('publishConfig.addConfig') }}</el-button
-              >
-              <el-button
-                v-if="userStore.user?.isAdmin"
-                size="small"
-                type="danger"
-                :loading="deleteLoading"
-                :disabled="selectedIds.length === 0"
-                @click="handleBatchDelete"
-              >
-                {{ t('common.batchDelete') }} <span v-if="selectedIds.length > 0">({{ selectedIds.length }})</span>
-              </el-button>
-            </div>
+            <ListActionBar
+              :loading="loading"
+              :show-reset="true"
+              :show-add="true"
+              :add-disabled="loading || deleteLoading"
+              :show-batch-delete="Boolean(userStore.user?.isAdmin)"
+              :selected-count="selectedIds.length"
+              :delete-loading="deleteLoading"
+              :search-text="t('common.search')"
+              :reset-text="t('common.reset')"
+              :add-text="t('publishConfig.addConfig')"
+              :batch-delete-text="t('common.batchDelete')"
+              @search="handleSearch"
+              @reset="resetQuery"
+              @add="handleAdd"
+              @batch-delete="handleBatchDelete"
+            >
+              <template #right>
+                <ListSortDropdown
+                  v-model="sortType"
+                  :options="publishConfigSortOptions"
+                  default-value="updateTime_DESC"
+                  :placeholder="t('publishConfig.sortType')"
+                  @change="(val) => handleSortTypeChange(String(val) as any)"
+                />
+              </template>
+            </ListActionBar>
           </el-form>
         </div>
       </template>
@@ -3254,15 +3261,19 @@ onMounted(() => {
                     class="image-suite-count-pill"
                     :class="{
                       'is-fixed': imageSuiteMode === 'fixed',
-                      'is-warning': imageSuiteMode === 'random' && enabledImageSuiteCount === 0,
+                      'is-warning': imageSuiteMode !== 'fixed' && enabledImageSuiteCount === 0,
                     }"
                   >
                     {{
                       imageSuiteMode === 'fixed'
                         ? `固定使用：#${String(Math.max(0, activeImageSuiteIndex) + 1).padStart(2, '0')} ${activeImageSuite?.name || ''}`
-                        : enabledImageSuiteCount === 0
-                          ? '0 套开启 · 无法随机'
-                          : `已开启 ${enabledImageSuiteCount} / ${imageSuites.length}`
+                        : imageSuiteMode === 'ai'
+                          ? enabledImageSuiteCount === 0
+                            ? '0 套开启 · 无法 AI 决策'
+                            : `AI 智能决策 · 已开启 ${enabledImageSuiteCount} / ${imageSuites.length}`
+                          : enabledImageSuiteCount === 0
+                            ? '0 套开启 · 无法随机'
+                            : `已开启 ${enabledImageSuiteCount} / ${imageSuites.length}`
                     }}
                   </span>
                 </div>
@@ -3275,6 +3286,7 @@ onMounted(() => {
                   >
                     <el-option label="固定使用当前方案" value="fixed" />
                     <el-option label="随机抽取方案" value="random" />
+                    <el-option label="AI 智能决策（看图选方案）" value="ai" />
                   </el-select>
                   <el-select
                     v-model="imageOrderMode"
@@ -3302,7 +3314,7 @@ onMounted(() => {
                 :class="{ 'is-multi': imageSuites.length > 1 }"
               >
                 <aside v-if="imageSuites.length > 1" class="image-suite-rail">
-                  <div v-if="imageSuiteMode === 'random'" class="image-suite-rail__toolbar">
+                  <div v-if="imageSuiteMode !== 'fixed'" class="image-suite-rail__toolbar">
                     <div class="image-suite-filter-group">
                       <button
                         type="button"
@@ -3338,7 +3350,7 @@ onMounted(() => {
                       :class="{
                         'is-active': suite.id === activeImageSuiteId,
                         'is-fixed-selected': imageSuiteMode === 'fixed' && suite.id === activeImageSuiteId,
-                        'is-disabled': imageSuiteMode === 'random' && suite.enabled === false,
+                        'is-disabled': imageSuiteMode !== 'fixed' && suite.enabled === false,
                       }"
                       @click="switchImageSuite(suite.id)"
                     >
@@ -3359,7 +3371,7 @@ onMounted(() => {
                         使用中
                       </span>
                       <div
-                        v-else-if="imageSuiteMode === 'random'"
+                        v-else-if="imageSuiteMode !== 'fixed'"
                         class="image-suite-item__switch"
                         @click.stop
                       >
@@ -3388,6 +3400,14 @@ onMounted(() => {
                         size="small"
                         class="image-suite-name-input"
                         placeholder="方案名称"
+                      />
+                      <el-input
+                        v-if="imageSuiteMode === 'ai'"
+                        v-model="activeImageSuite.aiMatchHint"
+                        size="small"
+                        clearable
+                        style="max-width: 320px"
+                        placeholder="AI 匹配说明（选填，如：暗黑电竞/治愈温馨/送礼喜庆）"
                       />
                     </div>
                     <div class="image-suite-detail__bar-right">
